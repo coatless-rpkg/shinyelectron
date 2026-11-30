@@ -154,6 +154,27 @@ function guardContents(contents) {
   contents.on('did-create-window', (child) => guardContents(child.webContents));
 }
 
+// Grant a permission only while the window shows the app (or DevTools). The
+// page the window shows decides, not the frame that asks, so content the app
+// embeds can use what the app's own frame attributes give it. An address a
+// page hands to another program through Chromium is checked the same way.
+function guardSession(ses) {
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    callback(guard.allowPermission({
+      permission,
+      topLevelUrl: webContents ? webContents.getURL() : undefined,
+      requestingUrl: details.requestingUrl,
+      externalUrl: details.externalURL,
+    }, appOrigins));
+  });
+  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) =>
+    guard.allowPermission({
+      permission,
+      topLevelUrl: details.embeddingOrigin || (webContents ? webContents.getURL() : undefined),
+      requestingUrl: requestingOrigin,
+    }, appOrigins));
+}
+
 // Stop the persistent shinylive server. Called ONLY at quit; the launcher
 // teardown sites deliberately leave it running so the origin (and its
 // root-scoped service worker) survives app-to-app navigation.
@@ -787,6 +808,7 @@ function createWindow() {
   });
 
   guardContents(mainWindow.webContents);
+  guardSession(mainWindow.webContents.session);
 
   // Multi-app: load launcher instead of starting backend immediately
   if (appsManifest) {

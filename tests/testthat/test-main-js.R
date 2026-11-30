@@ -91,3 +91,16 @@ test_that("the rendered shell checks who sends a control action", {
   preload <- paste(readLines(file.path(dirname(main_js), "preload.js")), collapse = "\n")
   expect_match(preload, "location.protocol === 'file:'", fixed = TRUE)
 })
+
+test_that("the rendered shell grants permissions by the page the window shows", {
+  skip_on_cran()
+  for (multi in c(TRUE, FALSE)) {
+    main <- paste(readLines(render_main_js(default_config(), is_multi_app = multi)),
+                  collapse = "\n")
+    for (wiring in c("setPermissionRequestHandler(", "setPermissionCheckHandler(",
+                     "guardSession(mainWindow.webContents.session)",
+                     "externalUrl: details.externalURL")) {
+      expect_match(main, wiring, fixed = TRUE, info = wiring)
+    }
+  }
+})

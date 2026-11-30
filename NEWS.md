@@ -32,6 +32,12 @@
 
 * Node.js 22.12.0 or newer is required to build.
 
+* Links to other sites now open in the user's default browser instead of
+  replacing the app in its window.
+
+* Links to schemes other than `http`, `https` and `mailto` are now blocked,
+  so `tel:` and custom app links no longer reach the operating system.
+
 * End users of a macOS app now need macOS 13 or newer, since Electron 44.
 
 ## New features
@@ -63,6 +69,12 @@
   and Python apps and two for containers (#29).
 
 ## Minor improvements and fixes
+
+* The control actions of the startup and launcher pages are now accepted only
+  from those pages, not from the app.
+
+* Browser permissions such as camera, microphone and location are now granted
+  only while the window shows the app.
 
 * Apps now build with Electron 45.5.0, electron-builder 26.18.0, electron-updater
   6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10.

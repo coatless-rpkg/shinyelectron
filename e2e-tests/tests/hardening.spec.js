@@ -160,6 +160,13 @@ test.describe('Hardening - r-shiny system', () => {
     expect(await window.evaluate(() => typeof window.lifecycle)).toBe('undefined');
   });
 
+  test('the app keeps the permissions it asks for', async () => {
+    const window = await appWindow();
+    const state = await window.evaluate(async () =>
+      (await navigator.permissions.query({ name: 'geolocation' })).state);
+    expect(state).toBe('granted');
+  });
+
   test('a Shiny download still downloads', async () => {
     const window = await appWindow();
     await electronApp.evaluate(({ BrowserWindow }) => {
