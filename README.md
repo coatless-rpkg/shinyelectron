@@ -138,6 +138,8 @@ Platform build tools:
 | Windows  | Visual Studio Build Tools     |
 | Linux    | `build-essential` (gcc, make) |
 
+End users of a macOS app need macOS 13 or newer.
+
 > [!TIP]
 >
 > Run `sitrep_shinyelectron()` to verify your system is ready before

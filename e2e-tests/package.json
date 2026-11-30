@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "postinstall": "install-electron",
     "test": "npx playwright test",
     "test:fast": "npx playwright test single-app multi-app-launcher error-recovery startup-timeout",
     "test:single": "npx playwright test single-app",
@@ -23,6 +24,6 @@
   "type": "commonjs",
   "devDependencies": {
     "@playwright/test": "^1.59.1",
-    "electron": "^41.1.1"
+    "electron": "^45.5.0"
   }
 }

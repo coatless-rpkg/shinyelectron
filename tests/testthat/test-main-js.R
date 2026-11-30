@@ -58,3 +58,12 @@ test_that("an unvalidated shutdown_timeout still renders a parseable main.js", {
   expect_equal(res$status, 0, info = res$stderr)
   expect_no_match(paste(readLines(main_js), collapse = "\n"), "10s", fixed = TRUE)
 })
+
+test_that("the update notice logs a failure to show", {
+  skip_on_cran()
+  cfg <- default_config()
+  cfg$updates$enabled <- TRUE
+  main <- paste(readLines(render_main_js(cfg)), collapse = "\n")
+
+  expect_match(main, "notification.on('failed'", fixed = TRUE)
+})

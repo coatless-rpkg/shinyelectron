@@ -339,6 +339,10 @@ Workaround: use the `system`, `bundled`, or `auto-download` runtime strategy, or
 
 These appear during `export()`, `npm install`, or the electron-builder packaging step.
 
+### First `run_electron_app()` needs the network
+
+The `electron` npm package no longer downloads its binary during `npm install`. The first `run_electron_app()` in a fresh project downloads Electron and needs the network, so a run behind a proxy or offline can fail at that step.
+
 ### `package.json` not found
 
 ```
@@ -462,6 +466,14 @@ Cause: Windows Defender real-time scanning inspects every file `npm` writes insi
 ## Runtime problems
 
 These show up after the app is packaged, when the end user (or you) launches it.
+
+### macOS version too old
+
+Symptom: a packaged app does not open on an older Mac.
+
+Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on the end user's machine.
+
+Fix: update macOS to version 13 or newer.
 
 ### R not on `PATH` (Windows)
 
