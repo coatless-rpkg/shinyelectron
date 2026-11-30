@@ -11,10 +11,11 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const backend = require('./backends/{{backend_module}}');
+const guard = require('./backends/shell-guard');
 
 // File logging -- writes to configured log directory or app userData
 const LOG_LEVEL = '{{{log_level_js}}}';
@@ -80,6 +81,71 @@ let actualPort = null;
 let lastSelectedAppId = null;
 let sharedShinyliveServer = null;
 let sharedShinylivePort = null;
+
+// The origin of the app the window shows, which its links may stay on, and
+// the address it was loaded from. loadApp() keeps both current.
+const appOrigins = new Set();
+let lastAppUrl = null;
+
+// Show the app at `url` in the main window.
+function loadApp(url) {
+  appOrigins.clear();
+  appOrigins.add(guard.appOrigin(url));
+  lastAppUrl = url;
+  return mainWindow.loadURL(url);
+}
+
+// Hand an outside address to the user's browser or mail client.
+function openOutside(url) {
+  shell.openExternal(url)
+    .catch((err) => log('warn', `Could not open ${url}: ${err && err.message ? err.message : err}`));
+}
+
+// Act on the guard's verdict for a navigation: an outside address opens in
+// the browser instead of the app's window, and a blocked one goes nowhere.
+function routeNavigation(event, url, verdict) {
+  if (verdict === 'external') {
+    event.preventDefault();
+    openOutside(url);
+  } else if (verdict === 'blocked') {
+    event.preventDefault();
+    log('warn', `Blocked navigation to ${url}`);
+  }
+}
+
+// Keep a window on the app: links and redirects away from it, and windows
+// it asks to open, follow the guard's rules. Every window the app opens is
+// guarded the same way.
+function guardContents(contents) {
+  const onMainFrameNavigation = (event) => {
+    if (!event.isMainFrame) return;
+    routeNavigation(event, event.url, guard.classifyUrl(event.url, appOrigins));
+  };
+  contents.on('will-navigate', onMainFrameNavigation);
+  contents.on('will-redirect', onMainFrameNavigation);
+
+  // A frame showing the app is held to the same rules; the guard leaves
+  // frames showing anything else alone.
+  contents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return;
+    const frameUrl = details.frame ? details.frame.url : '';
+    routeNavigation(details, details.url,
+      guard.classifyFrameNavigation(details.url, frameUrl, appOrigins));
+  });
+
+  contents.setWindowOpenHandler(({ url }) => {
+    const verdict = guard.classifyUrl(url, appOrigins);
+    if (verdict === 'internal') return { action: 'allow' };
+    if (verdict === 'external') {
+      openOutside(url);
+    } else {
+      log('warn', `Blocked a new window for ${url}`);
+    }
+    return { action: 'deny' };
+  });
+
+  contents.on('did-create-window', (child) => guardContents(child.webContents));
+}
 
 // Stop the persistent shinylive server. Called ONLY at quit; the launcher
 // teardown sites deliberately leave it running so the origin (and its
@@ -713,6 +779,8 @@ function createWindow() {
     log('error', `[renderer] process gone: ${details && details.reason}`);
   });
 
+  guardContents(mainWindow.webContents);
+
   // Multi-app: load launcher instead of starting backend immediately
   if (appsManifest) {
     mainWindow.loadFile('launcher.html');
@@ -784,7 +852,7 @@ function createWindow() {
   }).then(({ port: p }) => {
     actualPort = p;
     log('info', 'Server ready on port', actualPort);
-    mainWindow.loadURL(`http://localhost:${actualPort}`);
+    loadApp(`http://localhost:${actualPort}`);
   }).catch((err) => {
     if (isSupersededStart(err)) return;
     log('error', 'Backend start failed:', err.message);
@@ -889,7 +957,7 @@ function createWindow() {
       })
     }).then(function(result) {
       actualPort = result.port;
-      mainWindow.loadURL('http://localhost:' + actualPort);
+      loadApp('http://localhost:' + actualPort);
     }).catch(function(err) {
       if (isSupersededStart(err)) return;
       log('error', 'Backend start failed:', err.message);
@@ -905,7 +973,7 @@ function createWindow() {
     var navigate = function() {
       // Trailing slash + 127.0.0.1 (never localhost) keeps one origin and one
       // root-scoped service worker across sub-app navigations.
-      mainWindow.loadURL('http://127.0.0.1:' + sharedShinylivePort + '/' + subdir + '/');
+      loadApp('http://127.0.0.1:' + sharedShinylivePort + '/' + subdir + '/');
     };
 
     if (sharedShinyliveServer && sharedShinylivePort) {
@@ -971,7 +1039,7 @@ function createWindow() {
         mainWindow.loadFile('lifecycle.html');
         backend.start({ appPath, port, config: {{{backend_config_json}}} }).then(({ port: p }) => {
           actualPort = p;
-          mainWindow.loadURL(`http://localhost:${actualPort}`);
+          loadApp(`http://localhost:${actualPort}`);
         }).catch((err) => {
           if (isSupersededStart(err)) return;
           log('error', 'Backend retry failed:', err.message);

@@ -67,3 +67,17 @@ test_that("the update notice logs a failure to show", {
 
   expect_match(main, "notification.on('failed'", fixed = TRUE)
 })
+
+test_that("the rendered shell routes navigation through the guard", {
+  skip_on_cran()
+  for (multi in c(TRUE, FALSE)) {
+    main <- paste(readLines(render_main_js(default_config(), is_multi_app = multi)),
+                  collapse = "\n")
+    for (wiring in c("require('./backends/shell-guard')", "setWindowOpenHandler(",
+                     "'will-navigate'", "'will-redirect'", "'will-frame-navigate'",
+                     "guardContents(mainWindow.webContents)")) {
+      expect_match(main, wiring, fixed = TRUE, info = wiring)
+    }
+    expect_equal(lengths(regmatches(main, gregexpr("mainWindow.loadURL(", main, fixed = TRUE))), 1L)
+  }
+})
