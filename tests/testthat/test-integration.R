@@ -233,6 +233,7 @@ test_that("e2e: process_templates assembles r-shiny native correctly", {
   expect_true(any(grepl("native-r", main)))
   expect_true(file.exists(file.path(d, "backends", "native-r.js")))
   expect_true(file.exists(file.path(d, "backends", "utils.js")))
+  expect_true(file.exists(file.path(d, "backends", "shell-guard.js")))
   expect_true(file.exists(file.path(d, "backends", "dependency-checker.js")))
   expect_true(file.exists(file.path(d, "lifecycle.html")))
   expect_true(file.exists(file.path(d, "preload.js")))
