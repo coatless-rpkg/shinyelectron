@@ -7,6 +7,11 @@ process.on('uncaughtException', (err) => {
       logStream.write(`[${new Date().toISOString()}] [ERROR] uncaughtException: ${(err && err.stack) || err}\n`);
     }
   } catch { /* logging is best-effort */ }
+  // process.exit() skips before-quit, so stop the servers here. The
+  // variables below may not exist yet, hence the guard.
+  try {
+    require('./backends/utils').stopAll([currentBackend, sharedShinyliveServer]);
+  } catch { /* still exit */ }
   // Surface genuine faults instead of silently continuing in a half-broken state.
   process.exit(1);
 });

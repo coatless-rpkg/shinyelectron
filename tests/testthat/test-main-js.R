@@ -121,3 +121,12 @@ test_that("the rendered shell takes the single-instance lock and focuses the fir
     }
   }
 })
+
+test_that("the uncaught exception handler stops the servers before exiting", {
+  skip_on_cran()
+  main <- paste(readLines(render_main_js(default_config())), collapse = "\n")
+  stop_at <- regexpr("stopAll([currentBackend, sharedShinyliveServer])", main, fixed = TRUE)
+  exit_at <- regexpr("process.exit(1)", main, fixed = TRUE)
+  expect_gt(stop_at, 0)
+  expect_gt(exit_at, stop_at)
+})
