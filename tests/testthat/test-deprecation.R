@@ -56,6 +56,7 @@ test_that("normalize_app_type_arg accepts legacy app_type with explicit shinyliv
 })
 
 test_that("export emits a deprecation warning when passed a legacy app_type", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   destdir <- withr::local_tempdir()
   writeLines("library(shiny); ui <- fluidPage(); server <- function(i,o,s) {}; shinyApp(ui, server)",

@@ -370,6 +370,7 @@ test_that("an R export stops when the app uses a package the repositories lack",
 })
 
 test_that("app_check() fails when the app uses an R package the repositories lack", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
@@ -385,6 +386,7 @@ test_that("app_check() fails when the app uses an R package the repositories lac
 })
 
 test_that("app_check() fails on a Python requirement it cannot install from an index", {
+  local_no_electron_lookup()
   app <- local_py_app("requirements.txt", c(
     "great-tables @ git+https://github.com/posit-dev/great-tables",
     "shiny"
@@ -445,6 +447,7 @@ py_suite_config <- list(
 )
 
 test_that("a Python suite's app manifests carry the suite's pins", {
+  local_no_electron_lookup()
   suite <- local_py_suite(c("pandas==2.2.3", "shiny"))
   destdir <- file.path(withr::local_tempdir(), "out")
 
@@ -457,6 +460,7 @@ test_that("a Python suite's app manifests carry the suite's pins", {
 })
 
 test_that("a Python suite stops on a requirement it cannot install from an index", {
+  local_no_electron_lookup()
   suite <- local_py_suite("git+https://github.com/me/other.git#egg=other")
   destdir <- file.path(withr::local_tempdir(), "out")
 
@@ -527,6 +531,7 @@ test_that("the error for a requirement off the index names the auto_detect setti
 })
 
 test_that("a Python suite of shinylive apps does not read the suite's requirements", {
+  local_no_electron_lookup()
   suite <- local_py_suite(c("-e .", "shiny"))
   destdir <- file.path(withr::local_tempdir(), "out")
   local_mocked_bindings(
@@ -590,6 +595,7 @@ test_that("an index option is answered with the index setting", {
 })
 
 test_that("a suite requirements.txt that holds only pip options is still reported", {
+  local_no_electron_lookup()
   suite <- local_py_suite("-r base.txt",
                           app_requirements = list(one = "shiny", two = "shiny"))
   destdir <- file.path(withr::local_tempdir(), "out")
@@ -672,6 +678,7 @@ test_that("a local package does not cover a missing package outside a bundled bu
 # --- Checks run before the previous build is removed ---
 
 test_that("an R export that fails its package check leaves the previous build", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)",
@@ -694,6 +701,7 @@ test_that("an R export that fails its package check leaves the previous build", 
 })
 
 test_that("a Python suite that fails its requirements check leaves the previous build", {
+  local_no_electron_lookup()
   suite <- local_py_suite("git+https://github.com/me/other.git#egg=other")
   out <- file.path(withr::local_tempdir(), "out")
   dir.create(out)
@@ -730,6 +738,7 @@ test_that("apps that agree on a pin, or pin under different markers, are not a c
 })
 
 test_that("a bundled Python suite stops when its apps pin different versions", {
+  local_no_electron_lookup()
   suite <- local_py_suite(NULL, app_requirements = list(
     one = c("pandas==2.0.3", "shiny"),
     two = c("pandas==2.2.3", "shiny")

@@ -14,7 +14,7 @@ test_that("validate_runtime_strategy rejects invalid strategies", {
 test_that("validate_python_app_structure checks for app.py", {
   tmpdir <- tempfile()
   dir.create(tmpdir)
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   expect_error(validate_python_app_structure(tmpdir), "app.py")
 
@@ -324,6 +324,7 @@ test_that("resolve_installer_license aborts on a missing or invalid license", {
 })
 
 test_that("export stops on a missing license file before building anything", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)", file.path(appdir, "app.R"))
   writeLines(c("installer:", "  license_file: LICENSE.txt"),
@@ -401,6 +402,7 @@ test_that("validate_icon warns about the platforms an image is too small for", {
 })
 
 test_that("validate_icon leaves out values that are not platforms", {
+  local_no_electron_lookup()
   # app_check() passes on a platform argument that it reports as invalid.
   expect_no_warning(validate_icon(local_png_icon(1024), c("win", "macos")))
 })

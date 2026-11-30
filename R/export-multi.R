@@ -140,6 +140,7 @@ export_multi_app <- function(appdir, destdir, config,
                          character(1))
     check_single_target(strategies, targets$platform, targets$arch,
                         apps = config$apps, from_config = targets$from_config)
+    warn_if_electron_unsupported(config)
   }
 
   # Local R packages go into the shared bundled R library, so the suite needs

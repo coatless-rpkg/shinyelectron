@@ -1,7 +1,8 @@
 test_that("export validates R app structure for r-shiny type", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   # No app.R or server.R -- should fail at app structure validation
   expect_error(
@@ -12,6 +13,7 @@ test_that("export validates R app structure for r-shiny type", {
 })
 
 test_that("export copies app source for r-shiny without conversion", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   tmpdir <- tempfile()
@@ -35,12 +37,13 @@ test_that("export copies app source for r-shiny without conversion", {
 })
 
 test_that("export defaults runtime_strategy to shinylive when NULL", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui = fluidPage(), server = function(input, output) {})",
              file.path(tmpdir, "app.R"))
   outdir <- tempfile()
-  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE))
+  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE), add = TRUE)
 
   build_rec <- mockery::mock(tempdir())
   mockery::stub(export, "build_electron_app", build_rec)
@@ -56,6 +59,7 @@ test_that("export defaults runtime_strategy to shinylive when NULL", {
 })
 
 test_that("export passes system strategy to build_electron_app", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   tmpdir <- tempfile()

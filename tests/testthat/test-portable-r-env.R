@@ -15,6 +15,7 @@ test_that("portable_r_env drops site file overrides and keeps everything else", 
 })
 
 test_that("embed_r_runtime installs packages from an empty directory without site file overrides", {
+  local_no_electron_lookup()
   skip_if_not_installed("mockery")
   out <- withr::local_tempdir()
   # The caller works inside a project, as when export() runs in an renv project.

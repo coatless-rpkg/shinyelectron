@@ -3,11 +3,12 @@ test_that("app_check passes for valid R shiny app", {
   # which require the shinylive and renv Suggested packages.
   skip_if_not(r_shinylive_available(), "shinylive not available")
   skip_if_not_installed("renv")
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(tmpdir, "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   result <- app_check(tmpdir, verbose = FALSE)
   expect_true(result$pass)
@@ -15,9 +16,10 @@ test_that("app_check passes for valid R shiny app", {
 })
 
 test_that("app_check fails for missing app files", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   result <- app_check(tmpdir, verbose = FALSE)
   expect_false(result$pass)
@@ -25,16 +27,18 @@ test_that("app_check fails for missing app files", {
 })
 
 test_that("app_check fails for nonexistent directory", {
+  local_no_electron_lookup()
   result <- app_check("/nonexistent/path", verbose = FALSE)
   expect_false(result$pass)
   expect_true(any(grepl("does not exist", result$errors)))
 })
 
 test_that("app_check validates Python app structure", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("from shiny import App", file.path(tmpdir, "app.py"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   # Warns about missing requirements.txt -- expected since we only test app structure
   expect_warning(
@@ -45,11 +49,12 @@ test_that("app_check validates Python app structure", {
 })
 
 test_that("app_check warns about missing icon", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(tmpdir, "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   result <- app_check(tmpdir, verbose = FALSE)
   expect_true(any(grepl("icon|Icon", result$info)))
@@ -57,17 +62,19 @@ test_that("app_check warns about missing icon", {
 
 test_that("app_check detects dependencies", {
   skip_if_not_installed("renv")
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines(c("library(shiny)", "library(ggplot2)"),
              file.path(tmpdir, "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   result <- app_check(tmpdir, verbose = FALSE)
   expect_true(any(grepl("shiny|ggplot2", result$info)))
 })
 
 test_that("app_check surfaces a config parse error as a warning", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny); shinyApp(fluidPage(), function(i,o){})", file.path(appdir, "app.R"))
   writeLines("build: : : not yaml", file.path(appdir, "_shinyelectron.yml"))
@@ -76,6 +83,7 @@ test_that("app_check surfaces a config parse error as a warning", {
 })
 
 test_that("app_check fails for installer settings that export() rejects", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -89,6 +97,7 @@ test_that("app_check fails for installer settings that export() rejects", {
 })
 
 test_that("app_check reports a quoted installer flag as a warning", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -101,6 +110,7 @@ test_that("app_check reports a quoted installer flag as a warning", {
 })
 
 test_that("app_check fails when the installer license file is missing", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -118,6 +128,7 @@ test_that("app_check fails when the installer license file is missing", {
 })
 
 test_that("app_check fails on an app slug that export() rejects", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -129,6 +140,7 @@ test_that("app_check fails on an app slug that export() rejects", {
 })
 
 test_that("app_check checks installer text for a $ like export()", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -146,6 +158,7 @@ test_that("app_check checks installer text for a $ like export()", {
 })
 
 test_that("app_check reports a bundled build for several targets like export()", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -165,6 +178,7 @@ test_that("app_check reports a bundled build for several targets like export()",
 })
 
 test_that("app_check reports a macOS target off macOS like export()", {
+  local_no_electron_lookup()
   local_mocked_bindings(detect_current_platform = function() "linux")
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
@@ -187,6 +201,7 @@ test_that("app_check reports a macOS target off macOS like export()", {
 })
 
 test_that("app_check still reports a $ in installer text after another warning", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -205,6 +220,7 @@ test_that("app_check still reports a $ in installer text after another warning",
 })
 
 test_that("app_check reports every config warning, also before a config error", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
@@ -243,6 +259,7 @@ test_that("catch_conditions keeps every warning, including those before an error
 })
 
 test_that("app_check takes the slug from the app directory's name", {
+  local_no_electron_lookup()
   appdir <- file.path(withr::local_tempdir(), "sales-dashboard")
   dir.create(appdir)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
@@ -254,11 +271,12 @@ test_that("app_check takes the slug from the app directory's name", {
 })
 
 test_that("app_check returns correct structure", {
+  local_no_electron_lookup()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(tmpdir, "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   result <- app_check(tmpdir, verbose = FALSE)
   expect_true(is.list(result))
@@ -266,4 +284,23 @@ test_that("app_check returns correct structure", {
   expect_true("errors" %in% names(result))
   expect_true("warnings" %in% names(result))
   expect_true("info" %in% names(result))
+})
+
+test_that("app_check warns about an Electron that is out of support", {
+  skip_if_not(r_shinylive_available(), "shinylive not available")
+  skip_if_not_installed("renv")
+  local_no_electron_lookup()
+  local_mocked_bindings(electron_latest_version = function() "45.5.0")
+  tmpdir <- tempfile()
+  dir.create(tmpdir)
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(tmpdir, "app.R"))
+  writeLines(c("dependencies:", "  electron:", "    version: \"41.0.0\""),
+             file.path(tmpdir, "_shinyelectron.yml"))
+
+  result <- app_check(tmpdir, verbose = FALSE)
+
+  expect_true(result$pass)
+  expect_true(any(grepl("Electron 41", result$warnings, fixed = TRUE)))
 })

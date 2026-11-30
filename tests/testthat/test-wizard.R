@@ -113,6 +113,7 @@ test_that("wizard default config has r-shiny type and shinylive strategy", {
 })
 
 test_that("wizard leaves platforms out by default", {
+  local_no_electron_lookup()
   # export() builds for the listed platforms. Without a list, each build
   # targets the machine it runs on, so the default config must not pin one.
   tmp <- withr::local_tempdir()
@@ -221,6 +222,7 @@ test_that("wizard asks again for one platform with the bundled strategy", {
 # ---------------------------------------------------------------------------
 
 test_that("wizard advanced path records github as the update provider", {
+  local_no_electron_lookup()
   # Prompt order:
   #   1  name           -> "" (default)
   #   2  version        -> "" (default)
@@ -262,6 +264,7 @@ test_that("wizard writes the directory's slug, whatever the app name", {
 })
 
 test_that("wizard takes a linked directory's name and slug from the link", {
+  local_no_electron_lookup()
   target <- file.path(withr::local_tempdir(), "dash-app-v2")
   dir.create(target)
   link <- file.path(dirname(target), "dash-app")

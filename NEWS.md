@@ -73,6 +73,10 @@
 
 ## Minor improvements and fixes
 
+* `export()` and `app_check()` now warn when the Electron version an app will
+  use is out of support, which means more than two major versions behind the
+  newest. The check is skipped when the registry cannot be reached.
+
 * Packaged apps can no longer be run as Node.js with `ELECTRON_RUN_AS_NODE`,
   take options from `NODE_OPTIONS`, or accept a debugger with `--inspect`.
 

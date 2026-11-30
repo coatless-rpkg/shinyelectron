@@ -16,7 +16,7 @@ test_that("validate_multi_app_config validates app entries", {
   writeLines("library(shiny)", file.path(tmpdir, "apps", "app1", "app.R"))
   dir.create(file.path(tmpdir, "apps", "app2"), recursive = TRUE)
   writeLines("library(shiny)", file.path(tmpdir, "apps", "app2", "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   config <- list(
     build = list(type = "r-shiny"),
@@ -31,7 +31,7 @@ test_that("validate_multi_app_config validates app entries", {
 
 test_that("validate_multi_app_config errors on missing app dir", {
   tmpdir <- tempfile(); dir.create(tmpdir)
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   config <- list(
     build = list(type = "r-shiny"),
@@ -47,7 +47,7 @@ test_that("validate_multi_app_config errors on duplicate ids", {
   tmpdir <- tempfile(); dir.create(tmpdir)
   dir.create(file.path(tmpdir, "apps", "app1"), recursive = TRUE)
   writeLines("library(shiny)", file.path(tmpdir, "apps", "app1", "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   config <- list(
     build = list(type = "r-shiny"),
@@ -107,6 +107,7 @@ test_that("resolve_app_strategy treats legacy per-app r-shinylive as shinylive",
 })
 
 test_that("export_multi_app emits serve descriptors for native and container apps", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
 
@@ -159,6 +160,7 @@ test_that("export_multi_app emits serve descriptors for native and container app
 })
 
 test_that("export_multi_app: runtime_strategy argument overrides the suite config default", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
 
@@ -193,6 +195,7 @@ test_that("export_multi_app: runtime_strategy argument overrides the suite confi
 # --- Integration Tests ---
 
 test_that("export detects multi-app and copies all apps", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   tmpdir <- tempfile(); dir.create(tmpdir)
@@ -232,7 +235,7 @@ test_that("process_templates creates launcher.html for multi-app", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
 
   apps <- list(
     list(id = "app1", name = "App One", description = "First app",
@@ -271,6 +274,7 @@ test_that("process_templates creates launcher.html for multi-app", {
 # --- run_after failure must not delete a successful build (multi-app) ---
 
 test_that("export_multi_app keeps build output when run_after fails", {
+  local_no_electron_lookup()
   skip_if_not_installed("mockery")
   local_no_repo_check()
 
@@ -373,6 +377,7 @@ test_that("build_multi_app aborts multi-platform when any app resolves to a nati
 })
 
 test_that("export rejects a one-app apps: suite with a clear error", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   dir.create(file.path(appdir, "apps", "solo"), recursive = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
@@ -734,6 +739,7 @@ test_that("resolve_brand_yml finds _brand.yml for shinylive serve descriptor", {
 })
 
 test_that("export_multi_app stages one shared shinylive site and build copies it once", {
+  local_no_electron_lookup()
   skip_if_not_installed("mockery")
 
   appdir <- withr::local_tempdir()
@@ -806,6 +812,7 @@ test_that("export_multi_app stages one shared shinylive site and build copies it
 # --- Bundled-union scoping bug (container packages must not reach embed_r_runtime) ---
 
 test_that("export_multi_app does not include container-app packages in bundled embed", {
+  local_no_electron_lookup()
   # Fixture: two R apps -- one bundled, one container. The bundled app declares
   # pkgA; the container app declares pkgB. After the fix, embed_r_runtime must
   # receive only pkgA.  Before the fix it received both, because the union

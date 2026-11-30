@@ -256,6 +256,7 @@ test_that("a $ in the app name or metadata stops a Windows build and warns other
 })
 
 test_that("export() stops a Windows build with a $ in the app name before converting", {
+  local_no_electron_lookup()
   appdir <- withr::local_tempdir()
   writeLines(
     "library(shiny)\nshinyApp(ui = fluidPage(), server = function(input, output) {})",

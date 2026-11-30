@@ -172,6 +172,13 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
     if (verbose) cli::cli_alert_danger("Targets: {conditionMessage(err)}")
   }
 
+  # --- Check: Electron support ---
+  electron_problem <- electron_support_problem(config)
+  if (!is.null(electron_problem)) {
+    warnings <- c(warnings, electron_problem)
+    if (verbose) cli::cli_alert_warning("Electron: {electron_problem}")
+  }
+
   # --- Check: Brand ---
   brand <- read_brand_yml(appdir)
   if (!is.null(brand)) {

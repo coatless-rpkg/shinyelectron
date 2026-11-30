@@ -217,6 +217,7 @@ test_that("init_config output and its commented-out keys are all known", {
 })
 
 test_that("export reports unknown keys once for a single app", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   # Staging writes dependencies.json, which would query Posit Package Manager.
@@ -240,6 +241,7 @@ test_that("export reports unknown keys once for a single app", {
 })
 
 test_that("export reports unknown keys once for a multi-app suite", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   # Staging writes dependencies.json, which would query Posit Package Manager.

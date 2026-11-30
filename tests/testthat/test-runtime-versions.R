@@ -40,3 +40,67 @@ test_that("the maintained pins are the current ones", {
                list(builder = "26.18.0", updater = "6.8.11", log = "5.4.4"))
   expect_equal(NODE_MIN_VERSION, "22.12.0")
 })
+
+electron_config <- function(version) {
+  list(dependencies = list(electron = list(version = version)))
+}
+
+test_that("an Electron more than two majors behind is a problem", {
+  local_mocked_bindings(electron_latest_version = function() "45.5.0")
+
+  expect_match(electron_support_problem(electron_config("41.0.0")), "41", fixed = TRUE)
+  expect_match(electron_support_problem(electron_config("42.11.18")), "43", fixed = TRUE)
+  expect_null(electron_support_problem(electron_config("43.0.0")))
+  expect_null(electron_support_problem(electron_config("45.5.0")))
+  expect_null(electron_support_problem(list()))
+})
+
+test_that("'latest' is never looked up", {
+  local_mocked_bindings(electron_latest_version = function() stop("must not be called"))
+
+  expect_null(electron_support_problem(electron_config("latest")))
+})
+
+test_that("a version that is not a number is not a problem", {
+  local_mocked_bindings(electron_latest_version = function() "45.5.0")
+
+  expect_null(electron_support_problem(electron_config("lates")))
+})
+
+test_that("a failed lookup is silent", {
+  local_mocked_bindings(electron_latest_version = function() cli::cli_abort("offline"))
+
+  expect_no_condition(res <- electron_support_problem(electron_config("41.0.0")))
+  expect_null(res)
+})
+
+test_that("the lookup timeout is five seconds and is restored", {
+  withr::local_options(timeout = 60)
+  seen <- mockery::mock("45.5.0")
+  local_mocked_bindings(electron_latest_version = function() {
+    seen(getOption("timeout"))
+  })
+
+  electron_support_problem(electron_config("41.0.0"))
+
+  expect_equal(mockery::mock_args(seen)[[1]][[1]], 5)
+  expect_equal(getOption("timeout"), 60)
+})
+
+test_that("the warning carries its class", {
+  local_mocked_bindings(electron_latest_version = function() "45.5.0")
+
+  expect_warning(warn_if_electron_unsupported(electron_config("41.0.0")),
+                 class = "shinyelectron_electron_unsupported")
+  expect_no_warning(warn_if_electron_unsupported(electron_config("45.5.0")))
+})
+
+test_that("a lookup that warns before it fails is silent", {
+  local_mocked_bindings(electron_latest_version = function() {
+    warning("URL 'https://registry.npmjs.org/electron/latest': status was 'Could not resolve host'")
+    stop("cannot open URL")
+  })
+
+  expect_no_condition(res <- electron_support_problem(electron_config("41.0.0")))
+  expect_null(res)
+})
