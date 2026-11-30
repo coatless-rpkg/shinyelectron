@@ -10,7 +10,7 @@ parse_pyproject_toml(path)
 \item{path}{Character string. Path to pyproject.toml.}
 }
 \value{
-Character vector of package names.
+A list as \code{\link[=read_py_requirements]{read_py_requirements()}} returns.
 }
 \description{
 Simple parser for the \verb{[project] dependencies} array in pyproject.toml,
@@ -19,5 +19,10 @@ tables, such as Hatch's \verb{[tool.hatch.envs.*]} environments, are ignored.
 Entries may use double or single quotes, and \verb{#} comments are skipped.
 Does not handle complex TOML such as multi-line strings, a quoted
 \verb{["project"]} header, or a dotted \code{project.dependencies} key.
+}
+\details{
+A dependency that \verb{[tool.uv.sources]} takes from git, a URL, a path, or a
+workspace member is a direct reference, and one it takes from a named uv
+index is listed in \code{indexed}.
 }
 \keyword{internal}

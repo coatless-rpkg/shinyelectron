@@ -247,11 +247,22 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
       )
     }
 
-    # rocker/r-ver + P3M binaries: install via install.packages()
+    # rocker/r-ver + P3M binaries: install via install.packages(). CRAN
+    # packages come from the image's own CRAN repository, which serves Linux
+    # binaries; other configured repositories, such as an r-universe, are
+    # added to it.
+    extra_repos <- grep("^https?://(cloud|cran)\\.r-project\\.org/?$",
+                        unlist(deps$repos), value = TRUE, invert = TRUE)
+    repos_arg <- if (length(extra_repos) > 0) {
+      paste0(", repos = c(getOption('repos'), ",
+             paste0("'", extra_repos, "'", collapse = ", "), ")")
+    } else {
+      ""
+    }
     r_line <- paste0(
       "RUN R -e \"install.packages(c(",
       paste0("'", pkgs, "'", collapse = ", "),
-      "))\""
+      ")", repos_arg, ")\""
     )
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific R packages", r_line)
 
@@ -271,7 +282,11 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
       )
     }
 
-    pip_line <- paste0("RUN pip install --no-cache-dir ", paste(pkgs, collapse = " "))
+    # Quote each argument, since a spec's environment marker holds spaces
+    # and quotes.
+    pip_args <- c(pip_index_args(deps$index_urls), unlist(deps$requirements %||% deps$packages))
+    pip_line <- paste0("RUN pip install --no-cache-dir ",
+                       paste(shQuote(pip_args, type = "sh"), collapse = " "))
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific Python packages", pip_line)
   }
 

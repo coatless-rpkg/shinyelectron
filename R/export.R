@@ -296,6 +296,13 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
     }
   }
 
+  # Resolve the app's dependencies before the destination is touched, so a
+  # package that cannot be installed stops the export with any earlier build
+  # still in place. Shinylive apps manage their own packages.
+  dependencies <- if (runtime_strategy != "shinylive") {
+    resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
+  }
+
   # Create destination directory
   if (fs::dir_exists(destdir)) {
     if (!overwrite) {
@@ -327,7 +334,8 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
     } else {
       prep <- prepare_native_app_files(
         appdir, destdir, app_type, runtime_strategy,
-        targets$platform, targets$arch, config, verbose = verbose
+        targets$platform, targets$arch, config, verbose = verbose,
+        dependencies = dependencies
       )
       converted_app_dir <- prep$converted_app
       result$converted_app <- prep$converted_app

@@ -530,9 +530,11 @@ test_that("app_check() warns about the platforms the icon is too small for", {
   fs::file_copy(local_png_icon(128), fs::path(appdir, "branding", "icon.png"))
   withr::local_dir(withr::local_tempdir())
 
-  # Windows needs 256x256 pixels; Linux uses the PNG as it is.
+  # Windows needs 256x256 pixels; Linux uses the PNG as it is. The default
+  # shinylive strategy fails the check where shinylive is not installed, so
+  # look for the icon in the errors rather than at `pass`.
   result <- app_check(appdir, platform = c("win", "linux"), verbose = FALSE)
-  expect_true(result$pass)
+  expect_false(any(grepl("too small for", result$errors, fixed = TRUE)))
   too_small <- grepl("too small for", result$warnings, fixed = TRUE)
   expect_equal(sum(too_small), 1)
   msg <- gsub("[[:space:]]+", " ", cli::ansi_strip(result$warnings[too_small]))
@@ -553,7 +555,7 @@ test_that("app_check() warns about the icons entries export() leaves out", {
   withr::local_dir(withr::local_tempdir())
 
   result <- app_check(appdir, platform = c("linux", "win"), verbose = FALSE)
-  expect_true(result$pass)
+  expect_false(any(grepl("not used", result$errors, fixed = TRUE)))
   expect_true(any(grepl("icons.win is not used", result$warnings, fixed = TRUE)))
   expect_false(any(grepl("not used",
                          app_check(appdir, platform = "win", verbose = FALSE)$warnings,

@@ -198,7 +198,7 @@ build_electron_app <- function(app_dir, output_dir, app_name = NULL, app_type = 
       if (fs::file_exists(dep_manifest_path)) {
         dep_manifest <- jsonlite::fromJSON(dep_manifest_path, simplifyVector = FALSE)
         if (identical(dep_manifest$language, "python")) {
-          packages <- unlist(dep_manifest$packages)
+          packages <- unlist(dep_manifest$requirements %||% dep_manifest$packages)
           index_urls <- unlist(dep_manifest$index_urls)
         }
       }

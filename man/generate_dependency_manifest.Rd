@@ -9,7 +9,8 @@ generate_dependency_manifest(
   language,
   repos = NULL,
   index_urls = NULL,
-  local_packages = character(0)
+  local_packages = character(0),
+  requirements = NULL
 )
 }
 \arguments{
@@ -25,6 +26,10 @@ generate_dependency_manifest(
 \code{dependencies.r.local_packages}. They stay in the manifest but are left
 out of the system-requirements lookup, which only knows repository
 packages and rejects the whole query when one name is unknown.}
+
+\item{requirements}{Character vector. For Python, the requirement specs to
+install, with their versions and environment markers. \code{NULL} installs
+\code{packages} by name.}
 }
 \value{
 Character string of JSON content.

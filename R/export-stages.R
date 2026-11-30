@@ -132,17 +132,22 @@ convert_app_to_shinylive <- function(appdir, destdir, app_type, verbose = TRUE) 
 #' @param runtime_strategy Character. Resolved runtime strategy.
 #' @param platform,arch Character. Target platform / architecture.
 #' @param config List. Effective merged configuration.
+#' @param dependencies List or `NULL`. The app's dependencies when the caller
+#'   has resolved them already, as [resolve_app_dependencies()] returns them.
+#'   `NULL` resolves them here.
 #' @return List with elements `converted_app` (path) and
 #'   `dependencies` (NULL or the resolved dep info).
 #' @keywords internal
 prepare_native_app_files <- function(appdir, destdir, app_type, runtime_strategy,
-                                     platform, arch, config, verbose = TRUE) {
+                                     platform, arch, config, verbose = TRUE,
+                                     dependencies = NULL) {
   if (verbose) cli::cli_alert_info("Preparing application files...")
 
   app_copy_dir <- fs::path(destdir, "shiny-app")
   copy_dir_contents(appdir, app_copy_dir)
 
-  dep_info <- resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
+  dep_info <- dependencies %||%
+    resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
   if (!is.null(dep_info) && length(dep_info$packages) > 0) {
     if (verbose) {
       cli::cli_alert_info("Detected {length(dep_info$packages)} {dep_info$language} package dependencies")
@@ -154,7 +159,8 @@ prepare_native_app_files <- function(appdir, destdir, app_type, runtime_strategy
       repos = dep_info$repos,
       index_urls = dep_info$index_urls,
       # The local packages that export() read into the config.
-      local_packages = local_r_package_names(config$dependencies$r$local_packages)
+      local_packages = local_r_package_names(config$dependencies$r$local_packages),
+      requirements = dep_info$requirements
     )
     writeLines(manifest, fs::path(app_copy_dir, "dependencies.json"))
   }

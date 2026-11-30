@@ -514,10 +514,11 @@ test_that("generate_dependency_manifest handles empty packages", {
 
 test_that("resolve_app_dependencies detects and merges for r-shiny", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines(c("library(shiny)", "library(ggplot2)"), file.path(tmpdir, "app.R"))
-  on.exit(unlink(tmpdir, recursive = TRUE))
+  on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
   config <- list(dependencies = list(
     auto_detect = TRUE,

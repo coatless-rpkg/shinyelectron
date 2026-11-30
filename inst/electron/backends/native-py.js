@@ -398,7 +398,7 @@ class NativePyBackend extends EventEmitter {
       const prefs = checker.readPreferences(appSlug);
       const libPath = checker.resolveLibPath(appSlug, config, prefs);
 
-      const missing = await checker.checkMissingPy(manifest.packages, python);
+      const missing = await checker.checkMissingPy(manifest.packages, python, manifest.requirements);
       throwIfSuperseded();
 
       if (missing.length > 0) {
@@ -419,7 +419,7 @@ class NativePyBackend extends EventEmitter {
 
               checker.savePreferences(appSlug, { lib_path: data.libPath });
 
-              const result = await checker.installPy(missing, manifest.index_urls || [], python, chosenPath, (pkg, idx, total) => {
+              const result = await checker.installPy(checker.requirementsFor(missing, manifest), manifest.index_urls || [], python, chosenPath, (pkg, idx, total) => {
                 this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
               });
 
@@ -435,7 +435,7 @@ class NativePyBackend extends EventEmitter {
           });
           throwIfSuperseded();
         } else {
-          const result = await checker.installPy(missing, manifest.index_urls || [], python, libPath, (pkg, idx, total) => {
+          const result = await checker.installPy(checker.requirementsFor(missing, manifest), manifest.index_urls || [], python, libPath, (pkg, idx, total) => {
             this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
           });
           throwIfSuperseded();

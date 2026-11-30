@@ -57,11 +57,15 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04") {
 #'   `dependencies.r.local_packages`. They stay in the manifest but are left
 #'   out of the system-requirements lookup, which only knows repository
 #'   packages and rejects the whole query when one name is unknown.
+#' @param requirements Character vector. For Python, the requirement specs to
+#'   install, with their versions and environment markers. `NULL` installs
+#'   `packages` by name.
 #' @return Character string of JSON content.
 #' @keywords internal
 generate_dependency_manifest <- function(packages, language,
                                          repos = NULL, index_urls = NULL,
-                                         local_packages = character(0)) {
+                                         local_packages = character(0),
+                                         requirements = NULL) {
   manifest <- list(
     schema_version = MANIFEST_SCHEMA_VERSION,
     language = language,
@@ -69,11 +73,19 @@ generate_dependency_manifest <- function(packages, language,
     binary_only = TRUE
   )
 
+  # as.list() keeps a single repository or index a JSON array, which is what
+  # the backends and the container entrypoints iterate over.
   if (language == "r") {
-    manifest$repos <- repos %||% SHINYELECTRON_DEFAULTS$dependencies$r$repos
+    manifest$repos <- as.list(unlist(
+      repos %||% SHINYELECTRON_DEFAULTS$dependencies$r$repos
+    ))
   } else if (language == "python") {
-    manifest$index_urls <- index_urls %||%
-      SHINYELECTRON_DEFAULTS$dependencies$python$index_urls
+    manifest$index_urls <- as.list(unlist(
+      index_urls %||% SHINYELECTRON_DEFAULTS$dependencies$python$index_urls
+    ))
+    # The backends check `packages` by name and install the specs of the
+    # missing ones.
+    manifest$requirements <- as.list(requirements %||% packages)
   }
 
   # Look up Linux system dependencies at build time. The service reports one
@@ -101,8 +113,8 @@ generate_dependency_manifest <- function(packages, language,
 #' @param runtime_strategy Character string. The resolved runtime strategy.
 #'   Returns NULL when `"shinylive"`, since shinylive manages its own deps.
 #' @param config List. The effective configuration.
-#' @return List with `packages`, `language`, and `repos`/`index_urls`,
-#'   or NULL for the shinylive strategy.
+#' @return List with `packages`, `language`, and `repos`, or for Python
+#'   `requirements` and `index_urls`; NULL for the shinylive strategy.
 #' @keywords internal
 resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config) {
   if (runtime_strategy == "shinylive") {
@@ -114,20 +126,43 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
   if (grepl("^r-", app_type)) {
     detected <- detect_r_dependencies(appdir)
     merged <- merge_r_dependencies(detected, config_deps)
+    # Local packages are only installed into a bundled R library, so only a
+    # bundled build can do without them on the repositories.
+    local_names <- if (identical(runtime_strategy, "bundled")) {
+      configured_local_r_names(config_deps$r$local_packages, appdir)
+    } else {
+      character(0)
+    }
+    check_r_packages_on_repos(setdiff(merged$packages, local_names), merged$repos,
+                              runtime_strategy)
     list(
       language = "r",
       packages = merged$packages,
       repos = merged$repos
     )
   } else {
-    detected <- detect_py_dependencies(appdir)
-    merged <- merge_py_dependencies(detected, config_deps)
+    merged <- resolve_py_dependencies(appdir, config_deps)
     list(
       language = "python",
       packages = merged$packages,
+      requirements = merged$requirements,
       index_urls = merged$index_urls
     )
   }
+}
+
+# The names of the configured local R packages. export() has read them into
+# the config by now; app_check() passes the entries as written, which are
+# read here against the app directory.
+configured_local_r_names <- function(local_packages, appdir) {
+  if (length(local_packages) == 0) return(character(0))
+  if (!inherits(local_packages, "shinyelectron_local_packages")) {
+    local_packages <- tryCatch(
+      resolve_local_packages(local_packages, base_dir = appdir),
+      error = function(e) list()
+    )
+  }
+  local_r_package_names(local_packages)
 }
 
 #' Detect an app's package dependencies

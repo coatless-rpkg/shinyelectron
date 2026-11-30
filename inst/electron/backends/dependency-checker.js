@@ -63,22 +63,65 @@ async function checkMissingR(packages, rscript, libPath) {
 }
 
 /**
+ * A manifest value that should be a list, as a list. A manifest written by
+ * hand, or by a build that recorded a single entry as a string, may hold one.
+ * @param {string[]|string|null|undefined} value - The manifest value.
+ * @returns {string[]} The entries.
+ */
+function asList(value) {
+  if (value === null || value === undefined) return [];
+  return [].concat(value);
+}
+
+/**
  * Check which Python packages are missing.
+ *
+ * A package whose every requirement spec carries an environment marker that
+ * is false on this machine (a Windows-only package on macOS, say) is not
+ * missing: pip skips it, so it would be reported and "installed" again on
+ * every start.
  * @param {string[]} packages - Package names to check.
  * @param {string} python - Path to Python executable.
+ * @param {string[]} [requirements] - The requirement specs behind the names,
+ *   with their environment markers. Without them every name is checked.
  * @returns {Promise<string[]>} List of missing package names.
  */
-async function checkMissingPy(packages, python) {
+async function checkMissingPy(packages, python, requirements) {
   if (packages.length === 0) return [];
 
   // Use pip show to check installed packages (handles module-name mismatches
-  // like opencv-python→cv2 and scikit-learn→sklearn, which importlib can't)
+  // like opencv-python→cv2 and scikit-learn→sklearn, which importlib can't).
+  // Markers are read with the packaging library, which pip carries a copy of;
+  // a Python without either checks every name, as before.
   const crypto = require('crypto');
   const tmpFile = path.join(os.tmpdir(), `shinyelectron-check-${crypto.randomBytes(8).toString('hex')}.py`);
-  const pyScript = `import json, subprocess, sys
+  const pyScript = `import json, re, subprocess, sys
 pkgs = ${JSON.stringify(packages)}
+reqs = ${JSON.stringify(asList(requirements))}
+
+def norm(name):
+    return re.sub(r'[-_.]+', '-', name).lower()
+
+applies = {}
+try:
+    try:
+        from packaging.requirements import Requirement
+    except ImportError:
+        from pip._vendor.packaging.requirements import Requirement
+    for spec in reqs:
+        try:
+            req = Requirement(spec)
+            here = req.marker is None or req.marker.evaluate()
+        except Exception:
+            continue
+        applies[norm(req.name)] = applies.get(norm(req.name), False) or here
+except ImportError:
+    pass
+
 missing = []
 for p in pkgs:
+    if applies.get(norm(p)) is False:
+        continue
     result = subprocess.run(
         [sys.executable, '-m', 'pip', 'show', p],
         capture_output=True, timeout=10
@@ -116,7 +159,7 @@ print(json.dumps(missing))
 function installR(packages, repos, rscript, libPath, onProgress) {
   return new Promise((resolve) => {
     // Sanitize repo URLs -- only allow URL-safe characters
-    const repoStr = repos.map(r => `"${r.replace(/"/g, '')}"`).join(',');
+    const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(',');
     // Escape backslashes and double quotes in libPath to prevent R code injection
     const libArg = libPath ? `, lib="${libPath.replace(/\\/g, '/').replace(/"/g, '\\"')}"` : '';
 
@@ -161,8 +204,54 @@ function installR(packages, repos, rscript, libPath, onProgress) {
 }
 
 /**
+ * The package name of a Python requirement spec, as shinyelectron's R side
+ * reads it ("pandas==2.2.3", "shiny[theme]", "numpy ; python_version < '3.12'").
+ * @param {string} spec - A requirement spec.
+ * @returns {string} The package name.
+ */
+function requirementName(spec) {
+  return spec.split(/[>=<!~;@\[,(]/)[0].trim();
+}
+
+/**
+ * The requirement specs to install for the missing Python packages: each
+ * spec whose name is missing, keeping its version and environment marker.
+ * A manifest written before specs were recorded installs the names.
+ * @param {string[]} missing - Missing package names, from manifest.packages.
+ * @param {object} manifest - The dependencies manifest.
+ * @returns {string[]} Requirement specs for pip.
+ */
+function requirementsFor(missing, manifest) {
+  if (!Array.isArray(manifest.requirements)) return missing;
+  const normalize = (name) => name.toLowerCase().replace(/[-_.]+/g, '-');
+  const wanted = new Set(missing.map(normalize));
+  const specs = manifest.requirements.filter(r => wanted.has(normalize(requirementName(r))));
+  return specs.length > 0 ? specs : missing;
+}
+
+/**
+ * pip arguments to install requirement specs from binary wheels: the first
+ * index URL as the main index, the rest as extra ones.
+ * @param {string[]} requirements - Requirement specs.
+ * @param {string[]} indexUrls - Package index URLs (empty = pip's default).
+ * @param {string|null} libPath - Target directory (null = default).
+ * @returns {string[]} Arguments for python.
+ */
+function pipInstallArgs(requirements, indexUrls, libPath) {
+  const args = ['-m', 'pip', 'install', '--only-binary', ':all:'];
+  const urls = asList(indexUrls).filter(u => u);
+  if (urls.length > 0) {
+    args.push('-i', urls[0]);
+    for (const url of urls.slice(1)) args.push('--extra-index-url', url);
+  }
+  if (libPath) args.push('--target', libPath);
+  args.push(...requirements);
+  return args;
+}
+
+/**
  * Install missing Python packages (binary only).
- * @param {string[]} packages - Packages to install.
+ * @param {string[]} packages - Requirement specs to install.
  * @param {string[]} indexUrls - PyPI index URLs.
  * @param {string} python - Path to Python.
  * @param {string|null} libPath - Target directory (null = default).
@@ -176,15 +265,8 @@ function installPy(packages, indexUrls, python, libPath, onProgress) {
     // Install using the provided Python (which may be a venv Python
     // created by native-py.js, avoiding PEP 668 errors)
     const installCmd = python;
-    const args = ['-m', 'pip', 'install', '--only-binary', ':all:'];
-    if (indexUrls && indexUrls.length > 0) {
-      args.push('-i', indexUrls[0]);
-    }
-    if (libPath) {
-      fs.mkdirSync(libPath, { recursive: true });
-      args.push('--target', libPath);
-    }
-    args.push(...packages);
+    if (libPath) fs.mkdirSync(libPath, { recursive: true });
+    const args = pipInstallArgs(packages, indexUrls, libPath);
 
     try {
       execFileSync(installCmd, args, {
@@ -300,6 +382,9 @@ module.exports = {
   checkMissingPy,
   installR,
   installPy,
+  requirementsFor,
+  pipInstallArgs,
+  asList,
   checkSystemDeps,
   readPreferences,
   savePreferences,

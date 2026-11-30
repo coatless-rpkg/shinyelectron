@@ -13,12 +13,13 @@ test_that("export validates R app structure for r-shiny type", {
 
 test_that("export copies app source for r-shiny without conversion", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui = fluidPage(), server = function(input, output) {})",
              file.path(tmpdir, "app.R"))
   outdir <- tempfile()
-  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE))
+  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE), add = TRUE)
 
   # Mock build_electron_app to avoid needing Node.js
   mockery::stub(export, "build_electron_app", function(...) tempdir())
@@ -56,12 +57,13 @@ test_that("export defaults runtime_strategy to shinylive when NULL", {
 
 test_that("export passes system strategy to build_electron_app", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   tmpdir <- tempfile()
   dir.create(tmpdir)
   writeLines("library(shiny)\nshinyApp(ui = fluidPage(), server = function(input, output) {})",
              file.path(tmpdir, "app.R"))
   outdir <- tempfile()
-  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE))
+  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE), add = TRUE)
 
   build_rec <- mockery::mock(tempdir())
   mockery::stub(export, "build_electron_app", build_rec)

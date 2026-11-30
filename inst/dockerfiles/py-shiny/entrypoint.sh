@@ -11,11 +11,14 @@ if [ -f /app/dependencies.json ]; then
 import json
 with open('/app/dependencies.json') as f:
     deps = json.load(f)
-if deps.get('packages'):
+pkgs = deps.get('requirements') or deps.get('packages')
+if pkgs:
     import subprocess
-    pkgs = deps['packages']
-    index = deps.get('index_urls', ['https://pypi.org/simple'])[0]
-    subprocess.run(['pip', 'install', '--only-binary', ':all:', '-i', index] + pkgs, check=True)
+    urls = deps.get('index_urls') or ['https://pypi.org/simple']
+    index_args = ['-i', urls[0]]
+    for url in urls[1:]:
+        index_args += ['--extra-index-url', url]
+    subprocess.run(['pip', 'install', '--only-binary', ':all:'] + index_args + pkgs, check=True)
 "
 fi
 
