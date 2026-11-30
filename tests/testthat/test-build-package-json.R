@@ -477,3 +477,18 @@ test_that("productName stays under build, so the user data folder follows the sl
   expect_equal(parsed$name, "my-app")
   expect_equal(parsed$build$productName, "My App")
 })
+
+test_that("generate_package_json turns off the Node and debugger fuses", {
+  for (sign in c(TRUE, FALSE)) {
+    parsed <- jsonlite::fromJSON(generate_package_json(
+      app_slug = "my-app", app_version = "1.0.0", backend = "native-r",
+      config = list(), sign = sign
+    ), simplifyVector = FALSE)
+
+    expect_equal(parsed$build$electronFuses, list(
+      runAsNode = FALSE,
+      enableNodeOptionsEnvironmentVariable = FALSE,
+      enableNodeCliInspectArguments = FALSE
+    ))
+  }
+})
