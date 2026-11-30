@@ -130,3 +130,17 @@ test_that("the uncaught exception handler stops the servers before exiting", {
   expect_gt(stop_at, 0)
   expect_gt(exit_at, stop_at)
 })
+
+test_that("a crashed window shows the error screen", {
+  skip_on_cran()
+  main_js <- render_main_js(default_config())
+  main <- paste(readLines(main_js), collapse = "\n")
+  for (wiring in c("guard.shouldShowWindowCrash(", "phase: 'window_crashed'")) {
+    expect_match(main, wiring, fixed = TRUE, info = wiring)
+  }
+  # The third argument says whether the error screen itself was loading.
+  expect_match(main, "guard\\.shouldShowWindowCrash\\([^,()]+,[^,()]+,[^,()]+\\)")
+
+  lifecycle <- paste(readLines(file.path(dirname(main_js), "lifecycle.html")), collapse = "\n")
+  expect_match(lifecycle, "case 'window_crashed':", fixed = TRUE)
+})

@@ -57,6 +57,13 @@ async function clickAt(window, locator) {
   await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+// Run `script` in the page the app's window shows, from the main process.
+// Gives null while the window is between pages.
+function inWindow(electronApp, script) {
+  return electronApp.evaluate(({ BrowserWindow }, js) =>
+    BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(js).catch(() => null), script);
+}
+
 function shinyliveAvailable() {
   try {
     execSync(`Rscript -e 'quit(status = !requireNamespace("shinylive", quietly = TRUE))'`, {
@@ -85,13 +92,16 @@ test.describe('Hardening - r-shiny system', () => {
           tags$a(id = "out", href = "${OUTSIDE}", "out"),
           tags$a(id = "pop", href = "${OUTSIDE}", target = "_blank", "pop"),
           tags$a(id = "tel", href = "${TEL}", "tel"),
-          downloadButton("dl", "dl")
+          downloadButton("dl", "dl"),
+          tags$span(id = "pid", Sys.getpid()),
+          actionButton("busy", "busy")
         ),
         server = function(input, output) {
           output$dl <- downloadHandler(
             filename = "hello.txt",
             content = function(file) writeLines("hello", file)
           )
+          observeEvent(input$busy, Sys.sleep(60))
         }
       )
     `);
@@ -183,6 +193,74 @@ test.describe('Hardening - r-shiny system', () => {
     await expect.poll(() => electronApp.evaluate(() => globalThis.downloads)).toEqual(['hello.txt']);
     expect(await opened(electronApp)).toEqual([]);
     expect(electronApp.windows().length).toBe(1);
+  });
+
+  // Crash the window's page and wait for the error screen in its place.
+  // Playwright's page stays crashed even after the window loads a new page,
+  // so from here on the window is read and clicked through the main process.
+  async function crashWindow() {
+    await electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+    await expect.poll(() => inWindow(electronApp, "!!document.querySelector('#state-error.active')"),
+      { timeout: 15000 }).toBe(true);
+  }
+
+  function shownPid() {
+    return inWindow(electronApp, "document.getElementById('pid')?.textContent");
+  }
+
+  test('a crashed window shows a way back, and Retry returns without restarting R', async () => {
+    const window = await appWindow();
+    const before = await window.textContent('#pid');
+
+    await crashWindow();
+    expect(await inWindow(electronApp, "document.getElementById('error-title').textContent"))
+      .toBe('The window stopped unexpectedly');
+
+    await inWindow(electronApp, "document.getElementById('btn-retry').click()");
+    await expect.poll(shownPid, { timeout: 30000 }).toBe(before);
+  });
+
+  test('a second Retry click after a crash does not restart R either', async () => {
+    const window = await appWindow();
+    const before = await window.textContent('#pid');
+    await crashWindow();
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      globalThis.loads = [];
+      BrowserWindow.getAllWindows()[0].webContents.on('did-start-navigation', (event) => {
+        if (event.isMainFrame) globalThis.loads.push(event.url);
+      });
+    });
+
+    // Both clicks reach the shell before the app replaces the error screen,
+    // as a double click does when the app is slow to draw.
+    await inWindow(electronApp, "const b = document.getElementById('btn-retry'); b.click(); b.click()");
+    await expect.poll(shownPid, { timeout: 30000 }).toBe(before);
+    // A restart would have shown the startup screen first.
+    const loads = await electronApp.evaluate(() => globalThis.loads);
+    expect(loads.filter((url) => !url.startsWith('http://localhost:'))).toEqual([]);
+  });
+
+  test('Retry after a crash replaces a server too busy to answer', async () => {
+    const window = await appWindow();
+    const before = await window.textContent('#pid');
+    // Shiny marks the page busy once R has started the minute-long observer.
+    await clickAt(window, window.locator('#busy'));
+    await window.waitForSelector('html.shiny-busy', { state: 'attached', timeout: 15000 });
+    await crashWindow();
+
+    await inWindow(electronApp, "document.getElementById('btn-retry').click()");
+    await expect.poll(shownPid, { timeout: 30000 }).toMatch(/^\d+$/);
+    expect(await shownPid()).not.toBe(before);
+    const isRunning = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await expect.poll(() => isRunning(Number(before)), { timeout: 10000 }).toBe(false);
   });
 });
 

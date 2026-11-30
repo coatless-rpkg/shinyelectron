@@ -467,6 +467,14 @@ Cause: Windows Defender real-time scanning inspects every file `npm` writes insi
 
 These show up after the app is packaged, when the end user (or you) launches it.
 
+### The window stopped unexpectedly
+
+Symptom: the app gives way to an error screen titled "The window stopped unexpectedly", with a reason such as `Reason: crashed` or `Reason: oom`.
+
+Cause: the process that draws the window ended, for example because the page ran out of memory or the graphics driver failed. The app's R or Python server runs in a process of its own and usually keeps running. The app log (Help > View Logs) records `[renderer] process gone: <reason>`.
+
+Fix: click Retry. When the server still answers, the app comes back from that server without restarting it, and the page starts over as it would after a reload. When the server does not answer within two seconds, because it stopped as well or is still busy with work for the page that crashed, Retry stops it and starts a new one. If the window keeps stopping with `Reason: oom`, the page is running out of memory, often from drawing a very large table or plot at once. If the error screen itself cannot load, the window stays blank and the log records `[renderer] The recovery screen could not be shown`; quit and start the app again.
+
 ### Opening the app again does not open a second window
 
 Symptom: launching the app while it is already running brings the existing window forward, or does nothing visible if the first copy is still starting.

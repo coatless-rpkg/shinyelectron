@@ -65,9 +65,11 @@ test('allowPermission: follows the page the window shows', () => {
   assert.strictEqual(allowPermission({ permission: 'openExternal', topLevelUrl: top, externalUrl: 'blob:https://evil.example/3f1c' }, app), false);
 });
 
-test('shouldShowWindowCrash: not on a clean exit, not while quitting', () => {
+test('shouldShowWindowCrash: not on a clean exit, not while quitting, not for its own screen', () => {
   assert.strictEqual(shouldShowWindowCrash('crashed', false), true);
   assert.strictEqual(shouldShowWindowCrash('oom', false), true);
   assert.strictEqual(shouldShowWindowCrash('clean-exit', false), false);
   assert.strictEqual(shouldShowWindowCrash('crashed', true), false);
+  assert.strictEqual(shouldShowWindowCrash('crashed', false, true), false);
+  assert.strictEqual(shouldShowWindowCrash('crashed', false, false), true);
 });

@@ -408,6 +408,13 @@
             }
             break;
 
+          case 'window_crashed':
+            // The window's page crashed, not the app's server.
+            showState('error');
+            document.getElementById('error-title').textContent = 'The window stopped unexpectedly';
+            document.getElementById('error-message').textContent = data.message || '';
+            break;
+
           case 'shutting_down':
             // The headline; later phases keep it and report their step below.
             showState('shutdown');
