@@ -155,6 +155,11 @@ test.describe('Hardening - r-shiny system', () => {
     expect(window.url()).toBe(before);
   });
 
+  test('the app page cannot reach the control bridge', async () => {
+    const window = await appWindow();
+    expect(await window.evaluate(() => typeof window.lifecycle)).toBe('undefined');
+  });
+
   test('a Shiny download still downloads', async () => {
     const window = await appWindow();
     await electronApp.evaluate(({ BrowserWindow }) => {

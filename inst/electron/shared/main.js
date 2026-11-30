@@ -13,9 +13,16 @@ process.on('uncaughtException', (err) => {
 
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, shell } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const backend = require('./backends/{{backend_module}}');
 const guard = require('./backends/shell-guard');
+
+// The shell's own pages. Only these may send control actions. Node resolves
+// symbolic links in __dirname (macOS puts temporary folders behind one) but
+// the window keeps the path it was given, so both spellings are listed.
+const shellPages = [...new Set([__dirname, app.getAppPath()])].flatMap((dir) =>
+  ['lifecycle.html', 'launcher.html'].map((page) => pathToFileURL(path.join(dir, page)).href));
 
 // File logging -- writes to configured log directory or app userData
 const LOG_LEVEL = '{{{log_level_js}}}';
@@ -1023,7 +1030,13 @@ function createWindow() {
   // Handle IPC actions from lifecycle.html and launcher.html (retry, quit, select_app, etc.)
   // Wrapped in try/catch: a backend emit or getBackendForApp throwing
   // should not crash the Electron main process silently.
-  ipcMain.on('lifecycle-action', (_event, action) => {
+  ipcMain.on('lifecycle-action', (event, action) => {
+    const senderUrl = event.senderFrame && event.senderFrame.url;
+    const isMainFrame = Boolean(mainWindow) && event.senderFrame === mainWindow.webContents.mainFrame;
+    if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages)) {
+      log('warn', `Ignored a control action from ${senderUrl || 'an unknown page'}`);
+      return;
+    }
     try {
     var actionType = typeof action === 'string' ? action : action.type;
 

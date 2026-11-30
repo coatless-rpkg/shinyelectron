@@ -81,3 +81,13 @@ test_that("the rendered shell routes navigation through the guard", {
     expect_equal(lengths(regmatches(main, gregexpr("mainWindow.loadURL(", main, fixed = TRUE))), 1L)
   }
 })
+
+test_that("the rendered shell checks who sends a control action", {
+  skip_on_cran()
+  main_js <- render_main_js(default_config())
+  main <- paste(readLines(main_js), collapse = "\n")
+  expect_match(main, "guard.isTrustedSender(", fixed = TRUE)
+
+  preload <- paste(readLines(file.path(dirname(main_js), "preload.js")), collapse = "\n")
+  expect_match(preload, "location.protocol === 'file:'", fixed = TRUE)
+})
