@@ -1,6 +1,6 @@
 Package: shinyelectron
 Title: Export 'Shiny' Applications as Desktop Apps using 'Electron'
-Version: 0.2.1
+Version: 0.3.0
 Authors@R: c(
     person("James Joseph", "Balamuta",
             email = "james.balamuta@gmail.com", 
@@ -41,4 +41,4 @@ SystemRequirements: Node.js (>= 22.0.0), npm (>= 11.5.0)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1
