@@ -18,6 +18,14 @@ const fs = require('fs');
 const backend = require('./backends/{{backend_module}}');
 const guard = require('./backends/shell-guard');
 
+// One copy per profile folder: a second one would start its own server
+// against the same browser storage and runtime downloads.
+const hasInstanceLock = app.requestSingleInstanceLock();
+if (!hasInstanceLock) {
+  console.log('{{{app_name_js}}} is already running.');
+  app.quit();
+}
+
 // The shell's own pages. Only these may send control actions. Node resolves
 // symbolic links in __dirname (macOS puts temporary folders behind one) but
 // the window keeps the path it was given, so both spellings are listed.
@@ -1222,80 +1230,92 @@ function createWindow() {
   });
 }
 
-// App event handlers
-app.whenReady().then(() => {
-  initLogging();
-  log('info', 'App starting');
-  log('info', 'Version: {{{app_version_js}}}');
-  log('info', 'App type: {{app_type}}');
-  log('info', 'Backend: {{backend_module}}');
-  log('info', 'Platform:', process.platform, process.arch);
-  log('info', 'Preferred port: {{server_port}}');
-
-  // The native About panel, which the macOS App menu opens, shows the same
-  // metadata as Help > About. Electron shows credits on macOS and Windows,
-  // and website and authors on Linux.
-  app.setAboutPanelOptions({
-    applicationName: '{{{app_name_js}}}',
-    applicationVersion: '{{{app_version_js}}}',
-    {{#has_app_copyright}}
-    copyright: '{{{app_copyright_js}}}',
-    {{/has_app_copyright}}
-    {{#has_about_credits}}
-    credits: [
-      {{#has_app_description}}'{{{app_description_js}}}',{{/has_app_description}}
-      {{#has_app_author}}'Author: {{{app_author_js}}}',{{/has_app_author}}
-    ].join('\n'),
-    {{/has_about_credits}}
-    {{#has_app_homepage}}
-    website: '{{{app_homepage_js}}}',
-    {{/has_app_homepage}}
-    {{#has_app_author}}
-    authors: ['{{{app_author_js}}}'],
-    {{/has_app_author}}
+// App event handlers. Only the copy that holds the single-instance lock
+// starts anything; a second launch has already asked to quit above.
+if (hasInstanceLock) {
+  // A second launch brings this window forward. Before the window exists
+  // there is nothing to show yet, and the window is still on its way.
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.show();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
   });
 
-  createWindow();
+  app.whenReady().then(() => {
+    initLogging();
+    log('info', 'App starting');
+    log('info', 'Version: {{{app_version_js}}}');
+    log('info', 'App type: {{app_type}}');
+    log('info', 'Backend: {{backend_module}}');
+    log('info', 'Platform:', process.platform, process.arch);
+    log('info', 'Preferred port: {{server_port}}');
+
+    // The native About panel, which the macOS App menu opens, shows the same
+    // metadata as Help > About. Electron shows credits on macOS and Windows,
+    // and website and authors on Linux.
+    app.setAboutPanelOptions({
+      applicationName: '{{{app_name_js}}}',
+      applicationVersion: '{{{app_version_js}}}',
+      {{#has_app_copyright}}
+      copyright: '{{{app_copyright_js}}}',
+      {{/has_app_copyright}}
+      {{#has_about_credits}}
+      credits: [
+        {{#has_app_description}}'{{{app_description_js}}}',{{/has_app_description}}
+        {{#has_app_author}}'Author: {{{app_author_js}}}',{{/has_app_author}}
+      ].join('\n'),
+      {{/has_about_credits}}
+      {{#has_app_homepage}}
+      website: '{{{app_homepage_js}}}',
+      {{/has_app_homepage}}
+      {{#has_app_author}}
+      authors: ['{{{app_author_js}}}'],
+      {{/has_app_author}}
+    });
+
+    createWindow();
+
+    {{#tray_enabled}}
+    createTray();
+    {{/tray_enabled}}
+
+    {{#updates_enabled}}
+    setupAutoUpdater();
+    {{#check_on_startup}}
+    // Check for updates after app is ready
+    setTimeout(() => {
+      autoUpdater.checkForUpdatesAndNotify();
+    }, 3000);
+    {{/check_on_startup}}
+    {{/updates_enabled}}
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (currentBackend) currentBackend.stop();
+    // Always quit when window closes -- keeping a Shiny server running
+    // in the background with no window doesn't make sense.
+    // (Tray-enabled apps handle this differently via close-to-tray.)
+    app.quit();
+  });
 
   {{#tray_enabled}}
-  createTray();
+  {{#close_to_tray}}
+  app.on('before-quit', () => {
+    app.isQuitting = true;
+  });
+  {{/close_to_tray}}
   {{/tray_enabled}}
 
-  {{#updates_enabled}}
-  setupAutoUpdater();
-  {{#check_on_startup}}
-  // Check for updates after app is ready
-  setTimeout(() => {
-    autoUpdater.checkForUpdatesAndNotify();
-  }, 3000);
-  {{/check_on_startup}}
-  {{/updates_enabled}}
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+  app.on('before-quit', () => {
+    if (currentBackend) currentBackend.stop();
+    // The shared shinylive server is stopped ONLY here, at quit.
+    stopSharedShinyliveServer();
   });
-});
-
-app.on('window-all-closed', () => {
-  if (currentBackend) currentBackend.stop();
-  // Always quit when window closes -- keeping a Shiny server running
-  // in the background with no window doesn't make sense.
-  // (Tray-enabled apps handle this differently via close-to-tray.)
-  app.quit();
-});
-
-{{#tray_enabled}}
-{{#close_to_tray}}
-app.on('before-quit', () => {
-  app.isQuitting = true;
-});
-{{/close_to_tray}}
-{{/tray_enabled}}
-
-app.on('before-quit', () => {
-  if (currentBackend) currentBackend.stop();
-  // The shared shinylive server is stopped ONLY here, at quit.
-  stopSharedShinyliveServer();
-});
+}

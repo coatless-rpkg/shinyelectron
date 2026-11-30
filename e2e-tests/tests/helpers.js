@@ -54,12 +54,18 @@ function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
  * instead, removed when the app closes, so no launch sees an earlier one's
  * state either.
  * @param {string} electronAppDir - Path to the electron-app directory.
- * @returns {Promise<import('@playwright/test').ElectronApplication>}
+ * @param {object} [options]
+ * @param {string} [options.userDataDir] - An existing folder to use instead,
+ *   which is not removed when the app closes.
+ * @returns {Promise<import('@playwright/test').ElectronApplication & { userDataDir: string }>}
+ *   The app, carrying the folder it uses as `userDataDir`.
  */
-async function launchApp(electronAppDir) {
+async function launchApp(electronAppDir, { userDataDir: givenDir } = {}) {
   const electronPath = require('electron');
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-e2e-user-data-'));
+  const userDataDir = givenDir
+    || fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-e2e-user-data-'));
   const removeUserData = () => {
+    if (givenDir) return;
     try {
       fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5 });
     } catch { /* best-effort: the folder is in the temp directory */ }
@@ -70,6 +76,7 @@ async function launchApp(electronAppDir) {
       executablePath: electronPath,
     });
     app.on('close', removeUserData);
+    app.userDataDir = userDataDir;
     return app;
   } catch (err) {
     removeUserData();
