@@ -126,7 +126,7 @@ What end users need depends on the runtime strategy: nothing for
 for `system`; Docker or Podman for `container`.
 
 - **R** (\>= 4.5.0)
-- **Node.js** (\>= 22.0.0): run `install_nodejs()` to install locally
+- **Node.js** (\>= 22.12.0): run `install_nodejs()` to install locally
   without admin rights
 - **npm** (\>= 11.5.0): included with Node.js
 

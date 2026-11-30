@@ -78,18 +78,18 @@ sitrep_electron_system <- function(verbose = TRUE) {
     results$node$version <- trimws(gsub("^v", "", node_result$stdout))
     results$node$source <- if (results$nodejs_local$installed) "local" else "system"
 
-    # Check if version is acceptable (>= 22.0.0, required by Electron 41)
+    # Check if version is acceptable (required by Electron 45)
     node_version_num <- numeric_version(results$node$version)
-    if (node_version_num >= "22.0.0") {
+    if (node_version_num >= NODE_MIN_VERSION) {
       source_label <- if (results$node$source == "local") "(local)" else "(system)"
       if (verbose) {
         cli::cli_alert_success("Active Node.js: v{results$node$version} {source_label}")
       }
     } else {
       results$issues <- c(results$issues, "Node.js version too old")
-      results$recommendations <- c(results$recommendations, "Update Node.js to version 22.0.0 or higher (required by Electron 41)")
+      results$recommendations <- c(results$recommendations, paste0("Update Node.js to version ", NODE_MIN_VERSION, " or higher (required by Electron 45)"))
       if (verbose) {
-        cli::cli_alert_warning("Node.js: v{results$node$version} (version 22+ required)")
+        cli::cli_alert_warning("Node.js: v{results$node$version} (version {NODE_MIN_VERSION} or higher required by Electron 45)")
       }
     }
   } else {

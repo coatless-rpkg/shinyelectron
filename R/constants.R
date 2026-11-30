@@ -4,6 +4,10 @@
 # warns on mismatch; see inst/electron/backends/utils.js.
 MANIFEST_SCHEMA_VERSION <- "2"
 
+# Oldest Node.js the `electron` npm package supports (required from Electron 45).
+# The only place the minimum is written in code.
+NODE_MIN_VERSION <- "22.12.0"
+
 #' Default configuration values for shinyelectron
 #'
 #' A list containing all default values used when no configuration file
@@ -172,17 +176,17 @@ SHINYELECTRON_DEFAULTS <- list(
   # To bump: set these to the values returned by r_portable_latest_version(),
   # python_resolve_pbs("latest"), and electron_latest_version(), then rebuild.
   runtime_versions = list(
-    r        = "4.6.1",
-    python   = list(version = "3.14.6", release = "20260623"),
-    electron = "41.0.0"
+    r        = "4.6.2",
+    python   = list(version = "3.14.10", release = "20261124"),
+    electron = "45.5.0"
   ),
 
   # Pinned versions for the Electron support toolchain. These are NOT
   # config-settable; bump here when upgrading the build toolchain.
   electron_toolchain = list(
-    builder = "26.8.0",   # electron-builder (current "^26.8.0")
-    updater = "6.8.0",    # electron-updater (current "^6.8.0")
-    log     = "5.4.0"     # electron-log    (current "^5.4.0")
+    builder = "26.18.0",  # electron-builder (current "^26.18.0")
+    updater = "6.8.11",   # electron-updater (current "^6.8.11")
+    log     = "5.4.4"     # electron-log    (current "^5.4.4")
   ),
 
   # Logging defaults

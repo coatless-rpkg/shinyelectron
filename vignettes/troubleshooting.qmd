@@ -37,8 +37,8 @@ sitrep_shinyelectron()
 -- System Requirements Report -----------------------------------------------
 v Platform: mac
 v Architecture: arm64
-v Local Node.js (shinyelectron): v22.11.0
-v Active Node.js: v22.11.0 (local)
+v Local Node.js (shinyelectron): v22.12.0
+v Active Node.js: v22.12.0 (local)
 v npm: v11.5.0
 v R: v4.6.1
 
@@ -151,10 +151,10 @@ Pick one:
 ### Node.js version too old
 
 ```
-! Node.js: v18.20.0 (version 22+ required)
+! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)
 ```
 
-shinyelectron requires Node.js 22.0.0 or newer because Electron 41 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.
+shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.
 
 Install a newer local copy:
 
@@ -164,7 +164,7 @@ Install a newer local copy:
 install_nodejs()
 
 # Or pin a specific version
-install_nodejs(version = "22.11.0")
+install_nodejs(version = "22.12.0")
 ```
 
 ### npm not found

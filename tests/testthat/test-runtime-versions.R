@@ -30,3 +30,13 @@ test_that("electron_latest_version returns a version string from the registry", 
   result <- electron_latest_version()
   expect_equal(result, "41.0.0")
 })
+
+test_that("the maintained pins are the current ones", {
+  pins <- SHINYELECTRON_DEFAULTS$runtime_versions
+  expect_equal(pins$r, "4.6.2")
+  expect_equal(pins$python, list(version = "3.14.10", release = "20261124"))
+  expect_equal(pins$electron, "45.5.0")
+  expect_equal(SHINYELECTRON_DEFAULTS$electron_toolchain,
+               list(builder = "26.18.0", updater = "6.8.11", log = "5.4.4"))
+  expect_equal(NODE_MIN_VERSION, "22.12.0")
+})
