@@ -75,10 +75,22 @@ test_that("the rendered shell routes navigation through the guard", {
                   collapse = "\n")
     for (wiring in c("require('./backends/shell-guard')", "setWindowOpenHandler(",
                      "'will-navigate'", "'will-redirect'", "'will-frame-navigate'",
-                     "guardContents(mainWindow.webContents)")) {
+                     "'did-create-window'", "guardContents(mainWindow.webContents)")) {
       expect_match(main, wiring, fixed = TRUE, info = wiring)
     }
-    expect_equal(lengths(regmatches(main, gregexpr("mainWindow.loadURL(", main, fixed = TRUE))), 1L)
+  }
+})
+
+test_that("the rendered shell loads its own pages by the address it recognizes", {
+  skip_on_cran()
+  for (multi in c(TRUE, FALSE)) {
+    main <- paste(readLines(render_main_js(default_config(), is_multi_app = multi)),
+                  collapse = "\n")
+    label <- paste("multi-app =", multi)
+    expect_no_match(main, "mainWindow.loadFile(", fixed = TRUE, info = label)
+    # Once in loadApp() and once in loadShellPage().
+    expect_equal(lengths(regmatches(main, gregexpr("mainWindow.loadURL(", main, fixed = TRUE))), 2L,
+                 info = label)
   }
 })
 
@@ -87,6 +99,7 @@ test_that("the rendered shell checks who sends a control action", {
   main_js <- render_main_js(default_config())
   main <- paste(readLines(main_js), collapse = "\n")
   expect_match(main, "guard.isTrustedSender(", fixed = TRUE)
+  expect_match(main, "guard\\.isTrustedSender\\([^)]*process\\.platform === 'win32'\\)")
 
   preload <- paste(readLines(file.path(dirname(main_js), "preload.js")), collapse = "\n")
   expect_match(preload, "location.protocol === 'file:'", fixed = TRUE)

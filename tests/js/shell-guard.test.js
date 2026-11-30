@@ -50,6 +50,19 @@ test('isTrustedSender: only the main frame of a shell page', () => {
   assert.strictEqual(isTrustedSender('file:///opt/app/other.html', true, pages), false);
   assert.strictEqual(isTrustedSender(null, true, pages), false);
   assert.strictEqual(isTrustedSender(undefined, true, pages), false);
+
+  // A folder name with a percent sign, written as %25 in both addresses.
+  const percent = ['file:///opt/Top%2010%25%20Explorer/lifecycle.html'];
+  assert.strictEqual(isTrustedSender('file:///opt/Top%2010%25%20Explorer/lifecycle.html', true, percent), true);
+  assert.strictEqual(isTrustedSender('file:///opt/Top%2010%%20Explorer/lifecycle.html', true, percent), false);
+
+  // Windows writes the drive letter in either case.
+  const drive = ['file:///C:/app/lifecycle.html'];
+  assert.strictEqual(isTrustedSender('file:///c:/app/lifecycle.html', true, drive), false);
+  assert.strictEqual(isTrustedSender('file:///c:/app/lifecycle.html', true, drive, true), true);
+
+  assert.strictEqual(isTrustedSender('file://server/opt/app/lifecycle.html', true, pages), false);
+  assert.strictEqual(isTrustedSender('file://server/opt/app/lifecycle.html', true, pages, true), false);
 });
 
 test('allowPermission: follows the page the window shows', () => {

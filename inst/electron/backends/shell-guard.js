@@ -92,16 +92,18 @@ function classifyFrameNavigation(targetUrl, frameUrl, appOrigins) {
  * @param {string|null|undefined} senderUrl - Query and fragment are ignored.
  * @param {boolean} isMainFrame
  * @param {string[]} shellPages - file: addresses of the shell pages.
+ * @param {boolean} [ignoreCase=false] - Ignore letter case, as Windows does
+ *   in file paths (Chromium writes the drive letter in upper case).
  * @returns {boolean}
  */
-function isTrustedSender(senderUrl, isMainFrame, shellPages) {
+function isTrustedSender(senderUrl, isMainFrame, shellPages, ignoreCase = false) {
   if (!isMainFrame || !senderUrl) return false;
   const bare = (s) => {
     const u = parse(s);
     if (!u || u.protocol !== 'file:') return null;
     u.search = '';
     u.hash = '';
-    return u.href;
+    return ignoreCase ? u.href.toLowerCase() : u.href;
   };
   const sender = bare(senderUrl);
   if (sender === null) return false;

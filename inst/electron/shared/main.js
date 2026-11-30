@@ -32,11 +32,15 @@ if (!hasInstanceLock) {
   app.quit();
 }
 
-// The shell's own pages. Only these may send control actions. Node resolves
-// symbolic links in __dirname (macOS puts temporary folders behind one) but
-// the window keeps the path it was given, so both spellings are listed.
-const shellPages = [...new Set([__dirname, app.getAppPath()])].flatMap((dir) =>
-  ['lifecycle.html', 'launcher.html'].map((page) => pathToFileURL(path.join(dir, page)).href));
+// The address of one of the shell's own pages. The window is loaded from
+// this address and reports it back as given, so the same value both loads a
+// page and recognizes it.
+function shellPageUrl(page) {
+  return pathToFileURL(path.join(app.getAppPath(), page)).href;
+}
+
+// The shell's own pages. Only these may send control actions.
+const shellPages = ['lifecycle.html', 'launcher.html'].map(shellPageUrl);
 
 // File logging -- writes to configured log directory or app userData
 const LOG_LEVEL = '{{{log_level_js}}}';
@@ -121,6 +125,12 @@ function loadApp(url) {
   appOrigins.add(guard.appOrigin(url));
   lastAppUrl = url;
   return mainWindow.loadURL(url);
+}
+
+// Show one of the shell's own pages (lifecycle.html or launcher.html) in the
+// main window.
+function loadShellPage(page) {
+  return mainWindow.loadURL(shellPageUrl(page));
 }
 
 // Hand an outside address to the user's browser or mail client.
@@ -400,7 +410,7 @@ function createMenu() {
               currentBackend.stop();
             }
             currentBackend = null;
-            if (mainWindow) mainWindow.loadFile('launcher.html');
+            if (mainWindow) loadShellPage('launcher.html');
           }
         }
       ]
@@ -516,7 +526,7 @@ function createMenu() {
               currentBackend.stop();
             }
             currentBackend = null;
-            if (mainWindow) mainWindow.loadFile('launcher.html');
+            if (mainWindow) loadShellPage('launcher.html');
           }
         }
       ]
@@ -846,7 +856,7 @@ function createWindow() {
         });
       }
     });
-    mainWindow.loadFile('lifecycle.html').catch((err) =>
+    loadShellPage('lifecycle.html').catch((err) =>
       log('warn', `[renderer] Could not load the recovery screen: ${err && err.message ? err.message : err}`));
   });
 
@@ -855,10 +865,10 @@ function createWindow() {
 
   // Multi-app: load launcher instead of starting backend immediately
   if (appsManifest) {
-    mainWindow.loadFile('launcher.html');
+    loadShellPage('launcher.html');
   } else {
   // Load lifecycle page
-  mainWindow.loadFile('lifecycle.html');
+  loadShellPage('lifecycle.html');
   }
 
   // Start backend server
@@ -1008,7 +1018,7 @@ function createWindow() {
     });
 
     // Show lifecycle page during startup
-    mainWindow.loadFile('lifecycle.html');
+    loadShellPage('lifecycle.html');
 
     // Resolve the app path (ASAR-aware). Prefer the serve descriptor's
     // path/site; fall back to the legacy top-level path for older manifests.
@@ -1062,7 +1072,7 @@ function createWindow() {
       siteRoot = unpackedSite;
     }
 
-    mainWindow.loadFile('lifecycle.html');
+    loadShellPage('lifecycle.html');
     sharedShinyliveServer = require('./backends/shinylive');
     sharedShinyliveServer.on('status', function(data) {
       log('info', '[shinylive] ' + data.phase + ': ' + (data.message || ''));
@@ -1100,7 +1110,7 @@ function createWindow() {
   ipcMain.on('lifecycle-action', async (event, action) => {
     const senderUrl = event.senderFrame && event.senderFrame.url;
     const isMainFrame = Boolean(mainWindow) && event.senderFrame === mainWindow.webContents.mainFrame;
-    if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages)) {
+    if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages, process.platform === 'win32')) {
       log('warn', `Ignored a control action from ${senderUrl || 'an unknown page'}`);
       return;
     }
@@ -1136,10 +1146,10 @@ function createWindow() {
         if (lastSelectedAppId) {
           startSelectedApp(lastSelectedAppId);
         } else {
-          mainWindow.loadFile('launcher.html');
+          loadShellPage('launcher.html');
         }
       } else {
-        mainWindow.loadFile('lifecycle.html');
+        loadShellPage('lifecycle.html');
         backend.start({ appPath, port, config: {{{backend_config_json}}} }).then(({ port: p }) => {
           actualPort = p;
           loadApp(`http://localhost:${actualPort}`);
@@ -1169,7 +1179,7 @@ function createWindow() {
         currentBackend.stop();
       }
       currentBackend = null;
-      mainWindow.loadFile('launcher.html');
+      loadShellPage('launcher.html');
     }
     } catch (err) {
       log('error', 'IPC action failed:', err && err.message ? err.message : err);
@@ -1268,7 +1278,7 @@ function createWindow() {
               setTimeout(() => app.quit(), 0);
             }
           });
-          mainWindow.loadFile('lifecycle.html');
+          loadShellPage('lifecycle.html');
         } else if (currentBackend) {
           currentBackend.stop();
         }
