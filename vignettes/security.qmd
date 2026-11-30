@@ -4,6 +4,9 @@ vignette: >
   %\VignetteIndexEntry{Security Considerations}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    include-in-header: vignette-theme.html
 ---
 
 ```{r}
@@ -47,7 +50,7 @@ An Electron app has two process types:
 
 The rule is unconditional: **the renderer never touches Node.js directly**. With `nodeIntegration: true`, any script in the renderer, including one injected through an XSS bug or a transitive HTML widget, runs arbitrary OS commands. The defense is to give the renderer the narrowest possible gate to the main process, and to keep that gate auditable.
 
-<figure><picture><source srcset="../man/figures/security-trust-boundary-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/security-trust-boundary.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and spawns R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /></picture><figcaption>Electron's trust boundary: the renderer runs untrusted web content, the preload script exposes a small IPC surface, the main process holds full OS access.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/security-trust-boundary.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and spawns R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><img class="only-dark" src="../man/figures/security-trust-boundary-dark.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and spawns R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><figcaption>Electron's trust boundary: the renderer runs untrusted web content, the preload script exposes a small IPC surface, the main process holds full OS access.</figcaption></figure>
 
 The full picture lives in the [Electron Security Checklist](https://www.electronjs.org/docs/latest/tutorial/security). The rest of this section explains how shinyelectron implements each item.
 

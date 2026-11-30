@@ -1,0 +1,282 @@
+<!--
+  Dark theme for the standalone vignettes (CRAN, vignette()). The light theme
+  keeps the vignette stylesheet's colors. Auto follows the system setting with
+  CSS alone. The script adds an Auto / Light / Dark control and records a
+  choice as data-theme on <html>. The pkgdown site drops the style block and
+  the script does nothing there.
+-->
+<style>
+/* Light values repeat the vignette stylesheet so light pages look the same. */
+:root {
+  color-scheme: light;
+  --se-bg: #ffffff;
+  --se-fg: CanvasText;
+  --se-link: #0033dd;
+  --se-link-hover: #6666ff;
+  --se-link-visited: #800080;
+  --se-link-visited-hover: #bb00bb;
+  --se-code-bg: #f7f7f7;
+  --se-code-fg: #333333;
+  --se-rule: #f7f7f7;
+  --se-rule-strong: #cccccc;
+  --se-hr: #777777;
+  --se-table-border: #dddddd;
+  --se-cell-border: currentColor;
+  --se-stripe: #f7f7f7;
+  --se-quote-bg: #f6f6f6;
+  --se-img-bg: #ffffff;
+  --se-img-border: #cccccc;
+  --se-btn-bg: #ffffff;
+  --se-btn-hover: #eef2f7;
+  --se-btn-border: #64748b;
+  --se-accent: #2563eb;
+  --se-accent-fg: #ffffff;
+  --se-focus: #2563eb;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --se-bg: #0f172a;
+    --se-fg: #e2e8f0;
+    --se-link: #60a5fa;
+    --se-link-hover: #93c5fd;
+    --se-link-visited: #c4b5fd;
+    --se-link-visited-hover: #ddd6fe;
+    --se-code-bg: #1e293b;
+    --se-code-fg: #e2e8f0;
+    --se-rule: #1e293b;
+    --se-rule-strong: #334155;
+    --se-hr: #475569;
+    --se-table-border: #334155;
+    --se-cell-border: #475569;
+    --se-stripe: #1e293b;
+    --se-quote-bg: #1e293b;
+    --se-img-bg: transparent;
+    --se-img-border: #334155;
+    --se-btn-bg: #1e293b;
+    --se-btn-hover: #334155;
+    --se-btn-border: #64748b;
+    --se-accent: #60a5fa;
+    --se-accent-fg: #0f172a;
+    --se-focus: #93c5fd;
+  }
+  :root:not([data-theme="light"]) .only-light { display: none; }
+  :root:not([data-theme="light"]) .only-dark { display: inline; }
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --se-bg: #0f172a;
+    --se-fg: #e2e8f0;
+    --se-link: #60a5fa;
+    --se-link-hover: #93c5fd;
+    --se-link-visited: #c4b5fd;
+    --se-link-visited-hover: #ddd6fe;
+    --se-code-bg: #1e293b;
+    --se-code-fg: #e2e8f0;
+    --se-rule: #1e293b;
+    --se-rule-strong: #334155;
+    --se-hr: #475569;
+    --se-table-border: #334155;
+    --se-cell-border: #475569;
+    --se-stripe: #1e293b;
+    --se-quote-bg: #1e293b;
+    --se-img-bg: transparent;
+    --se-img-border: #334155;
+    --se-btn-bg: #1e293b;
+    --se-btn-hover: #334155;
+    --se-btn-border: #64748b;
+    --se-accent: #60a5fa;
+    --se-accent-fg: #0f172a;
+    --se-focus: #93c5fd;
+  }
+  :root[data-theme="dark"] .only-light { display: none; }
+  :root[data-theme="dark"] .only-dark { display: inline; }
+}
+
+/* Light by default, including in print. */
+:root .only-dark { display: none; }
+
+/* The :root prefix outranks the vignette stylesheet loaded after this one. */
+:root,
+:root body {
+  background-color: var(--se-bg);
+  color: var(--se-fg);
+}
+:root h2, :root h3, :root h4 { border-bottom-color: var(--se-rule); }
+:root h5, :root h6 { border-bottom-color: var(--se-rule-strong); }
+:root a { color: var(--se-link); }
+:root a:hover { color: var(--se-link-hover); }
+:root a:visited { color: var(--se-link-visited); }
+:root a:visited:hover { color: var(--se-link-visited-hover); }
+:root pre,
+:root code,
+:root pre:not([class]) {
+  background-color: var(--se-code-bg);
+  color: var(--se-code-fg);
+}
+:root table { border-color: var(--se-table-border); }
+:root table th,
+:root table td { border-color: var(--se-cell-border); }
+:root table thead,
+:root table tr.even { background-color: var(--se-stripe); }
+:root blockquote { background-color: var(--se-quote-bg); }
+:root hr { border-top-color: var(--se-hr); }
+:root img {
+  background-color: var(--se-img-bg);
+  border-color: var(--se-img-border);
+}
+
+/* Theme control. The script sets se-has-control on <html> before the body
+   is parsed, so the space is there at first paint and nothing moves when the
+   control appears. */
+@media screen {
+  :root.se-has-control body {
+    position: relative;
+    padding-top: 40px;
+  }
+}
+.se-theme-bar {
+  position: absolute;
+  top: 0;
+  right: 2em; /* the body's side padding */
+}
+.se-theme { display: inline-flex; }
+.se-theme button {
+  margin: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--se-fg);
+  background-color: var(--se-btn-bg);
+  border: 1px solid var(--se-btn-border);
+  border-radius: 0;
+  cursor: pointer;
+}
+.se-theme button + button { margin-left: -1px; }
+.se-theme button:first-child { border-radius: 6px 0 0 6px; }
+.se-theme button:last-child { border-radius: 0 6px 6px 0; }
+.se-theme button:hover { background-color: var(--se-btn-hover); }
+.se-theme button[aria-pressed="true"] {
+  position: relative;
+  color: var(--se-accent-fg);
+  background-color: var(--se-accent);
+  border-color: var(--se-accent);
+}
+.se-theme button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--se-focus);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .se-theme button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background-color: Highlight;
+    border-color: Highlight;
+  }
+}
+@media print {
+  .se-theme-bar { display: none; }
+}
+</style>
+<script>
+(function () {
+  var root = document.documentElement;
+  var KEY = "shinyelectron-vignette-theme";
+  var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+
+  // pkgdown pages keep this script but have their own light switch.
+  function onSite() {
+    return root.hasAttribute("data-bs-theme") ||
+      document.querySelector(
+        'link[href*="bootstrap"], script[src*="bootstrap"], ' +
+        'script[src$="lightswitch.js"], script[src$="pkgdown.js"], .navbar'
+      ) !== null;
+  }
+  if (onSite()) return;
+
+  // localStorage is kept per site. vignette() serves pages on a new port in
+  // each R session, so there a choice lasts for the session and Auto applies
+  // in the next one.
+  function load() {
+    try {
+      var value = window.localStorage.getItem(KEY);
+      return value === "light" || value === "dark" ? value : "auto";
+    } catch (e) {
+      return "auto";
+    }
+  }
+  function save(value) {
+    try {
+      if (value === "auto") window.localStorage.removeItem(KEY);
+      else window.localStorage.setItem(KEY, value);
+    } catch (e) {}
+  }
+  function apply(value) {
+    if (value === "auto") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", value);
+  }
+
+  var current = load();
+  apply(current);
+  root.classList.add("se-has-control");
+
+  function build() {
+    if (onSite() || !document.body) {
+      root.removeAttribute("data-theme");
+      root.classList.remove("se-has-control");
+      return;
+    }
+    var bar = document.createElement("div");
+    bar.className = "se-theme-bar";
+    var group = document.createElement("div");
+    group.className = "se-theme";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "Color theme");
+    var buttons = [];
+    function sync() {
+      for (var i = 0; i < buttons.length; i++) {
+        var pressed = buttons[i].getAttribute("data-choice") === current;
+        buttons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
+      }
+    }
+    ["auto", "light", "dark"].forEach(function (choice) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = LABELS[choice];
+      button.setAttribute("data-choice", choice);
+      if (choice === "auto") button.title = "Match the system setting";
+      button.addEventListener("click", function () {
+        current = choice;
+        save(choice);
+        apply(choice);
+        sync();
+      });
+      buttons.push(button);
+      group.appendChild(button);
+    });
+    sync();
+    bar.appendChild(group);
+    document.body.insertBefore(bar, document.body.firstChild);
+
+    window.addEventListener("storage", function (event) {
+      if (event.key !== KEY && event.key !== null) return;
+      current = load();
+      apply(current);
+      sync();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", build);
+  } else {
+    build();
+  }
+})();
+</script>

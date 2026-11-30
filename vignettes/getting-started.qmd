@@ -4,6 +4,9 @@ vignette: >
   %\VignetteIndexEntry{Getting Started with shinyelectron}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    include-in-header: vignette-theme.html
 knitr:
   opts_chunk:
     collapse: true
@@ -17,7 +20,7 @@ library(shinyelectron)
 
 Ship a Shiny app as a desktop application. R or Python, macOS, Windows, or Linux. Your users double-click an `.app`, `.exe`, or AppImage. No server, no browser tab, no deployment.
 
-<figure><picture><source srcset="../man/figures/pipeline-overview-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/pipeline-overview.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;" /></picture><figcaption>The shinyelectron export pipeline: a Shiny app (R or Python) is converted and packaged into a standalone desktop application.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/pipeline-overview.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;" /><img class="only-dark" src="../man/figures/pipeline-overview-dark.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;" /><figcaption>The shinyelectron export pipeline: a Shiny app (R or Python) is converted and packaged into a standalone desktop application.</figcaption></figure>
 
 ## Install the package
 
@@ -115,7 +118,7 @@ export(
 )
 ```
 
-<figure><picture><source srcset="../man/figures/app-types-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/app-types.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /></picture><figcaption>Three execution modes: Shinylive runs entirely in-browser, Native spawns a real R or Python process, and Container runs inside Docker or Podman.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/app-types.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><img class="only-dark" src="../man/figures/app-types-dark.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><figcaption>Three execution modes: Shinylive runs entirely in-browser, Native spawns a real R or Python process, and Container runs inside Docker or Podman.</figcaption></figure>
 
 ## Choose an app type and runtime strategy
 

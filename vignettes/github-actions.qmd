@@ -4,6 +4,9 @@ vignette: >
   %\VignetteIndexEntry{Building with GitHub Actions}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    include-in-header: vignette-theme.html
 knitr:
   opts_chunk:
     collapse: true
@@ -27,7 +30,7 @@ show_template <- function() {
 
 A desktop installer has to be built on the OS it targets: a `.dmg` on macOS, an `.exe` on Windows, and an `.AppImage` on Linux. That is four builds for full coverage, and most teams do not have all four machines on a desk. GitHub Actions rents them by the minute, runs them in parallel, and hands back the installers as artifacts. One push, four builds, no hardware juggling.
 
-<figure><picture><source srcset="../man/figures/ci-build-matrix-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/ci-build-matrix.svg" alt="A git push node on the left fans out to four runner rows (macos-latest, macos-15-intel, windows-latest, ubuntu-latest), each producing a platform-specific installer, which fan back in to a Release job on the right that runs only on tag pushes." /></picture><figcaption>The build matrix: one push fans out across platform runners, each producing an installer; a tag push adds a release job that attaches them all.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/ci-build-matrix.svg" alt="A git push node on the left fans out to four runner rows (macos-latest, macos-15-intel, windows-latest, ubuntu-latest), each producing a platform-specific installer, which fan back in to a Release job on the right that runs only on tag pushes." /><img class="only-dark" src="../man/figures/ci-build-matrix-dark.svg" alt="A git push node on the left fans out to four runner rows (macos-latest, macos-15-intel, windows-latest, ubuntu-latest), each producing a platform-specific installer, which fan back in to a Release job on the right that runs only on tag pushes." /><figcaption>The build matrix: one push fans out across platform runners, each producing an installer; a tag push adds a release job that attaches them all.</figcaption></figure>
 
 ## Why automate
 
