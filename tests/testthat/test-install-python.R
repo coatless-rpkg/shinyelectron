@@ -68,6 +68,20 @@ test_that("python_resolve_pbs latest returns a CPython version from the latest r
   expect_match(res$version, "^\\d+\\.\\d+\\.\\d+$")
 })
 
+test_that("python_resolve_pbs('latest') picks the newest Python in the release", {
+  skip_if_not_installed("mockery")
+  asset <- function(v) list(name = sprintf(
+    "cpython-%s+20261124-aarch64-apple-darwin-install_only.tar.gz", v))
+  latest <- list(assets = list(asset("3.11.18"), asset("3.14.10"),
+                               asset("3.15.2"), asset("3.9.25")))
+  mockery::stub(python_resolve_pbs, "pbs_latest_release", function() latest)
+
+  res <- python_resolve_pbs("latest")
+
+  expect_equal(res$version, "3.15.2")
+  expect_equal(res$release, "20261124")
+})
+
 test_that("python_resolve_pbs aborts when a version is found nowhere", {
   skip_if_not_installed("mockery")
   latest <- list(tag_name = "20260101",
