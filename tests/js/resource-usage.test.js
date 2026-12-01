@@ -88,3 +88,119 @@ test('odd input: a cut-off stat line, a parent cycle, a repeated pid', () => {
   assert.deepStrictEqual(ids(twice), ['5', '6']);
   assert.strictEqual(twice.memoryBytes, 20);
 });
+
+test('cpuPercent: two readings of CPU time, 100 % per core', () => {
+  const r = (at, cpuSeconds) => ({ at, cpuSeconds });
+  near(usage.cpuPercent(r(0, { 1: 100, 2: 10 }), r(2000, { 1: 101.5, 2: 10.5 })), 100);
+  near(usage.cpuPercent(r(0, { 1: 0 }), r(2000, { 1: 8 })), 400);
+  near(usage.cpuPercent(r(0, { 1: 50, 2: 500 }), r(2000, { 1: 51 })), 50); // a worker exited
+  near(usage.cpuPercent(r(0, { 1: 50 }), r(2000, { 1: 50, 3: 0.4 })), 20); // a new process
+  near(usage.cpuPercent(r(0, { 1: 50 }), r(2000, { 1: 0.2 })), 10); // a reused id
+  assert.strictEqual(usage.cpuPercent(null, r(2000, { 1: 1 })), null);
+  assert.strictEqual(usage.cpuPercent(r(2000, { 1: 1 }), r(2000, { 1: 2 })), null);
+  assert.strictEqual(usage.cpuPercent(null, { at: 1, cpuPercent: 38, memoryBytes: 1 }), 38);
+});
+
+test('cpuPercent: odd readings give null or a sensible number, never NaN or negative', () => {
+  const r = (at, cpuSeconds) => ({ at, cpuSeconds });
+  assert.strictEqual(usage.cpuPercent(r(2000, { 1: 1 }), r(1000, { 1: 2 })), null); // out of order
+  assert.strictEqual(usage.cpuPercent(r(0, { 1: 1 }), r(NaN, { 1: 2 })), null);
+  assert.strictEqual(usage.cpuPercent(r(0, { 1: 1 }), { at: 2000 }), null); // no CPU times
+  assert.strictEqual(usage.cpuPercent({ at: 0 }, r(2000, { 1: 2 })), null);
+  assert.strictEqual(usage.cpuPercent(r(0, { 1: 1 }), null), null);
+  assert.strictEqual(usage.cpuPercent(r(0, {}), r(2000, {})), 0);
+  assert.strictEqual(usage.cpuPercent(r(0, { 1: 5 }), r(2000, { 1: 5 })), 0);
+  near(usage.cpuPercent(r(0, { 1: 5 }), r(2000, { 1: NaN, 2: -3, 3: Infinity, 4: 1 })), 50); // unusable times skipped
+  for (const bad of [NaN, -5, Infinity, '12']) {
+    assert.strictEqual(usage.cpuPercent(null, { at: 1, cpuPercent: bad, memoryBytes: 1 }), null, String(bad));
+  }
+});
+
+test('containers: the stats call and line for Docker and Podman', () => {
+  const tail = (engine) => usage.containerStatsArgs(engine, 'abc123def456').slice(3);
+  assert.deepStrictEqual(usage.containerStatsArgs('docker', 'abc123def456').slice(0, 3), ['stats', '--no-stream', '--format']);
+  assert.deepStrictEqual(tail('docker'), ['{{.CPUPerc}};{{.MemUsage}}', 'abc123def456']);
+  assert.deepStrictEqual(tail('podman'), ['{{.CPUNano}};{{.MemUsage}}', 'abc123def456']);
+  assert.deepStrictEqual(usage.parseContainerStats('38.00%;1.4GiB / 7.653GiB'), { cpuPercent: 38, memoryBytes: Math.round(1.4 * GiB) });
+  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 0B'), { cpuPercent: 0, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.parseContainerStats('123456789000;512kB / 8.2GB'), { cpuSeconds: { container: 123.456789 }, memoryBytes: 512000 });
+  for (const bad of ['--;-- / --', '', 'Error: No such container: abc']) assert.strictEqual(usage.parseContainerStats(bad), null, bad);
+});
+
+test('containers: other forms Docker and Podman print', () => {
+  const mem = (text) => usage.parseContainerStats(`1.00%;${text}`).memoryBytes;
+  assert.strictEqual(mem('12.5MiB / 1GiB'), 12.5 * MiB);
+  assert.strictEqual(mem('512KiB / 1GiB'), 512 * 1024);
+  assert.strictEqual(mem('2TiB / 4TiB'), 2 * 1024 ** 4);
+  assert.strictEqual(mem('1.2GB / 8GB'), 1.2e9);
+  assert.strictEqual(mem('3.5TB / 8TB'), 3.5e12);
+  assert.strictEqual(mem('12 MB / 8 GB'), 12e6); // a space before the unit
+  assert.strictEqual(mem('12.5KB / 8GB'), 12500);
+  assert.strictEqual(mem('12,5MiB / 1GiB'), 12.5 * MiB); // comma decimal
+  assert.strictEqual(mem('12MiB'), 12 * MiB); // no limit shown
+  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 0B\r\n'), { cpuPercent: 0, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.parseContainerStats('\n5.5 %;1MiB / 2MiB\nsecond line'), { cpuPercent: 5.5, memoryBytes: MiB });
+  assert.deepStrictEqual(usage.parseContainerStats('0;0B / 0B'), { cpuSeconds: { container: 0 }, memoryBytes: 0 });
+  for (const bad of ['--;12MiB / 1GiB', '12MiB / 1GiB', '1.0%;--', '1.0%;12 / 1GiB', '1.0%;12XB / 1GiB',
+    '-5.0%;1MiB / 2MiB', 'NaN%;1MiB / 2MiB', '1.0%;-1MiB / 2MiB', 'a;b;c', ';', '--']) {
+    assert.strictEqual(usage.parseContainerStats(bad), null, bad);
+  }
+  assert.strictEqual(usage.parseContainerStats(undefined), null);
+  assert.strictEqual(usage.parseContainerStats(null), null);
+});
+
+test('shellReading: every Electron process, KiB to bytes', () => {
+  assert.deepStrictEqual(usage.shellReading([
+    { pid: 100, cpu: { cumulativeCPUUsage: 12.5 }, memory: { workingSetSize: 204800 } },
+    { pid: 101, cpu: { cumulativeCPUUsage: 3 }, memory: { workingSetSize: 112640 } },
+    { pid: 102, cpu: {}, memory: { workingSetSize: 1024 } }
+  ]), { cpuSeconds: { 100: 12.5, 101: 3 }, memoryBytes: (204800 + 112640 + 1024) * 1024 });
+});
+
+test('shellReading: missing or odd metrics are left out', () => {
+  assert.deepStrictEqual(usage.shellReading([]), { cpuSeconds: {}, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.shellReading(undefined), { cpuSeconds: {}, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.shellReading([null, { pid: 1 }, { pid: 2, cpu: { cumulativeCPUUsage: NaN }, memory: { workingSetSize: -4 } },
+    { pid: 3, cpu: { cumulativeCPUUsage: -1 }, memory: { workingSetSize: 2 } }, { pid: 4, cpu: { cumulativeCPUUsage: 1 } }]),
+  { cpuSeconds: { 4: 1 }, memoryBytes: 2048 });
+});
+
+test('wording: uptime, CPU, memory and the rows', () => {
+  assert.deepStrictEqual([45, 840, 7200, 8040, 93784].map((s) => usage.formatUptime(s)), ['45 s', '14 min', '2 h 0 min', '2 h 14 min', '1 d 2 h']);
+  assert.deepStrictEqual([null, 1.234, 38, 412.66].map((p) => usage.formatCpu(p)), ['...', '1.2 %', '38.0 %', '412.7 %']);
+  assert.deepStrictEqual([0, 310 * MiB, 1023.7 * MiB, 1.4 * GiB].map((b) => usage.formatMemory(b)), ['0 MB', '310 MB', '1.0 GB', '1.4 GB']);
+  const shell = { cpuPercent: 1.2, memoryBytes: 310 * MiB };
+  assert.deepStrictEqual(usage.buildView({ uptimeSeconds: 8040, shell, server: { label: 'R server', running: true, cpuPercent: 38, memoryBytes: 1.4 * GiB } }), {
+    uptime: '2 h 14 min',
+    rows: [{ key: 'window', label: 'App window', cpu: '1.2 %', memory: '310 MB' },
+      { key: 'server', label: 'R server', cpu: '38.0 %', memory: '1.4 GB' },
+      { key: 'total', label: 'Total', cpu: '39.2 %', memory: '1.7 GB' }]
+  });
+  assert.deepStrictEqual(usage.buildView({ uptimeSeconds: 45, shell, server: { label: 'Container', running: false } }).rows.slice(1),
+    [{ key: 'server', label: 'Container', cpu: 'not running', memory: '' }]);
+  assert.deepStrictEqual(usage.buildView({ uptimeSeconds: 45, shell, server: null }).rows.map((r) => r.key), ['window']);
+  const first = usage.buildView({ uptimeSeconds: 45, shell: { cpuPercent: null, memoryBytes: 0 }, server: { label: 'R server', running: true, cpuPercent: 3, memoryBytes: 0 } });
+  assert.strictEqual(first.rows[2].cpu, '...');
+});
+
+test('wording: bad numbers give blanks, never NaN, Infinity or negatives', () => {
+  for (const bad of [NaN, -1, Infinity, undefined, null, '5']) {
+    assert.strictEqual(usage.formatCpu(bad), '...', String(bad));
+    assert.strictEqual(usage.formatMemory(bad), '', String(bad));
+    assert.strictEqual(usage.formatUptime(bad), '', String(bad));
+  }
+  assert.strictEqual(usage.formatUptime(0), '0 s');
+  assert.strictEqual(usage.formatUptime(59.9), '59 s');
+  assert.strictEqual(usage.formatUptime(3599.9), '59 min');
+  assert.strictEqual(usage.formatUptime(86400), '1 d 0 h');
+  assert.strictEqual(usage.formatMemory(2 * 1024 ** 4), '2048.0 GB');
+  const view = usage.buildView({ uptimeSeconds: NaN, shell: undefined,
+    server: { label: 'R server', running: true, cpuPercent: NaN, memoryBytes: -5 } });
+  assert.strictEqual(view.uptime, '');
+  assert.deepStrictEqual(view.rows.map((r) => [r.cpu, r.memory]), [['...', ''], ['...', ''], ['...', '']]);
+  assert.ok(!JSON.stringify(view).match(/NaN|Infinity|-\d/));
+  const half = usage.buildView({ uptimeSeconds: 5, shell: { cpuPercent: 1, memoryBytes: 310 * MiB },
+    server: { label: 'R server', running: true, cpuPercent: 2, memoryBytes: NaN } });
+  assert.deepStrictEqual(half.rows[2], { key: 'total', label: 'Total', cpu: '3.0 %', memory: '' });
+  assert.strictEqual(usage.REFRESH_MS, 2000);
+});
