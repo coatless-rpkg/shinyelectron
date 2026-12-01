@@ -8,6 +8,17 @@ local_no_repo_check <- function(env = parent.frame()) {
   )
 }
 
+# Turn off the lookup of the newest portable R that an export makes when no R
+# version is set, for tests about something else. Every platform then finds R
+# 4.6.2.
+local_no_r_lookup <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    github_latest_release_tag = function(repo, timeout = 5) "v4.6.2",
+    r_latest_version = function() "4.6.2",
+    .env = env
+  )
+}
+
 # Turn off the lookup of the newest Electron that export() makes to check
 # support, for tests about something else.
 local_no_electron_lookup <- function(env = parent.frame()) {

@@ -44,6 +44,10 @@
 * Launching an app that is already running now focuses its window instead of
   starting a second copy (#54).
 
+* The default R is no longer a fixed version. Exports now use the newest
+  portable R unless `dependencies.r.version` is set, and fall back to the
+  built-in version when offline.
+
 ## New features
 
 * New `app.description`, `app.author`, `app.homepage`, and `app.copyright`

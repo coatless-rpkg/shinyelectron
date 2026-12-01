@@ -19,17 +19,52 @@ r_latest_version <- function() {
   })
 }
 
-#' Get the latest R version available as a portable-r build
+#' Find the tag of a GitHub repository's newest release
+#'
+#' Reads the `location` header that `https://github.com/<repo>/releases/latest`
+#' redirects with and takes what follows `/releases/tag/`. This page redirect
+#' is not subject to the hourly request limit of GitHub's API. The lookup
+#' never throws and never warns.
+#'
+#' @param repo Character string. The repository, as `"owner/name"`.
+#' @param timeout Number. Seconds the request may take.
+#' @return Character string. The tag (e.g., `"v4.6.2"`), or `NULL` when it
+#'   cannot be found.
+#' @keywords internal
+github_latest_release_tag <- function(repo, timeout = 5) {
+  url <- paste0("https://github.com/", repo, "/releases/latest")
+  headers <- tryCatch(
+    curlGetHeaders(url, redirect = FALSE, timeout = timeout),
+    warning = function(w) NULL,
+    error = function(e) NULL
+  )
+  location <- grep("^location:", headers, ignore.case = TRUE, value = TRUE)
+  if (length(location) == 0) {
+    return(NULL)
+  }
+  target <- trimws(sub("^location:", "", location[1], ignore.case = TRUE))
+  if (!grepl("/releases/tag/.", target)) {
+    return(NULL)
+  }
+  sub(".*/releases/tag/", "", target)
+}
+
+#' Get the newest R version available as a portable-r build
 #'
 #' The bundled and auto-download strategies download R from the portable-r
 #' release repos, which can lag behind the newest R release (so the latest R
 #' from [r_latest_version()] may have no portable build yet, yielding a 404).
-#' This returns the latest version that actually exists for the target
-#' platform, falling back to [r_latest_version()] if the release API cannot be
-#' reached.
+#' For `"win"` and `"mac"` this returns the newest release of the platform's
+#' portable-r repo, found with [github_latest_release_tag()]. For any other
+#' platform it returns [r_latest_version()], given five seconds.
+#'
+#' When the lookup fails, or does not give a `major.minor.patch` version, this
+#' returns `SHINYELECTRON_DEFAULTS$runtime_versions$r` instead and says so in a
+#' message of class `shinyelectron_r_version_fallback`. It never aborts.
 #'
 #' @param platform Character string. Target platform: "win", "mac", "linux".
-#' @return Character string. The latest available portable-r version.
+#'   `NULL` for the build machine.
+#' @return Character string. The newest portable R version, or the fallback.
 #' @keywords internal
 r_portable_latest_version <- function(platform = NULL) {
   platform <- platform %||% detect_current_platform()
@@ -38,16 +73,26 @@ r_portable_latest_version <- function(platform = NULL) {
     "mac" = "portable-r/portable-r-macos",
     NULL
   )
-  if (is.null(repo)) return(r_latest_version())
 
-  tryCatch({
-    url <- paste0("https://api.github.com/repos/", repo, "/releases/latest")
-    content <- readLines(url, warn = FALSE)
-    parsed <- jsonlite::fromJSON(paste(content, collapse = ""))
-    sub("^v", "", parsed$tag_name)
-  }, error = function(e) {
-    r_latest_version()
-  })
+  version <- if (is.null(repo)) {
+    # readLines() waits as long as the timeout option, 60 seconds by default.
+    old <- options(timeout = 5)
+    on.exit(options(old), add = TRUE)
+    tryCatch(suppressWarnings(r_latest_version()), error = function(e) NULL)
+  } else {
+    sub("^v", "", github_latest_release_tag(repo) %||% "")
+  }
+
+  if (!is.character(version) || length(version) != 1 ||
+      !grepl("^\\d+\\.\\d+\\.\\d+$", version)) {
+    fallback <- SHINYELECTRON_DEFAULTS$runtime_versions$r
+    cli::cli_inform(
+      "Could not look up the newest R, so using R {fallback}.",
+      class = "shinyelectron_r_version_fallback"
+    )
+    return(fallback)
+  }
+  version
 }
 
 #' Construct download URL for portable R

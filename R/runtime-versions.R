@@ -1,14 +1,19 @@
 #' Resolve the runtime version to use for a build
 #'
-#' Precedence: an explicit `dependencies.<runtime>.version` in config wins;
-#' the literal `"latest"` calls the live resolver; otherwise the maintained
-#' pin in `SHINYELECTRON_DEFAULTS$runtime_versions` is used.
+#' An explicit `dependencies.<runtime>.version` in config wins. For R, unset
+#' and the literal `"latest"` both give the newest portable R for the
+#' platform, from [r_portable_latest_version()], which falls back to the
+#' version in `SHINYELECTRON_DEFAULTS$runtime_versions` when the lookup fails.
+#' For Python and Electron, `"latest"` calls the live resolver and unset gives
+#' the maintained pin in `SHINYELECTRON_DEFAULTS$runtime_versions`.
 #'
 #' @param runtime One of `"r"`, `"python"`, `"electron"`.
 #' @param config Full app configuration list.
+#' @param platform Character string or `NULL`. Target platform of the R
+#'   lookup, `NULL` for the build machine. Python and Electron ignore it.
 #' @return Character version string.
 #' @keywords internal
-resolve_runtime_version <- function(runtime, config) {
+resolve_runtime_version <- function(runtime, config, platform = NULL) {
   runtime <- match.arg(runtime, c("r", "python", "electron"))
   pins <- SHINYELECTRON_DEFAULTS$runtime_versions
   configured <- config$dependencies[[runtime]]$version
@@ -16,15 +21,16 @@ resolve_runtime_version <- function(runtime, config) {
   if (!is.null(configured) && !identical(configured, "latest")) {
     return(configured)
   }
+  if (runtime == "r") {
+    return(r_portable_latest_version(platform))
+  }
   if (identical(configured, "latest")) {
     return(switch(runtime,
-      r        = r_portable_latest_version(),
       python   = python_resolve_pbs("latest")$version,
       electron = electron_latest_version()
     ))
   }
   switch(runtime,
-    r        = pins$r,
     python   = pins$python$version,
     electron = pins$electron
   )

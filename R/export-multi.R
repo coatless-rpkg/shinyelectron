@@ -161,6 +161,19 @@ export_multi_app <- function(appdir, destdir, config,
   }
   local_names <- local_r_package_names(local_packages)
 
+  # Without dependencies.r.version, the R apps that embed, download or run R in
+  # a container use the newest portable R for the first target platform. Look
+  # it up once here; the build reads it from the config.
+  suite_needs_r <- any(vapply(config$apps, function(a) {
+    grepl("^r-", resolve_app_type(a, config)) &&
+      resolve_app_strategy(a, config) %in% c("bundled", "auto-download", "container")
+  }, logical(1)))
+  if (suite_needs_r) {
+    config$dependencies$r$version <- resolve_runtime_version(
+      "r", config, platform = targets$platform[1]
+    )
+  }
+
   # Resolve every app's dependencies before the destination is touched, so a
   # package that cannot be installed stops the export with any earlier build
   # still in place.

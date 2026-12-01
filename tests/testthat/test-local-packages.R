@@ -276,6 +276,7 @@ test_that("export() rejects local packages unless the R app uses the bundled str
 
 test_that("export() resolves local packages against the app directory", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   root <- withr::local_tempdir()
   write_local_pkg(root, "MyPkg")
   appdir <- write_app_with_config(file.path(root, "app"), list(
@@ -320,6 +321,7 @@ test_that("export() rejects local packages in a suite without a bundled R app", 
 
 test_that("export() resolves suite local packages against the suite root", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   suite <- write_suite_with_config(withr::local_tempdir(), list(
     build = list(type = "r-shiny", runtime_strategy = "bundled"),
     dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
@@ -376,6 +378,7 @@ test_that("generate_dependency_manifest keeps local packages out of the sysreqs 
 
 test_that("export() keeps local packages out of the sysreqs lookup", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   root <- withr::local_tempdir()
@@ -720,10 +723,9 @@ test_that("a help page that needs a local dependency at build time builds with t
   skip_on_cran()
   platform <- detect_current_platform()
   skip_if_not(platform %in% c("mac", "win"), "No portable R for this platform")
-  rscript <- r_executable(SHINYELECTRON_DEFAULTS$runtime_versions$r, platform,
-                          detect_current_arch())
-  skip_if(is.null(rscript), "The portable R is not cached")
-  expect_build_time_dependency_install(rscript)
+  portable <- cached_portable_r(platform, detect_current_arch())
+  skip_if(is.null(portable), "The portable R is not cached")
+  expect_build_time_dependency_install(portable$rscript)
 })
 
 test_that("the caller's R startup files cannot hide the bundled library", {

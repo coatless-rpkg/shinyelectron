@@ -219,6 +219,7 @@ test_that("export() checks signing for each platform in build.platforms", {
 
 test_that("the auto-download runtime manifest is for build.platforms and build.architectures", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   local_mocked_bindings(
     detect_current_platform = function() "mac",
     detect_current_arch = function() "arm64"

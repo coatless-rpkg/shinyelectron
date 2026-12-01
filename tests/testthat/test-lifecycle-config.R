@@ -130,6 +130,7 @@ test_that("read_config() replaces a timeout written with a unit", {
 })
 
 test_that("lifecycle timeouts reach the backend config and main.js", {
+  local_no_r_lookup()
   template_vars <- function(lifecycle, runtime_strategy = "system") {
     generate_template_variables(
       app_name = "Test App", app_slug = "test-app", app_type = "r-shiny",

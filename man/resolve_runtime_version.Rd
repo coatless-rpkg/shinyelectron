@@ -4,19 +4,25 @@
 \alias{resolve_runtime_version}
 \title{Resolve the runtime version to use for a build}
 \usage{
-resolve_runtime_version(runtime, config)
+resolve_runtime_version(runtime, config, platform = NULL)
 }
 \arguments{
 \item{runtime}{One of \code{"r"}, \code{"python"}, \code{"electron"}.}
 
 \item{config}{Full app configuration list.}
+
+\item{platform}{Character string or \code{NULL}. Target platform of the R
+lookup, \code{NULL} for the build machine. Python and Electron ignore it.}
 }
 \value{
 Character version string.
 }
 \description{
-Precedence: an explicit \verb{dependencies.<runtime>.version} in config wins;
-the literal \code{"latest"} calls the live resolver; otherwise the maintained
-pin in \code{SHINYELECTRON_DEFAULTS$runtime_versions} is used.
+An explicit \verb{dependencies.<runtime>.version} in config wins. For R, unset
+and the literal \code{"latest"} both give the newest portable R for the
+platform, from \code{\link[=r_portable_latest_version]{r_portable_latest_version()}}, which falls back to the
+version in \code{SHINYELECTRON_DEFAULTS$runtime_versions} when the lookup fails.
+For Python and Electron, \code{"latest"} calls the live resolver and unset gives
+the maintained pin in \code{SHINYELECTRON_DEFAULTS$runtime_versions}.
 }
 \keyword{internal}

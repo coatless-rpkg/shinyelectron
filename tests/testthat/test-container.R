@@ -53,9 +53,10 @@ test_that("generate_container_config falls back to defaults", {
   expect_true(result_no_type$pull_on_start)
   expect_equal(result_no_type$container_tag, "latest")
 
-  # With app_type the default (NULL) tag resolves to the pinned runtime version
+  # With app_type the default (NULL) tag resolves to the newest R
+  local_mocked_bindings(r_portable_latest_version = function(platform = NULL) "4.6.3")
   result_with_type <- generate_container_config(config = list(), app_type = "r-shiny")
-  expect_equal(result_with_type$container_tag, SHINYELECTRON_DEFAULTS$runtime_versions$r)
+  expect_equal(result_with_type$container_tag, "4.6.3")
 })
 
 test_that("validate_container_available errors when no engine found", {
@@ -136,10 +137,11 @@ test_that("container image tag encodes the resolved runtime version for a merged
   expect_equal(cc$container_tag, "4.5.1")
 })
 
-test_that("a default merged config tags with the R pin, not 'latest'", {
+test_that("a default merged config tags with the newest R, not 'latest'", {
+  local_mocked_bindings(r_portable_latest_version = function(platform = NULL) "4.6.3")
   cfg <- default_config()
   cc <- generate_container_config(cfg, "r-shiny")
-  expect_equal(cc$container_tag, SHINYELECTRON_DEFAULTS$runtime_versions$r)
+  expect_equal(cc$container_tag, "4.6.3")
 })
 
 test_that("BYO container.image keeps the latest/explicit tag, not the runtime version", {

@@ -176,6 +176,9 @@ SHINYELECTRON_DEFAULTS <- list(
   ),
 
   # Maintained "latest known" runtime pins. SINGLE SOURCE OF TRUTH.
+  # python and electron are the defaults when dependencies.<runtime>.version is
+  # unset. r is not: an unset R version is the newest portable R, looked up at
+  # export time, and r is only the fallback when that lookup fails (offline).
   # To bump: set r and electron to the values returned by
   # r_portable_latest_version() and electron_latest_version(). For python,
   # take the newest patch of the minor line the default is on, and its

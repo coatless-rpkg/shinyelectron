@@ -773,7 +773,8 @@ nodejs:
 #   auto_detect: true        # Automatically detect dependencies
 #   extra_packages: []       # Additional packages to include
 #   r:
-#     # null = the maintained latest pin; "latest" = always newest; "4.5.1" = exact pin
+#     # null or "latest" = newest portable R (built-in version when offline);
+#     # "4.5.1" = the same R on every build
 #     version: null
 #     packages: []           # Extra R packages
 #     repos:

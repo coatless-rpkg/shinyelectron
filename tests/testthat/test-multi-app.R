@@ -108,6 +108,7 @@ test_that("resolve_app_strategy treats legacy per-app r-shinylive as shinylive",
 
 test_that("export_multi_app emits serve descriptors for native and container apps", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
 
@@ -161,6 +162,7 @@ test_that("export_multi_app emits serve descriptors for native and container app
 
 test_that("export_multi_app: runtime_strategy argument overrides the suite config default", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
 
@@ -611,6 +613,7 @@ test_that("build_multi_app passes the target platforms to process_templates", {
 })
 
 test_that("build_multi_app writes runtime-manifest.json into each auto-download app dir", {
+  local_no_r_lookup()
   skip_if_not_installed("mockery")
 
   apps_dir <- withr::local_tempdir()
@@ -813,6 +816,7 @@ test_that("export_multi_app stages one shared shinylive site and build copies it
 
 test_that("export_multi_app does not include container-app packages in bundled embed", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   # Fixture: two R apps -- one bundled, one container. The bundled app declares
   # pkgA; the container app declares pkgB. After the fix, embed_r_runtime must
   # receive only pkgA.  Before the fix it received both, because the union
