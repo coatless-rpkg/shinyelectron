@@ -151,7 +151,7 @@ function backToLauncher() {
 // Hand an outside address to the user's browser or mail client.
 function openOutside(url) {
   shell.openExternal(url)
-    .catch((err) => log('warn', `Could not open ${url}: ${err && err.message ? err.message : err}`));
+    .catch((err) => log('warn', `Could not open ${guard.shortenForLog(url)}: ${err && err.message ? err.message : err}`));
 }
 
 // Act on the guard's verdict for a navigation: an outside address opens in
@@ -162,7 +162,7 @@ function routeNavigation(event, url, verdict) {
     openOutside(url);
   } else if (verdict === 'blocked') {
     event.preventDefault();
-    log('warn', `Blocked navigation to ${url}`);
+    log('warn', `Blocked navigation to ${guard.shortenForLog(url)}`);
   }
 }
 
@@ -192,7 +192,7 @@ function guardContents(contents) {
     if (verdict === 'external') {
       openOutside(url);
     } else {
-      log('warn', `Blocked a new window for ${url}`);
+      log('warn', `Blocked a new window for ${guard.shortenForLog(url)}`);
     }
     return { action: 'deny' };
   });

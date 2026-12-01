@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   appOrigin, classifyUrl, classifyFrameNavigation, isTrustedSender,
-  allowPermission, shouldShowWindowCrash
+  allowPermission, shouldShowWindowCrash, shortenForLog
 } = require('../../inst/electron/backends/shell-guard');
 
 const app = ['http://127.0.0.1:3838'];
@@ -85,4 +85,13 @@ test('shouldShowWindowCrash: not on a clean exit, not while quitting, not for it
   assert.strictEqual(shouldShowWindowCrash('crashed', true), false);
   assert.strictEqual(shouldShowWindowCrash('crashed', false, true), false);
   assert.strictEqual(shouldShowWindowCrash('crashed', false, false), true);
+});
+
+test('shortenForLog: an address longer than 200 characters is cut, with a marker', () => {
+  const fits = 'https://example.com/' + 'a'.repeat(180);
+  assert.strictEqual(fits.length, 200);
+  assert.strictEqual(shortenForLog(fits), fits);
+
+  const page = 'data:text/html,' + 'x'.repeat(5000);
+  assert.strictEqual(shortenForLog(page), page.slice(0, 200) + '... (cut from 5015 characters)');
 });
