@@ -96,16 +96,25 @@ python_resolve_pbs <- function(version = "latest") {
   # Asset pattern: cpython-<ver>+<release_date>-<arch>-<os>-install_only.tar.gz
   asset_re <- "^cpython-(\\d+\\.\\d+\\.\\d+)\\+(\\d{8})-.*-install_only\\.tar\\.gz$"
 
-  # Return the first install_only asset matching `version` ("latest" matches
-  # any) across a list of release objects, or NULL when none match.
+  # Return the first install_only asset matching `version` across a list of
+  # release objects, or NULL when none match. For "latest", every asset of a
+  # release is considered and the highest Python version wins, since a release
+  # lists its files in name order, not version order.
   scan_releases <- function(releases) {
     for (rel in releases) {
+      found <- list()
       for (asset in rel$assets) {
         m <- regmatches(asset$name, regexec(asset_re, asset$name))[[1]]
-        if (length(m) == 3L &&
-            (identical(version, "latest") || identical(m[[2L]], version))) {
+        if (length(m) != 3L) next
+        if (identical(version, "latest")) {
+          found[[length(found) + 1L]] <- list(version = m[[2L]], release = m[[3L]])
+        } else if (identical(m[[2L]], version)) {
           return(list(version = m[[2L]], release = m[[3L]]))
         }
+      }
+      if (length(found) > 0L) {
+        versions <- numeric_version(vapply(found, `[[`, character(1), "version"))
+        return(found[[which.max(versions)]])
       }
     }
     NULL

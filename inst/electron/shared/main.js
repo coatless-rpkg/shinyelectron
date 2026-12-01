@@ -472,6 +472,7 @@ function setupAutoUpdater() {
           : `Version ${info.version} is available. Click to download.`,
         silent: true
       });
+      notification.on('failed', (_event, error) => updaterLog.warn('Update notice could not be shown:', error));
       if (!autoUpdater.autoDownload) {
         notification.on('click', () => {
           autoUpdater.downloadUpdate().catch((err) => updaterLog.error('Update download failed:', err));

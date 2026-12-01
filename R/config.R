@@ -788,7 +788,7 @@ nodejs:
 #     index_urls:
 #       - "https://pypi.org/simple"
 #   electron:
-#     # null = maintained pin; "latest" = newest; "41.0.0" = exact. Sets the
+#     # null = maintained pin; "latest" = newest; "45.5.0" = exact. Sets the
 #     # Electron runtime bundled in the desktop app.
 #     version: null
 #   # system_packages: list of apt package names (container strategy only)

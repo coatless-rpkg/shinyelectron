@@ -187,7 +187,7 @@ test_that("sitrep_electron_system returns new_sitrep_results structure", {
 
   # First call checks node, second checks npm
   mockery::stub(sitrep_electron_system, "run_command_safe",
-                mockery::mock(fake_run_ok("v22.10.0"), fake_run_ok("11.5.0")))
+                mockery::mock(fake_run_ok("v22.12.0"), fake_run_ok("11.5.0")))
 
   mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
   mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
@@ -211,7 +211,7 @@ test_that("sitrep_electron_system has expected extra fields", {
 
   # First call checks node, second checks npm
   mockery::stub(sitrep_electron_system, "run_command_safe",
-                mockery::mock(fake_run_ok("v22.10.0"), fake_run_ok("11.5.0")))
+                mockery::mock(fake_run_ok("v22.12.0"), fake_run_ok("11.5.0")))
 
   mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
   mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
@@ -232,7 +232,7 @@ test_that("sitrep_electron_system records node as installed on success", {
 
   # First call checks node, second checks npm
   mockery::stub(sitrep_electron_system, "run_command_safe",
-                mockery::mock(fake_run_ok("v22.10.0"), fake_run_ok("11.5.0")))
+                mockery::mock(fake_run_ok("v22.12.0"), fake_run_ok("11.5.0")))
 
   mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
   mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
@@ -241,7 +241,7 @@ test_that("sitrep_electron_system records node as installed on success", {
   result <- sitrep_electron_system(verbose = FALSE)
 
   expect_true(result$node$installed)
-  expect_equal(result$node$version, "22.10.0")
+  expect_equal(result$node$version, "22.12.0")
   expect_true(result$npm$installed)
   expect_equal(result$npm$version, "11.5.0")
   expect_length(result$issues, 0L)
@@ -285,6 +285,47 @@ test_that("sitrep_electron_system records issue when node version too old", {
   expect_gt(length(result$recommendations), 0L)
 })
 
+test_that("sitrep_electron_system accepts Node.js at the minimum", {
+  mockery::stub(sitrep_electron_system, "detect_current_platform", function() "mac")
+  mockery::stub(sitrep_electron_system, "detect_current_arch", function() "arm64")
+  mockery::stub(sitrep_electron_system, "nodejs_list_installed", function() character(0))
+  mockery::stub(sitrep_electron_system, "get_node_command", function(...) "node")
+  mockery::stub(sitrep_electron_system, "get_npm_command", function(...) "npm")
+
+  # First call checks node, second checks npm
+  mockery::stub(sitrep_electron_system, "run_command_safe",
+                mockery::mock(fake_run_ok("v22.12.0"), fake_run_ok("11.5.0")))
+
+  mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
+  mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
+  mockery::stub(sitrep_electron_system, "cache_dir", function(...) "/nonexistent/cache/path")
+
+  result <- sitrep_electron_system(verbose = FALSE)
+
+  expect_false("Node.js version too old" %in% result$issues)
+})
+
+test_that("sitrep_electron_system rejects Node.js just below the minimum", {
+  mockery::stub(sitrep_electron_system, "detect_current_platform", function() "mac")
+  mockery::stub(sitrep_electron_system, "detect_current_arch", function() "arm64")
+  mockery::stub(sitrep_electron_system, "nodejs_list_installed", function() character(0))
+  mockery::stub(sitrep_electron_system, "get_node_command", function(...) "node")
+  mockery::stub(sitrep_electron_system, "get_npm_command", function(...) "npm")
+
+  # First call checks node, second checks npm
+  mockery::stub(sitrep_electron_system, "run_command_safe",
+                mockery::mock(fake_run_ok("v22.11.0"), fake_run_ok("11.5.0")))
+
+  mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
+  mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
+  mockery::stub(sitrep_electron_system, "cache_dir", function(...) "/nonexistent/cache/path")
+
+  result <- sitrep_electron_system(verbose = FALSE)
+
+  expect_true("Node.js version too old" %in% result$issues)
+  expect_match(paste(result$recommendations, collapse = " "), "22.12.0", fixed = TRUE)
+})
+
 test_that("sitrep_electron_system sets r_version from running R", {
   mockery::stub(sitrep_electron_system, "detect_current_platform", function() "mac")
   mockery::stub(sitrep_electron_system, "detect_current_arch", function() "arm64")
@@ -294,7 +335,7 @@ test_that("sitrep_electron_system sets r_version from running R", {
 
   # First call checks node, second checks npm
   mockery::stub(sitrep_electron_system, "run_command_safe",
-                mockery::mock(fake_run_ok("v22.10.0"), fake_run_ok("11.5.0")))
+                mockery::mock(fake_run_ok("v22.12.0"), fake_run_ok("11.5.0")))
 
   mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
   mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)
@@ -315,7 +356,7 @@ test_that("sitrep_electron_system flags R older than the Depends floor", {
   mockery::stub(sitrep_electron_system, "get_node_command", function(...) "node")
   mockery::stub(sitrep_electron_system, "get_npm_command", function(...) "npm")
   mockery::stub(sitrep_electron_system, "run_command_safe", function(command, ...) {
-    if (command == "node") fake_run_ok("v22.10.0") else fake_run_ok("11.5.0")
+    if (command == "node") fake_run_ok("v22.12.0") else fake_run_ok("11.5.0")
   })
   mockery::stub(sitrep_electron_system, "find_python_command", function() NULL)
   mockery::stub(sitrep_electron_system, "detect_container_engine", function(...) NULL)

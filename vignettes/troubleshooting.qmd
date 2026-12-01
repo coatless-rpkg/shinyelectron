@@ -37,8 +37,8 @@ sitrep_shinyelectron()
 -- System Requirements Report -----------------------------------------------
 v Platform: mac
 v Architecture: arm64
-v Local Node.js (shinyelectron): v22.11.0
-v Active Node.js: v22.11.0 (local)
+v Local Node.js (shinyelectron): v22.12.0
+v Active Node.js: v22.12.0 (local)
 v npm: v11.5.0
 v R: v4.6.1
 
@@ -151,10 +151,10 @@ Pick one:
 ### Node.js version too old
 
 ```
-! Node.js: v18.20.0 (version 22+ required)
+! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)
 ```
 
-shinyelectron requires Node.js 22.0.0 or newer because Electron 41 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.
+shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.
 
 Install a newer local copy:
 
@@ -164,7 +164,7 @@ Install a newer local copy:
 install_nodejs()
 
 # Or pin a specific version
-install_nodejs(version = "22.11.0")
+install_nodejs(version = "22.12.0")
 ```
 
 ### npm not found
@@ -339,6 +339,10 @@ Workaround: use the `system`, `bundled`, or `auto-download` runtime strategy, or
 
 These appear during `export()`, `npm install`, or the electron-builder packaging step.
 
+### First `run_electron_app()` needs the network
+
+The `electron` npm package no longer downloads its binary during `npm install`. The first `run_electron_app()` in a fresh project downloads Electron and needs the network, so a run behind a proxy or offline can fail at that step.
+
 ### `package.json` not found
 
 ```
@@ -462,6 +466,14 @@ Cause: Windows Defender real-time scanning inspects every file `npm` writes insi
 ## Runtime problems
 
 These show up after the app is packaged, when the end user (or you) launches it.
+
+### macOS version too old
+
+Symptom: a packaged app does not open on an older Mac.
+
+Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on the end user's machine.
+
+Fix: update macOS to version 13 or newer.
 
 ### R not on `PATH` (Windows)
 

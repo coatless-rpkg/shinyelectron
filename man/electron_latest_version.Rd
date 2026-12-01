@@ -7,7 +7,7 @@
 electron_latest_version()
 }
 \value{
-Character version string (e.g. \code{"41.0.0"}).
+Character version string (e.g. \code{"45.5.0"}).
 }
 \description{
 Queries \verb{https://registry.npmjs.org/electron/latest} and returns the

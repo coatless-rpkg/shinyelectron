@@ -36,7 +36,7 @@ resolve_runtime_version <- function(runtime, config) {
 #' `version` field as a character string. Used when
 #' `dependencies$electron$version` is set to `"latest"`.
 #'
-#' @return Character version string (e.g. `"41.0.0"`).
+#' @return Character version string (e.g. `"45.5.0"`).
 #' @keywords internal
 electron_latest_version <- function() {
   url <- "https://registry.npmjs.org/electron/latest"

@@ -49,7 +49,7 @@ library(shinyelectron)
 sitrep_shinyelectron()
 ```
 
-`sitrep_shinyelectron()` verifies Node.js (>= 22.0.0), npm, required R packages, Python, and platform build tools. If Node.js is missing, install it locally without admin rights.
+`sitrep_shinyelectron()` verifies Node.js (>= 22.12.0), npm, required R packages, Python, and platform build tools. If Node.js is missing, install it locally without admin rights.
 
 ```{r}
 #| eval: false
