@@ -4,9 +4,11 @@
 // two readings into a CPU percentage and words the result. The process
 // reader runs the commands behind a reading and stops all of them on close.
 // The sampler takes readings only between its start() and stop().
+// readChildTree reads the server process a native backend started.
 
 const childProcess = require('child_process');
 const path = require('path');
+const { isProcessRunning } = require('./utils');
 
 const LINUX_TICKS_PER_SECOND = 100;
 const REFRESH_MS = 2000;
@@ -201,15 +203,19 @@ function parseSize(text) {
  * Read one line of `docker stats` or `podman stats` output made with
  * `containerStatsArgs`.
  * @param {string} line
- * @returns {Reading|null} Null for anything that is not a usable reading.
+ * @returns {Reading|null} Null for anything that is not a usable reading,
+ *   including a memory limit of 0, which Docker prints only for a container
+ *   that is not running.
  */
 function parseContainerStats(line) {
   const first = String(line).split(/\r?\n/).find((l) => l.trim() !== '');
   if (!first) return null;
   const parts = first.split(';');
   if (parts.length !== 2) return null;
-  const memoryBytes = parseSize(parts[1].split('/')[0]);
+  const [used, limit] = parts[1].split('/');
+  const memoryBytes = parseSize(used);
   if (memoryBytes === null) return null;
+  if (limit !== undefined && parseSize(limit) === 0) return null;
   const cpu = parts[0].trim();
   const percent = /^(\d+(?:[.,]\d+)?)\s*%$/.exec(cpu);
   if (percent) return { cpuPercent: Number(percent[1].replace(',', '.')), memoryBytes };
@@ -515,6 +521,21 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
 }
 
 /**
+ * Read the process tree of a native backend's server.
+ * @param {{tree: function(number): Promise<?Object>}} reader - From
+ *   `createProcessReader`.
+ * @param {?Object} serving - The child process that answered as the server.
+ * @param {?Object} current - The backend's current child process.
+ * @returns {Promise<{cpuSeconds: Object<string, number>, memoryBytes: number}|null>}
+ *   Null, without asking the reader, unless `serving` is still the current
+ *   child and running.
+ */
+async function readChildTree(reader, serving, current) {
+  if (!serving || serving !== current || !isProcessRunning(serving)) return null;
+  return reader.tree(serving.pid);
+}
+
+/**
  * Take readings between `start()` and `stop()` and send the window what to
  * show. `start()` reads at once; each next reading starts `intervalMs` after
  * the previous one started, or at once if that one ran longer, and two never
@@ -639,6 +660,7 @@ module.exports = {
   formatMemory,
   buildView,
   createProcessReader,
+  readChildTree,
   createSampler,
   WINDOWS_HELPER,
   REFRESH_MS

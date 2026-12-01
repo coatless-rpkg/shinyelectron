@@ -7,6 +7,8 @@ class ShinyliveBackend extends EventEmitter {
   constructor() {
     super();
     this.server = null;
+    // No server row in Help > Resource Usage: the app runs in the window.
+    this.usageLabel = null;
   }
 
   async start({ appPath, port, config }) {
@@ -63,6 +65,15 @@ class ShinyliveBackend extends EventEmitter {
     }
     this.emit('status', { phase: 'app_exit' });
     return Promise.resolve();
+  }
+
+  /**
+   * Shinylive starts no server process: R or Python runs in the window, which
+   * the App window row of Help > Resource Usage already counts.
+   * @returns {Promise<null>}
+   */
+  async readUsage() {
+    return null;
   }
 }
 

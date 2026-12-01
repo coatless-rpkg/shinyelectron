@@ -28,6 +28,7 @@ const utils = require(path.join(backendsDir, 'utils.js'));
 const NativeR = require(path.join(backendsDir, 'native-r.js')).constructor;
 const NativePy = require(path.join(backendsDir, 'native-py.js')).constructor;
 const Container = require(path.join(backendsDir, 'container.js')).constructor;
+const reader = require(path.join(backendsDir, 'resource-usage.js')).createProcessReader();
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -72,6 +73,22 @@ const killHelpers = (app) => {
 };
 const requestsOf = (app) => readLines(path.join(app, 'fake-requests.log'));
 const dockerCalls = () => readLines(path.join(dockerState, 'calls.log'));
+
+// The shared reader, recording each call a backend makes to it.
+function countingReader() {
+  const calls = [];
+  return {
+    calls,
+    tree: (pid) => {
+      calls.push(`tree ${pid}`);
+      return reader.tree(pid);
+    },
+    run: (command, args, options) => {
+      calls.push(`run ${command} ${args.join(' ')}`);
+      return reader.run(command, args, options);
+    }
+  };
+}
 
 function isAlive(pid) {
   try {
@@ -413,6 +430,71 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     assert(be[handle] === childB && isRunning(childB), 'B is the running server');
     await be.stop();
   });
+
+  test(label, `${label}: readUsage reports the server and what it started, and nothing once stopped`, async () => {
+    const be = newBackend(Backend);
+    assertEqual(be.usageLabel, `${label} server`, 'usageLabel');
+    assertEqual(await be.readUsage(reader), null, 'reading before start()');
+    const { app, child } = await startRunning(be, handle, { holdStdio: 5000 });
+    try {
+      const helper = readLines(path.join(app, 'fake-helpers.log'))[0];
+      assert(helper, 'the server started a helper');
+      const reading = await be.readUsage(reader);
+      assert(reading && reading.memoryBytes > 0, `reading: ${JSON.stringify(reading)}`);
+      const pids = Object.keys(reading.cpuSeconds);
+      assert(pids.includes(String(child.pid)) && pids.includes(helper),
+        `the reading holds the server ${child.pid} and its helper ${helper}: ${pids}`);
+      await be.stop();
+      assert(be.servingProcess === null, 'stop() no longer names the server');
+      assertEqual(await be.readUsage(reader), null, 'reading after stop()');
+    } finally {
+      killHelpers(app);
+    }
+  });
+
+  test(label, `${label}: readUsage reports nothing while the server is starting`, async () => {
+    const be = newBackend(Backend);
+    const app = makeApp({ mode: 'hang' });
+    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
+    await waitFor(() => be[handle], 10000, 'the child to spawn');
+    assertEqual(await be.readUsage(reader), null, 'reading while starting');
+    be.stop();
+    await within(p, 3000, 'start() to settle');
+  });
+
+  test(label, `${label}: readUsage reports nothing once the server has exited on its own, and only the new server after a retry`, async () => {
+    const be = newBackend(Backend);
+    const counted = countingReader();
+    // The helper holds the output open, so 'close' comes only once it is gone.
+    const { app: appA, child: childA } = await startRunning(be, handle, { holdStdio: 10000 });
+    try {
+      // Killed after it was ready, as by the OOM killer, with no stop().
+      childA.kill('SIGKILL');
+      await waitFor(() => !isRunning(childA), 5000, 'the server to exit');
+      assert(be[handle] === childA, 'the exited server is still the handle while its output is open');
+      assertEqual(await be.readUsage(counted), null, 'reading once the server has exited');
+      killHelpers(appA);
+      await waitFor(() => be[handle] === null, 5000, 'the handle to clear');
+      assertEqual(await be.readUsage(counted), null, 'reading once the handle has cleared');
+      // Retry as the error screen does: start() again with no stop().
+      const appB = makeApp({ mode: 'serve' });
+      const b = handled(be.start({ appPath: appB, port: await freePort(), config: config({ startup_timeout: 20000 }) }));
+      assert(be.servingProcess === null, 'the new start no longer names the old server');
+      const childB = await waitFor(() => be[handle], 10000, 'B to spawn');
+      assertEqual(await be.readUsage(counted), null, 'reading while B starts');
+      assertEqual(counted.calls, [], 'reader calls before B was ready');
+      const rb = await within(b, 25000, 'B to start');
+      assert(rb.ok, `B failed: ${rb.error && rb.error.message}`);
+      const reading = await be.readUsage(counted);
+      const pids = reading ? Object.keys(reading.cpuSeconds) : [];
+      assert(pids.includes(String(childB.pid)) && !pids.includes(String(childA.pid)),
+        `the reading holds B ${childB.pid} and not A ${childA.pid}: ${pids}`);
+      assertEqual(counted.calls, [`tree ${childB.pid}`], 'reader calls');
+      await be.stop();
+    } finally {
+      killHelpers(appA);
+    }
+  });
 }
 
 const containerConfig = (extra) => config({ container_engine: 'docker', ...extra });
@@ -561,6 +643,107 @@ test('container', 'Container: a missing host port removes the container', async 
   }
 });
 
+test('container', 'Container: readUsage reads the engine stats of a ready container only', async () => {
+  const be = newBackend(Container);
+  assertEqual(be.usageLabel, 'Container', 'usageLabel');
+  assertEqual(await be.readUsage(reader), null, 'reading before start()');
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const id = be.containerId;
+  assertEqual(await be.readUsage(reader), { cpuPercent: 12.5, memoryBytes: 100 * 1024 * 1024 }, 'reading');
+  assert(dockerCalls().includes(`stats --no-stream --format {{.CPUPerc}};{{.MemUsage}} ${id}`),
+    `docker calls: ${dockerCalls()}`);
+  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  assert(rs.ok, 'stop() resolves');
+  assert(be.servingContainerId === null, 'stop() no longer names the container');
+  const calls = dockerCalls().length;
+  assertEqual(await be.readUsage(reader), null, 'reading after stop()');
+  assertEqual(dockerCalls().length, calls, 'docker calls after stop()');
+});
+
+test('container', 'Container: readUsage reads a ready container that stopped on its own as not running', async () => {
+  const be = newBackend(Container);
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const id = be.containerId;
+  // The app in the container dies, as in a crash. Nothing tells the backend,
+  // so it can only ask the engine.
+  const pid = Number(runsOf(app)[0].split(' ')[0]);
+  process.kill(pid, 'SIGKILL');
+  await waitFor(() => !isAlive(pid), 5000, 'the container to exit');
+  assertEqual(await be.readUsage(reader), null, 'reading');
+  assert(dockerCalls().includes(`stats --no-stream --format {{.CPUPerc}};{{.MemUsage}} ${id}`),
+    `docker calls: ${dockerCalls()}`);
+  await within(be.stop(), 10000, 'stop() to resolve');
+});
+
+test('container', 'Container: readUsage reads the engine\'s whole answer, and nothing that arrives after stop()', async () => {
+  const be = newBackend(Container);
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const answering = (stdout) => ({ run: async () => stdout });
+  assertEqual(await be.readUsage(answering('\n12.50%;100MiB / 1.944GiB\n')),
+    { cpuPercent: 12.5, memoryBytes: 100 * 1024 * 1024 }, 'reading after a blank line');
+  // An engine that answers only once the backend has stopped.
+  let answer = null;
+  const late = { run: () => new Promise((resolve) => { answer = resolve; }) };
+  const reading = be.readUsage(late);
+  await waitFor(() => answer, 1000, 'the engine to be asked');
+  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  assert(rs.ok, 'stop() resolves');
+  answer('12.50%;100MiB / 1.944GiB\n');
+  assertEqual(await reading, null, 'reading answered after stop()');
+});
+
+test('container', 'Container: readUsage reports nothing while the container is starting', async () => {
+  const be = newBackend(Container);
+  const app = makeApp({ mode: 'hang' });
+  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
+  const id = await waitFor(() => be.containerId, 10000, 'the container to start');
+  assertEqual(await be.readUsage(reader), null, 'reading while starting');
+  assert(!dockerCalls().some((c) => c.startsWith('stats ') && c.endsWith(id)), 'no stats were asked for');
+  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(p, 4000, 'start() to settle');
+});
+
+test('container', 'Container: a new start() reads nothing until its own container is ready', async () => {
+  const be = newBackend(Container);
+  const counted = countingReader();
+  const appA = makeApp({ mode: 'serve' });
+  const ra = await within(
+    be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'A to start'
+  );
+  assert(ra.ok, `A failed: ${ra.error && ra.error.message}`);
+  const idA = be.containerId;
+  try {
+    // A start() with no stop() first, while A's container is still current.
+    const appB = makeApp({ mode: 'hang' });
+    const b = handled(be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
+    assertEqual(be.containerId, idA, 'the current container');
+    assertEqual(await be.readUsage(counted), null, 'reading before B has a container');
+    await waitFor(() => be.containerId && be.containerId !== idA, 10000, 'B\'s container to start');
+    assertEqual(await be.readUsage(counted), null, 'reading while B starts');
+    assertEqual(counted.calls, [], 'reader calls');
+    await within(be.stop(), 10000, 'stop() to resolve');
+    await within(b, 4000, 'B to settle');
+  } finally {
+    await within(be.removeContainer(idA, 'docker', be.getContainerEnv()), 10000, 'A\'s container to be removed');
+  }
+});
+
 test('R', 'stop() does not wait for helpers holding the child\'s output open', async () => {
   const be = newBackend(NativeR);
   const { app, child } = await startRunning(be, 'rProcess', { holdStdio: 5000 });
@@ -698,6 +881,7 @@ test('probe', 'stopAll stops a backend whose status listener throws', async () =
     }
   }));
   fs.writeFileSync(resultsFile, JSON.stringify(results, null, 1));
+  reader.close();
   try {
     await within(Promise.all(created.map((be) => be.stop())), 5000, 'backends to stop');
   } catch { /* the fake runtimes also exit on their own once we are gone */ }

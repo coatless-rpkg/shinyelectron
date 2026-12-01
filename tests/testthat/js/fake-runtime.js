@@ -15,7 +15,10 @@
 // call there in calls.log. With lateLogs: <ms>, `docker logs -f` ignores
 // SIGTERM and prints one more line after that long, like log output still
 // in the pipe when the backend stops following the logs. With noPort: true,
-// `docker port` fails for the container.
+// `docker port` fails for the container. `docker stats` prints the same
+// numbers for every container it has, 12.50 % and 100 MiB, while its process
+// runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is removed; it
+// fails for any other.
 // `fake-runtime.js install <dir>` writes the Rscript, python3 and docker
 // wrappers.
 'use strict';
@@ -177,6 +180,15 @@ function fakeDocker() {
       } else {
         setInterval(() => {}, 1 << 30);
       }
+      return;
+    }
+    case 'stats': {
+      // `stats --no-stream --format <template> <id>`
+      const container = readContainer(args[args.length - 1]);
+      if (!container) process.exit(1);
+      let running = true;
+      try { process.kill(container.pid, 0); } catch { running = false; }
+      process.stdout.write(running ? '12.50%;100MiB / 1.944GiB\n' : '0.00%;0B / 0B\n');
       return;
     }
     case 'stop':

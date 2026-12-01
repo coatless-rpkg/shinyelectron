@@ -9,11 +9,17 @@ const {
   startSupersededError, startupTimeoutMs, formatSeconds, sortCandidatesByVersion,
   reportRuntimeCandidates, meetsMinimumVersion, logDebug, resolveRuntimeManifestPath
 } = require('./utils');
+const { readChildTree } = require('./resource-usage');
 
 class NativeRBackend extends EventEmitter {
   constructor() {
     super();
     this.rProcess = null;
+    // The R process that answered as the server: set when it is ready,
+    // cleared by stop() and the next start(); see readUsage().
+    this.servingProcess = null;
+    // The server's row in Help > Resource Usage.
+    this.usageLabel = 'R server';
     // Bumped by every start() and stop(); see start().
     this.startToken = 0;
     // Ends the prompt wait of the current start, if any; see waitForPrompt().
@@ -244,6 +250,8 @@ class NativeRBackend extends EventEmitter {
     const throwIfSuperseded = () => {
       if (superseded()) throw startSupersededError();
     };
+    // Nothing is serving for this start until its own R process is ready.
+    this.servingProcess = null;
     if (this.cancelPrompt) this.cancelPrompt();
 
     // Clear only this backend's one-shot interactive handlers from a prior
@@ -594,6 +602,7 @@ class NativeRBackend extends EventEmitter {
             return;
           }
           logDebug(`R Shiny server ready on http://localhost:${actualPort}`);
+          this.servingProcess = child;
           this.emit('status', { phase: 'server_ready', message: 'R Shiny server ready' });
           settle(resolve, { port: actualPort });
         })
@@ -645,6 +654,7 @@ class NativeRBackend extends EventEmitter {
    */
   stop() {
     this.startToken++;
+    this.servingProcess = null;
     if (this.cancelPrompt) this.cancelPrompt();
     this.emit('status', { phase: 'stopping_server', message: 'Stopping R server...' });
     let exited = Promise.resolve();
@@ -657,6 +667,18 @@ class NativeRBackend extends EventEmitter {
     }
     this.emit('status', { phase: 'app_exit' });
     return exited;
+  }
+
+  /**
+   * CPU time and memory of the R server and every process it started, for
+   * Help > Resource Usage.
+   * @param {object} reader - A process reader from resource-usage.js.
+   * @returns {Promise<?{cpuSeconds: Object<string, number>, memoryBytes: number}>}
+   *   Null, without asking the reader, unless the R process that became
+   *   ready is still the current one and running.
+   */
+  readUsage(reader) {
+    return readChildTree(reader, this.servingProcess, this.rProcess);
   }
 }
 

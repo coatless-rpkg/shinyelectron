@@ -126,7 +126,9 @@ test('containers: the stats call and line for Docker and Podman', () => {
   assert.deepStrictEqual(tail('docker'), ['{{.CPUPerc}};{{.MemUsage}}', 'abc123def456']);
   assert.deepStrictEqual(tail('podman'), ['{{.CPUNano}};{{.MemUsage}}', 'abc123def456']);
   assert.deepStrictEqual(usage.parseContainerStats('38.00%;1.4GiB / 7.653GiB'), { cpuPercent: 38, memoryBytes: Math.round(1.4 * GiB) });
-  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 0B'), { cpuPercent: 0, memoryBytes: 0 });
+  // Docker prints a zero limit only for a container that is not running.
+  assert.strictEqual(usage.parseContainerStats('0.00%;0B / 0B'), null);
+  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 1.944GiB'), { cpuPercent: 0, memoryBytes: 0 });
   assert.deepStrictEqual(usage.parseContainerStats('123456789000;512kB / 8.2GB'), { cpuSeconds: { container: 123.456789 }, memoryBytes: 512000 });
   for (const bad of ['--;-- / --', '', 'Error: No such container: abc']) assert.strictEqual(usage.parseContainerStats(bad), null, bad);
 });
@@ -142,11 +144,12 @@ test('containers: other forms Docker and Podman print', () => {
   assert.strictEqual(mem('12.5KB / 8GB'), 12500);
   assert.strictEqual(mem('12,5MiB / 1GiB'), 12.5 * MiB); // comma decimal
   assert.strictEqual(mem('12MiB'), 12 * MiB); // no limit shown
-  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 0B\r\n'), { cpuPercent: 0, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.parseContainerStats('0.00%;0B / 1GiB\r\n'), { cpuPercent: 0, memoryBytes: 0 });
   assert.deepStrictEqual(usage.parseContainerStats('\n5.5 %;1MiB / 2MiB\nsecond line'), { cpuPercent: 5.5, memoryBytes: MiB });
-  assert.deepStrictEqual(usage.parseContainerStats('0;0B / 0B'), { cpuSeconds: { container: 0 }, memoryBytes: 0 });
+  assert.deepStrictEqual(usage.parseContainerStats('0;0B / 2GiB'), { cpuSeconds: { container: 0 }, memoryBytes: 0 });
   for (const bad of ['--;12MiB / 1GiB', '12MiB / 1GiB', '1.0%;--', '1.0%;12 / 1GiB', '1.0%;12XB / 1GiB',
-    '-5.0%;1MiB / 2MiB', 'NaN%;1MiB / 2MiB', '1.0%;-1MiB / 2MiB', 'a;b;c', ';', '--']) {
+    '-5.0%;1MiB / 2MiB', 'NaN%;1MiB / 2MiB', '1.0%;-1MiB / 2MiB', 'a;b;c', ';', '--',
+    '0.00%;0B / 0B\r\n', '0;0B / 0B', '\n0.00%;0B / 0B']) {
     assert.strictEqual(usage.parseContainerStats(bad), null, bad);
   }
   assert.strictEqual(usage.parseContainerStats(undefined), null);
@@ -945,4 +948,34 @@ test('createSampler: a reader that fails to close is logged even after a reading
   s.sampler.stop();
   assert.strictEqual(s.logged.length, 2);
   assert.match(s.logged[1], /stop.*helper would not stop/);
+});
+
+test('readChildTree: only the serving child, while it is current and running', async () => {
+  const asked = [];
+  const reader = { tree: async (pid) => { asked.push(pid); return { cpuSeconds: { [pid]: 1 }, memoryBytes: 1 }; } };
+  const child = { pid: 4242, exitCode: null, signalCode: null };
+  const exited = { pid: 4243, exitCode: 1, signalCode: null };
+  assert.deepStrictEqual(await usage.readChildTree(reader, child, child), { cpuSeconds: { 4242: 1 }, memoryBytes: 1 });
+  assert.strictEqual(await usage.readChildTree(reader, null, child), null); // starting
+  assert.strictEqual(await usage.readChildTree(reader, child, null), null); // stopped
+  assert.strictEqual(await usage.readChildTree(reader, child, { pid: 5000, exitCode: null, signalCode: null }), null); // replaced
+  assert.strictEqual(await usage.readChildTree(reader, exited, exited), null); // exited
+  assert.deepStrictEqual(asked, [4242]);
+});
+
+test('shinylive: no server row, and readUsage() resolves null without the reader', async () => {
+  // A copy of the backend beside stand-ins for the two packages it loads,
+  // which only a built app installs.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-test-'));
+  scratch.push(dir);
+  fs.mkdirSync(path.join(dir, 'backends'));
+  fs.copyFileSync(path.join(__dirname, '../../inst/electron/backends/shinylive.js'), path.join(dir, 'backends', 'shinylive.js'));
+  for (const pkg of ['express', 'serve-static']) {
+    fs.mkdirSync(path.join(dir, 'node_modules', pkg), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'node_modules', pkg, 'index.js'), 'module.exports = () => {};\n');
+  }
+  const shinylive = require(path.join(dir, 'backends', 'shinylive.js'));
+  const reader = { tree: () => assert.fail('tree() was called'), run: () => assert.fail('run() was called') };
+  assert.strictEqual(shinylive.usageLabel, null);
+  assert.strictEqual(await shinylive.readUsage(reader), null);
 });
