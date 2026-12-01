@@ -1,8 +1,9 @@
-// Make theme-aware <picture> images follow the pkgdown light switch.
+// Make the theme-aware <picture> images from the README follow the pkgdown
+// light switch on the home page. Article diagrams use extra.css instead.
 //
 // The light switch sets `data-bs-theme` on <html>, but a <picture> only reacts
 // to the OS `prefers-color-scheme` media query, so toggling the site theme does
-// not swap the logo or the diagrams on its own. We read the light and dark
+// not swap the logo or the pipeline diagram on its own. We read the light and dark
 // sources from each <picture>, drop the <source> so the <img> is fully under our
 // control, then point each <img> at the variant that matches the active theme
 // (and keep it in sync when the switch changes).

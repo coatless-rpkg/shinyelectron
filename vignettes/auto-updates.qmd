@@ -4,6 +4,9 @@ vignette: >
   %\VignetteIndexEntry{Automatic Updates}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    include-in-header: vignette-theme.html
 knitr:
   opts_chunk:
     collapse: true
@@ -17,7 +20,7 @@ library(shinyelectron)
 
 Auto-updates ship by publishing a signed artifact and a matching `latest.yml` to a place the app knows to check. shinyelectron wires your project up to [electron-updater](https://www.electron.build/docs/features/auto-update/), which does the checking, downloading, and swap-on-quit.
 
-<figure><picture><source srcset="../man/figures/update-flow-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0." /></picture><figcaption>Update flow: the installed app reads a manifest, fetches a signed artifact, then swaps in on the next quit.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0." /><img class="only-dark" src="../man/figures/update-flow-dark.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0." /><figcaption>Update flow: the installed app reads a manifest, fetches a signed artifact, then swaps in on the next quit.</figcaption></figure>
 
 ## Pick a publish host
 

@@ -4,6 +4,9 @@ vignette: >
   %\VignetteIndexEntry{Multi-App Suites}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
+format:
+  html:
+    include-in-header: vignette-theme.html
 knitr:
   opts_chunk:
     collapse: true
@@ -36,7 +39,7 @@ print_demo_file <- function(rel_path, lang = "") {
 
 One repo, many apps, one launcher. A suite bundles several Shiny apps, R or Python, into a single Electron binary. Users open the launcher, pick an app, and switch whenever they like through the **Apps** menu.
 
-<figure><picture><source srcset="../man/figures/multi-app-routing-dark.svg" media="(prefers-color-scheme: dark)" /><img src="../man/figures/multi-app-routing.svg" alt="A launcher panel on the left with three app cards. An arrow labelled 'pick an app' leads to an active backend window on the right. A return arrow labelled 'Apps menu: Back' leads from the backend back to the launcher. On the far right, the apps manifest lists dashboard, data-explorer, and about." /></picture><figcaption>The launcher hands off to one backend at a time; picking a different app returns through the launcher.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/multi-app-routing.svg" alt="A launcher panel on the left with three app cards. An arrow labelled 'pick an app' leads to an active backend window on the right. A return arrow labelled 'Apps menu: Back' leads from the backend back to the launcher. On the far right, the apps manifest lists dashboard, data-explorer, and about." /><img class="only-dark" src="../man/figures/multi-app-routing-dark.svg" alt="A launcher panel on the left with three app cards. An arrow labelled 'pick an app' leads to an active backend window on the right. A return arrow labelled 'Apps menu: Back' leads from the backend back to the launcher. On the far right, the apps manifest lists dashboard, data-explorer, and about." /><figcaption>The launcher hands off to one backend at a time; picking a different app returns through the launcher.</figcaption></figure>
 
 ## Layout
 
