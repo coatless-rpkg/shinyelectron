@@ -157,3 +157,21 @@ test_that("a crashed window shows the error screen", {
   lifecycle <- paste(readLines(file.path(dirname(main_js), "lifecycle.html")), collapse = "\n")
   expect_match(lifecycle, "case 'window_crashed':", fixed = TRUE)
 })
+
+test_that("a suite goes back to the launcher through one function", {
+  skip_on_cran()
+  for (template in c("default", "minimal")) {
+    cfg <- default_config()
+    cfg$menu$template <- template
+    main <- paste(readLines(render_main_js(cfg, is_multi_app = TRUE)), collapse = "\n")
+    label <- paste("menu template =", template)
+
+    expect_match(main, "label: 'Back to Launcher',[^}]*click: \\(\\) => backToLauncher\\(\\)",
+                 info = label)
+    expect_match(main, "actionType === 'back_to_launcher') {\n      backToLauncher();",
+                 fixed = TRUE, info = label)
+    # The function, the menu item and the action, and nothing else.
+    expect_equal(lengths(regmatches(main, gregexpr("backToLauncher()", main, fixed = TRUE))), 3L,
+                 info = label)
+  }
+})

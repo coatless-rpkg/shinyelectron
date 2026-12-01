@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { buildApp, launchApp, createTestApp } = require('./helpers');
+const { buildApp, launchApp, createTestApp, createMultiAppProject } = require('./helpers');
 const { execSync, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -308,6 +308,92 @@ test.describe('Hardening - a folder name with a percent sign', () => {
     await crashWindow(electronApp);
     await inWindow(electronApp, "document.getElementById('btn-retry').click()");
     await expect.poll(() => shownPid(electronApp), { timeout: 30000 }).toBe(before);
+  });
+});
+
+test.describe('Hardening - suite', () => {
+  const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-hardening-suite');
+  const PROJECT_DIR = path.join(TMP_DIR, 'project');
+  const BUILD_DIR = path.join(TMP_DIR, 'build');
+
+  /** @type {import('@playwright/test').ElectronApplication} */
+  let electronApp;
+  let electronDir;
+
+  test.beforeAll(async () => {
+    const app = (title) => `
+      library(shiny)
+      shinyApp(
+        ui = fluidPage(h1("${title}", id = "app-title")),
+        server = function(input, output) {}
+      )
+    `;
+    createMultiAppProject(PROJECT_DIR, [
+      { id: 'app-alpha', name: 'Alpha App', code: app('Alpha') },
+      { id: 'app-beta', name: 'Beta App', code: app('Beta') },
+    ]);
+
+    electronDir = buildApp({
+      appdir: PROJECT_DIR,
+      destdir: BUILD_DIR,
+      app_type: 'r-shiny',
+      runtime_strategy: 'system',
+    });
+  });
+
+  test.afterEach(async () => {
+    if (electronApp) await electronApp.close();
+  });
+
+  test.afterAll(() => {
+    if (fs.existsSync(TMP_DIR)) fs.rmSync(TMP_DIR, { recursive: true });
+  });
+
+  test('Retry after a crash on the launcher shows the launcher, not the last app', async () => {
+    electronApp = await launchApp(electronDir);
+    // After Back to Launcher the shell still counts the app's server as
+    // running, so closing the window asks whether to quit. Answer Quit, or
+    // closing the app at the end of the test would wait on that question.
+    await electronApp.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 0;
+    });
+    const window = await electronApp.firstWindow();
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+    await window.click('.app-card');
+    await window.waitForURL(/localhost/, { timeout: 30000 });
+    await window.waitForSelector('#app-title', { timeout: 15000 });
+
+    // Apps > Back to Launcher, as picked from the menu.
+    await electronApp.evaluate(({ Menu }) => {
+      const find = (items) => {
+        for (const item of items) {
+          if (item.label === 'Back to Launcher') return item;
+          const inner = item.submenu && find(item.submenu.items);
+          if (inner) return inner;
+        }
+        return null;
+      };
+      find(Menu.getApplicationMenu().items).click();
+    });
+    await window.waitForURL(/launcher\.html$/, { timeout: 15000 });
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+
+    await crashWindow(electronApp);
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      globalThis.loads = [];
+      BrowserWindow.getAllWindows()[0].webContents.on('did-start-navigation', (event) => {
+        if (event.isMainFrame) globalThis.loads.push(event.url);
+      });
+    });
+    await inWindow(electronApp, "document.getElementById('btn-retry').click()");
+
+    await expect.poll(() => inWindow(electronApp, "document.querySelectorAll('.app-card').length"),
+      { timeout: 15000 }).toBe(2);
+    // Starting the last app again would begin within about two seconds of
+    // the click, once its old address had failed to answer.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const loads = await electronApp.evaluate(() => globalThis.loads);
+    expect(loads.filter((url) => !url.endsWith('/launcher.html'))).toEqual([]);
   });
 });
 

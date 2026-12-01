@@ -113,8 +113,9 @@ const appOrigins = new Set();
 let lastAppUrl = null;
 
 // The app address the window showed when its page crashed, which Retry
-// brings back while the app's server still answers. Cleared once that
-// server does not answer, or when a suite starts an app.
+// brings back while the app's server still answers. Set only when the app
+// was the page that crashed. Cleared once that server does not answer, or
+// when a suite starts an app or goes back to its launcher.
 let crashedAppUrl = null;
 // True from a window crash until the recovery screen has loaded.
 let crashScreenLoading = false;
@@ -131,6 +132,20 @@ function loadApp(url) {
 // main window.
 function loadShellPage(page) {
   return mainWindow.loadURL(shellPageUrl(page));
+}
+
+// Leave a suite's app for its launcher. The shared shinylive server keeps
+// running; only a per-app native or container backend stops. Retry then
+// belongs to the launcher, not to the app that was left.
+function backToLauncher() {
+  if (currentBackend && currentBackend !== sharedShinyliveServer) {
+    currentBackend.removeAllListeners();
+    currentBackend.stop();
+  }
+  currentBackend = null;
+  crashedAppUrl = null;
+  lastSelectedAppId = null;
+  if (mainWindow) loadShellPage('launcher.html');
 }
 
 // Hand an outside address to the user's browser or mail client.
@@ -402,16 +417,7 @@ function createMenu() {
         {
           label: 'Back to Launcher',
           accelerator: 'CmdOrCtrl+L',
-          click: () => {
-            // Leave the shared shinylive server running; only tear down a
-            // per-app native/container backend.
-            if (currentBackend && currentBackend !== sharedShinyliveServer) {
-              currentBackend.removeAllListeners();
-              currentBackend.stop();
-            }
-            currentBackend = null;
-            if (mainWindow) loadShellPage('launcher.html');
-          }
+          click: () => backToLauncher()
         }
       ]
     },
@@ -518,16 +524,7 @@ function createMenu() {
         {
           label: 'Back to Launcher',
           accelerator: 'CmdOrCtrl+L',
-          click: () => {
-            // Leave the shared shinylive server running; only tear down a
-            // per-app native/container backend.
-            if (currentBackend && currentBackend !== sharedShinyliveServer) {
-              currentBackend.removeAllListeners();
-              currentBackend.stop();
-            }
-            currentBackend = null;
-            if (mainWindow) loadShellPage('launcher.html');
-          }
+          click: () => backToLauncher()
         }
       ]
     },
@@ -846,7 +843,14 @@ function createWindow() {
       return;
     }
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    crashedAppUrl = lastAppUrl;
+    // Retry brings the app back only when the app was the page that crashed.
+    // A crash on the launcher or a startup screen leaves the address alone,
+    // and so does one on the error screen, whose Retry still has the app to
+    // show: clearing it there would start a second server beside the first.
+    const crashedOrigin = guard.appOrigin(mainWindow.webContents.getURL());
+    if (crashedOrigin !== null && appOrigins.has(crashedOrigin)) {
+      crashedAppUrl = lastAppUrl;
+    }
     crashScreenLoading = true;
     mainWindow.webContents.once('did-finish-load', () => {
       crashScreenLoading = false;
@@ -1173,13 +1177,7 @@ function createWindow() {
       startSelectedApp(action.appId);
 
     } else if (actionType === 'back_to_launcher') {
-      // Leave the shared shinylive server running; only stop a per-app backend.
-      if (currentBackend && currentBackend !== sharedShinyliveServer) {
-        currentBackend.removeAllListeners();
-        currentBackend.stop();
-      }
-      currentBackend = null;
-      loadShellPage('launcher.html');
+      backToLauncher();
     }
     } catch (err) {
       log('error', 'IPC action failed:', err && err.message ? err.message : err);
