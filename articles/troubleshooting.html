@@ -209,8 +209,8 @@ Three-phase troubleshooting map. Each phase lists the matching sitrep functions 
 -- System Requirements Report -----------------------------------------------
 v Platform: mac
 v Architecture: arm64
-v Local Node.js (shinyelectron): v22.11.0
-v Active Node.js: v22.11.0 (local)
+v Local Node.js (shinyelectron): v22.12.0
+v Active Node.js: v22.12.0 (local)
 v npm: v11.5.0
 v R: v4.6.1
 
@@ -331,8 +331,8 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <li><p>Install from <a href="https://nodejs.org/" class="external-link uri">https://nodejs.org/</a>.</p></li>
 </ol></section><section class="level3"><h3 id="node-js-version-too-old">Node.js version too old<a class="anchor" aria-label="anchor" href="#node-js-version-too-old"></a>
 </h3>
-<pre><code>! Node.js: v18.20.0 (version 22+ required)</code></pre>
-<p>shinyelectron requires Node.js 22.0.0 or newer because Electron 41 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.</p>
+<pre><code>! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)</code></pre>
+<p>shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.</p>
 <p>Install a newer local copy:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
@@ -340,7 +340,7 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Or pin a specific version</span></span>
-<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.11.0"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.12.0"</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level3"><h3 id="npm-not-found">npm not found<a class="anchor" aria-label="anchor" href="#npm-not-found"></a>
 </h3>
@@ -452,7 +452,10 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </section></section><section class="level2"><h2 id="build-time-problems">Build-time problems<a class="anchor" aria-label="anchor" href="#build-time-problems"></a>
 </h2>
 <p>These appear during <code><a href="../reference/export.html">export()</a></code>, <code>npm install</code>, or the electron-builder packaging step.</p>
-<section class="level3"><h3 id="package-json-not-found">
+<section class="level3"><h3 id="first-run_electron_app-needs-the-network">First <code>run_electron_app()</code> needs the network<a class="anchor" aria-label="anchor" href="#first-run_electron_app-needs-the-network"></a>
+</h3>
+<p>The <code>electron</code> npm package no longer downloads its binary during <code>npm install</code>. The first <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> in a fresh project downloads Electron and needs the network, so a run behind a proxy or offline can fail at that step.</p>
+</section><section class="level3"><h3 id="package-json-not-found">
 <code>package.json</code> not found<a class="anchor" aria-label="anchor" href="#package-json-not-found"></a>
 </h3>
 <pre><code>x package.json: Not found</code></pre>
@@ -534,7 +537,12 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </ol></section></section><section class="level2"><h2 id="runtime-problems">Runtime problems<a class="anchor" aria-label="anchor" href="#runtime-problems"></a>
 </h2>
 <p>These show up after the app is packaged, when the end user (or you) launches it.</p>
-<section class="level3"><h3 id="r-not-on-path-windows">R not on <code>PATH</code> (Windows)<a class="anchor" aria-label="anchor" href="#r-not-on-path-windows"></a>
+<section class="level3"><h3 id="macos-version-too-old">macOS version too old<a class="anchor" aria-label="anchor" href="#macos-version-too-old"></a>
+</h3>
+<p>Symptom: a packaged app does not open on an older Mac.</p>
+<p>Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on the end user’s machine.</p>
+<p>Fix: update macOS to version 13 or newer.</p>
+</section><section class="level3"><h3 id="r-not-on-path-windows">R not on <code>PATH</code> (Windows)<a class="anchor" aria-label="anchor" href="#r-not-on-path-windows"></a>
 </h3>
 <p>Symptom: a packaged app using the <code>system</code> runtime cannot find <code>Rscript</code> on the user’s machine.</p>
 <p>Cause: the default R installer on Windows puts R under <code>C:\Program Files</code> (or <code>C:\Program Files (x86)</code> for 32-bit) and does not add it to <code>PATH</code>.</p>

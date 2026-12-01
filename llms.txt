@@ -119,7 +119,7 @@ What end users need depends on the runtime strategy: nothing for
 for `system`; Docker or Podman for `container`.
 
 - **R** (\>= 4.5.0)
-- **Node.js** (\>= 22.0.0): run
+- **Node.js** (\>= 22.12.0): run
   [`install_nodejs()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/install_nodejs.md)
   to install locally without admin rights
 - **npm** (\>= 11.5.0): included with Node.js
@@ -131,6 +131,8 @@ Platform build tools:
 | macOS    | Xcode Command Line Tools      |
 | Windows  | Visual Studio Build Tools     |
 | Linux    | `build-essential` (gcc, make) |
+
+End users of a macOS app need macOS 13 or newer.
 
 > \[!TIP\]
 >

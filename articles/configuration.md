@@ -138,7 +138,7 @@ dependencies:               # Runtime version pins and system packages
   python:
     version: null           # null = maintained pin; "latest" = live query; "3.12.0" = exact
   electron:
-    version: null           # null = maintained pin; "latest" = live query from npm; "41.0.0" = exact
+    version: null           # null = maintained pin; "latest" = live query from npm; "45.5.0" = exact
   # system_packages: extra apt packages baked into the container image
   # system_packages:
   #   - libgdal-dev

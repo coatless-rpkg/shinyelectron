@@ -22,7 +22,7 @@ or `C:\Program Files`. Four things follow from that.
 | **Pinnability** | Lock to a specific version when reproducibility matters |
 | **Portability** | Works on locked-down machines where a system install is not allowed |
 
-The minimum supported version is **Node.js 22.0.0** because Electron 41
+The minimum supported version is **Node.js 22.12.0** because Electron 45
 requires it. shinyelectron’s installer always defaults to the latest
 LTS, which is well above that floor.
 

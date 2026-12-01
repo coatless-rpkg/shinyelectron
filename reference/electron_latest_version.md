@@ -12,4 +12,4 @@ electron_latest_version()
 
 ## Value
 
-Character version string (e.g. `"41.0.0"`).
+Character version string (e.g. `"45.5.0"`).

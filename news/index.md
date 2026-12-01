@@ -46,6 +46,11 @@
   since the app usually cannot write there
   ([\#27](https://github.com/coatless-rpkg/shinyelectron/issues/27)).
 
+- Node.js 22.12.0 or newer is required to build.
+
+- End users of a macOS app now need macOS 13 or newer, since Electron
+  44.
+
 ### New features
 
 - New `app.description`, `app.author`, `app.homepage`, and
@@ -83,6 +88,16 @@
   ([\#29](https://github.com/coatless-rpkg/shinyelectron/issues/29)).
 
 ### Minor improvements and fixes
+
+- Apps now build with Electron 45.5.0, electron-builder 26.18.0,
+  electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2
+  and Python 3.14.10.
+
+- `dependencies.python.version: "latest"` now gives the newest Python in
+  the release.
+
+- The update notice logs a warning when the system cannot show it, which
+  on macOS happens when the app is not signed.
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now stops early, and

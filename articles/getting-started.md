@@ -44,7 +44,7 @@ sitrep_shinyelectron()
 ```
 
 [`sitrep_shinyelectron()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_shinyelectron.md)
-verifies Node.js (\>= 22.0.0), npm, required R packages, Python, and
+verifies Node.js (\>= 22.12.0), npm, required R packages, Python, and
 platform build tools. If Node.js is missing, install it locally without
 admin rights.
 
