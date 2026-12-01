@@ -284,10 +284,13 @@ test_that("export() resolves local packages against the app directory", {
   prep <- mockery::mock()
   local_mocked_bindings(
     prepare_native_app_files = function(appdir, destdir, app_type, runtime_strategy,
-                                        platform, arch, config, verbose = TRUE) {
+                                        platform, arch, config, verbose = TRUE,
+                                        dependencies = NULL) {
       prep(local_packages = config$dependencies$r$local_packages)
       list(converted_app = destdir, dependencies = NULL)
-    }
+    },
+    # export() resolves the dependencies itself, before it prepares the files.
+    resolve_app_dependencies = function(...) NULL
   )
   withr::local_dir(withr::local_tempdir())
 
@@ -369,6 +372,7 @@ test_that("generate_dependency_manifest keeps local packages out of the sysreqs 
 
 test_that("export() keeps local packages out of the sysreqs lookup", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   root <- withr::local_tempdir()
   write_local_pkg(root, "MyPkg")
   appdir <- write_app_with_config(file.path(root, "app"), list(

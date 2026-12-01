@@ -1,3 +1,70 @@
+#' Resolve the dependencies of every app in a suite
+#'
+#' The Python apps of a suite share one runtime, so they share the
+#' requirements at the suite root (`requirements.txt` or `pyproject.toml`)
+#' when it lists any. An R app, or a Python app in a suite without root
+#' requirements, is read on its own. Shinylive apps manage their own packages
+#' and are skipped, and the suite's requirements are not read when every
+#' Python app is one.
+#'
+#' Stops when the bundled Python apps pin one package to different versions,
+#' as [check_py_pin_conflicts()] describes.
+#'
+#' @param appdir Character. The suite root.
+#' @param app_type Character. The suite's default app type.
+#' @param config List. The suite configuration, with its paths resolved.
+#' @param verbose Logical. Whether to report the suite-level packages.
+#' @return A list named by app id, each entry `NULL` or as
+#'   [resolve_app_dependencies()] returns.
+#' @keywords internal
+resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE) {
+  types <- vapply(config$apps, function(a) resolve_app_type(a, config), character(1))
+  strategies <- vapply(config$apps, function(a) resolve_app_strategy(a, config),
+                       character(1))
+  is_python <- grepl("^py-", types)
+
+  suite_py_deps <- NULL
+  if (grepl("^py-", app_type) && any(is_python & strategies != "shinylive")) {
+    config_deps <- config$dependencies %||% SHINYELECTRON_DEFAULTS$dependencies
+    suite_reqs <- read_py_requirements(appdir)
+    if (length(suite_reqs$packages) > 0 || length(suite_reqs$direct) > 0) {
+      merged <- resolve_py_dependencies(appdir, config_deps, reqs = suite_reqs)
+      suite_py_deps <- list(
+        language = "python",
+        packages = merged$packages,
+        requirements = merged$requirements,
+        index_urls = merged$index_urls
+      )
+      if (verbose) {
+        cli::cli_alert_info("Detected {length(suite_py_deps$packages)} Python package dependencies (suite-level)")
+        cli::cli_alert_info("Packages: {paste(suite_py_deps$packages, collapse = ', ')}")
+      }
+    } else if (isTRUE(config_deps$auto_detect %||% TRUE)) {
+      # The file lists no packages to share, so each app is read on its own,
+      # but its pip options are still reported.
+      warn_py_requirements_ignored(suite_reqs$ignored, appdir)
+    }
+  }
+
+  deps <- lapply(seq_along(config$apps), function(i) {
+    if (strategies[[i]] == "shinylive") return(NULL)
+    if (is_python[[i]] && !is.null(suite_py_deps)) return(suite_py_deps)
+    resolve_app_dependencies(
+      resolve_config_path(config$apps[[i]]$path, appdir),
+      types[[i]], strategies[[i]], config
+    )
+  })
+  names(deps) <- vapply(config$apps, function(a) a$id, character(1))
+
+  bundled_py <- is_python & strategies == "bundled"
+  specs <- lapply(deps[bundled_py], function(d) d$requirements %||% d$packages)
+  names(specs) <- vapply(config$apps[bundled_py], function(a) a$name %||% a$id,
+                         character(1))
+  check_py_pin_conflicts(specs)
+
+  deps
+}
+
 #' Export multi-app Shiny suite as Electron application
 #'
 #' `export()` settles the suite's slug before it calls this function. When
@@ -93,6 +160,12 @@ export_multi_app <- function(appdir, destdir, config,
   }
   local_names <- local_r_package_names(local_packages)
 
+  # Resolve every app's dependencies before the destination is touched, so a
+  # package that cannot be installed stops the export with any earlier build
+  # still in place.
+  suite_deps <- resolve_suite_dependencies(appdir, app_type, config,
+                                           verbose = verbose)
+
   # Create destination
   if (fs::dir_exists(destdir)) {
     if (!overwrite) {
@@ -114,29 +187,6 @@ export_multi_app <- function(appdir, destdir, config,
     # Shinylive apps share ONE static site (one WebR/Pyodide asset tree) under
     # destdir/shinylive-site, each app exported into its own <id> subdir.
     shinylive_site_dir <- fs::path(destdir, "shinylive-site")
-
-    # For Python multi-app suites, read dependencies from the suite root
-    # (requirements.txt / pyproject.toml). All apps share one runtime/venv,
-    # so a single global dep list is the right abstraction.
-    suite_py_deps <- NULL
-    if (grepl("^py-", app_type)) {
-      suite_py_deps <- detect_py_dependencies(appdir)
-      if (length(suite_py_deps) > 0) {
-        config_deps <- config$dependencies %||% SHINYELECTRON_DEFAULTS$dependencies
-        merged <- merge_py_dependencies(suite_py_deps, config_deps)
-        suite_py_deps <- list(
-          language = "python",
-          packages = merged$packages,
-          index_urls = merged$index_urls
-        )
-        if (verbose) {
-          cli::cli_alert_info("Detected {length(suite_py_deps$packages)} Python package dependencies (suite-level)")
-          cli::cli_alert_info("Packages: {paste(suite_py_deps$packages, collapse = ', ')}")
-        }
-      } else {
-        suite_py_deps <- NULL
-      }
-    }
 
     apps_manifest <- list()
 
@@ -171,13 +221,8 @@ export_multi_app <- function(appdir, destdir, config,
       } else {
         copy_dir_contents(app_src, app_dest)
 
-        # Write dependencies: Python uses the suite-level deps (one global
-        # requirements.txt), R detects per-app from code.
-        dep_info <- if (grepl("^py-", this_type) && !is.null(suite_py_deps)) {
-          suite_py_deps
-        } else {
-          resolve_app_dependencies(app_src, this_type, this_strategy, config)
-        }
+        # Write the dependencies resolved before the destination was created.
+        dep_info <- suite_deps[[app_id]]
 
         if (!is.null(dep_info) && length(dep_info$packages) > 0) {
           manifest <- generate_dependency_manifest(
@@ -185,7 +230,8 @@ export_multi_app <- function(appdir, destdir, config,
             language = dep_info$language,
             repos = dep_info$repos,
             index_urls = dep_info$index_urls,
-            local_packages = local_names
+            local_packages = local_names,
+            requirements = dep_info$requirements
           )
           writeLines(manifest, fs::path(app_dest, "dependencies.json"))
 
@@ -194,7 +240,7 @@ export_multi_app <- function(appdir, destdir, config,
               r_union_packages <- c(r_union_packages, unlist(dep_info$packages))
               if (is.null(r_union_repos)) r_union_repos <- dep_info$repos
             } else {
-              py_union_packages <- c(py_union_packages, unlist(dep_info$packages))
+              py_union_packages <- c(py_union_packages, unlist(dep_info$requirements %||% dep_info$packages))
               if (is.null(py_union_index_urls)) py_union_index_urls <- dep_info$index_urls
             }
           }

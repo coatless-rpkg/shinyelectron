@@ -283,9 +283,8 @@ embed_python_runtime <- function(output_dir, packages, index_urls, version,
   }
 
   if (!is.null(bundled_python) && length(packages) > 0) {
-    index_url <- unlist(index_urls)[1] %||% "https://pypi.org/simple"
     pip_args <- c("-m", "pip", "install", "--only-binary", ":all:",
-                 "-i", index_url,
+                 pip_index_args(index_urls),
                  "--target", fs::path(runtime_dest, "lib", "python", "site-packages"),
                  unlist(packages))
     if (verbose) {

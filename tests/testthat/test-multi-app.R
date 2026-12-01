@@ -108,6 +108,7 @@ test_that("resolve_app_strategy treats legacy per-app r-shinylive as shinylive",
 
 test_that("export_multi_app emits serve descriptors for native and container apps", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
 
   appdir <- withr::local_tempdir()
   dir.create(file.path(appdir, "apps", "dash"), recursive = TRUE)
@@ -159,6 +160,7 @@ test_that("export_multi_app emits serve descriptors for native and container app
 
 test_that("export_multi_app: runtime_strategy argument overrides the suite config default", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
 
   appdir <- withr::local_tempdir()
   dir.create(file.path(appdir, "apps", "dash"), recursive = TRUE)
@@ -192,6 +194,7 @@ test_that("export_multi_app: runtime_strategy argument overrides the suite confi
 
 test_that("export detects multi-app and copies all apps", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   tmpdir <- tempfile(); dir.create(tmpdir)
   dir.create(file.path(tmpdir, "apps", "dash"), recursive = TRUE)
   dir.create(file.path(tmpdir, "apps", "admin"), recursive = TRUE)
@@ -210,7 +213,7 @@ test_that("export detects multi-app and copies all apps", {
   ), file.path(tmpdir, "_shinyelectron.yml"))
 
   outdir <- tempfile()
-  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE))
+  on.exit(unlink(c(tmpdir, outdir), recursive = TRUE), add = TRUE)
 
   # build = FALSE exercises multi-app detection and the app-copy step without
   # a real Electron build. (Previously this stubbed build_multi_app on export,
@@ -269,6 +272,7 @@ test_that("process_templates creates launcher.html for multi-app", {
 
 test_that("export_multi_app keeps build output when run_after fails", {
   skip_if_not_installed("mockery")
+  local_no_repo_check()
 
   # Build a minimal multi-app fixture that passes validate_multi_app_config.
   appdir <- withr::local_tempdir()
@@ -844,7 +848,8 @@ test_that("export_multi_app does not include container-app packages in bundled e
     # Avoid network calls inside generate_dependency_manifest (query_sysreqs).
     generate_dependency_manifest = function(packages, language,
                                             repos = NULL, index_urls = NULL,
-                                            local_packages = character(0)) {
+                                            local_packages = character(0),
+                                            requirements = NULL) {
       '{"schema_version":"2","language":"r","packages":[]}'
     },
     # Capture what embed_r_runtime receives.

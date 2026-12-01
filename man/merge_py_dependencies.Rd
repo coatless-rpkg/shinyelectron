@@ -4,15 +4,19 @@
 \alias{merge_py_dependencies}
 \title{Merge detected Python dependencies with config declarations}
 \usage{
-merge_py_dependencies(detected, config_deps)
+merge_py_dependencies(detected, config_deps, requirements = detected)
 }
 \arguments{
 \item{detected}{Character vector of detected package names.}
 
 \item{config_deps}{List from config$dependencies.}
+
+\item{requirements}{Character vector. The requirement specs behind
+\code{detected}, with their versions and environment markers.}
 }
 \value{
-List with \code{packages} (character vector) and \code{index_urls} (list).
+List with \code{packages} (sorted package names), \code{requirements} (the
+specs to install) and \code{index_urls} (list).
 }
 \description{
 Merge detected Python dependencies with config declarations

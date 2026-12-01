@@ -74,8 +74,9 @@ test_that("e2e: legacy r-shinylive export still works with deprecation warning",
 
 test_that("e2e: r-shiny system export copies app and writes dependencies", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines(c("library(shiny)", "library(ggplot2)"), file.path(d, "app.R"))
   r <- export(d, o, app_type = "r-shiny", runtime_strategy = "system",
               sign = FALSE, build = FALSE, overwrite = TRUE, verbose = FALSE)
@@ -88,11 +89,12 @@ test_that("e2e: r-shiny system export copies app and writes dependencies", {
 })
 
 test_that("e2e: r-shiny auto-download writes runtime manifest", {
+  local_no_repo_check()
   # auto-download is unavailable on Linux (no portable-r builds).
   skip_on_os("linux")
   skip_if_not_installed("renv")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
   # Pin R version via config so the test doesn't depend on r_latest_version()
   yaml::write_yaml(list(dependencies = list(r = list(version = "4.4.1"))),
@@ -108,8 +110,9 @@ test_that("e2e: r-shiny auto-download writes runtime manifest", {
 
 test_that("e2e: r-shiny container export warns but succeeds", {
   skip_if_not_installed("renv")
+  local_no_repo_check()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
   call_export <- function() {
     export(d, o, app_type = "r-shiny", runtime_strategy = "container",

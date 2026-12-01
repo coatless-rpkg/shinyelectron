@@ -12,6 +12,11 @@
 #' Electron icon, and an `icons` entry that the build leaves out, since it
 #' gives one icon to every target platform.
 #'
+#' An R package the app uses that is not on `dependencies.r.repos`, or a
+#' Python requirement that points at a URL, a git repository, or a path, is an
+#' error too, since [export()] stops on it. Other dependency problems are
+#' warnings.
+#'
 #' @param appdir Character string. Path to the app directory. Default ".".
 #' @param app_type Character string or NULL. App type override.
 #'   If NULL, reads from config or autodetects from files in `appdir`.
@@ -273,7 +278,14 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
       if (verbose) cli::cli_alert_info("Dependencies: none detected")
     }
   })
-  if (!is.null(err)) {
+  # export() stops on packages it cannot install from the configured
+  # repositories or index, so those fail the check. Other errors stay
+  # warnings, since dependency detection is best effort.
+  if (inherits(err, c("shinyelectron_r_packages_unavailable",
+                      "shinyelectron_python_direct_reference"))) {
+    errors <- c(errors, conditionMessage(err))
+    if (verbose) cli::cli_alert_danger("Dependencies: {err$message}")
+  } else if (!is.null(err)) {
     warnings <- c(warnings, paste0("Dependency check: ", err$message))
     if (verbose) cli::cli_alert_warning("Dependencies: {err$message}")
   }

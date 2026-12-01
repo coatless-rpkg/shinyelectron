@@ -12,7 +12,8 @@ prepare_native_app_files(
   platform,
   arch,
   config,
-  verbose = TRUE
+  verbose = TRUE,
+  dependencies = NULL
 )
 }
 \arguments{
@@ -29,6 +30,10 @@ prepare_native_app_files(
 \item{config}{List. Effective merged configuration.}
 
 \item{verbose}{Logical.}
+
+\item{dependencies}{List or \code{NULL}. The app's dependencies when the caller
+has resolved them already, as \code{\link[=resolve_app_dependencies]{resolve_app_dependencies()}} returns them.
+\code{NULL} resolves them here.}
 }
 \value{
 List with elements \code{converted_app} (path) and

@@ -25,9 +25,13 @@ if [ -f /app/dependencies.json ]; then
 import json, subprocess
 with open('/app/dependencies.json') as f:
     deps = json.load(f)
-if deps.get('packages'):
-    index = deps.get('index_urls', ['https://pypi.org/simple'])[0]
-    subprocess.run(['pip3', 'install', '--only-binary', ':all:', '-i', index] + deps['packages'], check=True)
+pkgs = deps.get('requirements') or deps.get('packages')
+if pkgs:
+    urls = deps.get('index_urls') or ['https://pypi.org/simple']
+    index_args = ['-i', urls[0]]
+    for url in urls[1:]:
+        index_args += ['--extra-index-url', url]
+    subprocess.run(['pip3', 'install', '--only-binary', ':all:'] + index_args + pkgs, check=True)
 "
   fi
 fi

@@ -10,9 +10,12 @@ parse_requirements_txt(path)
 \item{path}{Character string. Path to requirements.txt.}
 }
 \value{
-Character vector of package names.
+A list as \code{\link[=read_py_requirements]{read_py_requirements()}} returns.
 }
 \description{
-Parse requirements.txt file
+Lines that end in a backslash continue on the next line, as pip reads
+them, and a \verb{#} at the start of a line or after a space starts a comment.
+Options that follow a requirement, such as the \code{--hash} options that
+\verb{uv export} and \code{pip-compile} write, are dropped from it.
 }
 \keyword{internal}
