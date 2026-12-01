@@ -694,3 +694,255 @@ test('WINDOWS_HELPER: Windows PowerShell running the process list script', () =>
     '}'
   ].join('\n'));
 });
+
+// Sampler.
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+// A 2000 ms sampler whose shell gains 0.1 s of CPU per reading; `holder.current` is the server.
+function sampled(holder, extra = {}) {
+  const s = { sent: [], logged: [], closed: 0 };
+  let shellTime = 0;
+  s.sampler = usage.createSampler({
+    intervalMs: 2000, reader: { close: () => { s.closed++; } }, uptime: () => 8040,
+    readShell: () => ({ cpuSeconds: { 1: (shellTime += 0.1) }, memoryBytes: 300 * MiB }),
+    currentServer: () => holder.current, send: (v) => s.sent.push(v), log: (m) => s.logged.push(m), ...extra
+  });
+  return s;
+}
+async function readings(t, s, n, between = () => {}) {
+  s.sampler.start(); await flush();
+  for (let i = 1; i < n; i++) { between(i); t.mock.timers.tick(2000); await flush(); }
+  s.sampler.stop();
+}
+const cpus = (v) => v.rows.map((r) => r.cpu);
+
+const TIMERS = { apis: ['setTimeout', 'setInterval', 'Date'], now: 0 };
+
+test('createSampler: the second reading adds CPU on the one-core scale; a new server starts over', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  let serverTime = 0;
+  const r = { usageLabel: 'R server', readUsage: async () => ({ cpuSeconds: { 42: (serverTime += 1) }, memoryBytes: GiB }) };
+  const holder = { current: r };
+  const s = sampled(holder);
+  await readings(t, s, 3, (i) => { if (i === 2) holder.current = { ...r }; });
+  assert.deepStrictEqual(s.sent.map(cpus), [['...', '...', '...'], ['5.0 %', '50.0 %', '55.0 %'], ['5.0 %', '...', '...']]);
+  assert.strictEqual(s.sent[1].uptime, '2 h 14 min');
+  assert.strictEqual(s.closed, 1);
+});
+
+test('createSampler: readings never overlap, a late one is followed at once, and stop() during one sends nothing more', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  let active = 0, most = 0, calls = 0, release;
+  const s = sampled({ current: { usageLabel: 'Container', readUsage: () => {
+    calls++;
+    most = Math.max(most, ++active);
+    return new Promise((resolve) => { release = () => { active--; resolve({ cpuPercent: 1, memoryBytes: MiB }); }; });
+  } } });
+  s.sampler.start(); await flush();
+  t.mock.timers.tick(6000); await flush();
+  assert.deepStrictEqual([calls, most], [1, 1], 'nothing new starts while a reading runs');
+  release(); await flush();
+  t.mock.timers.tick(1); await flush();
+  assert.deepStrictEqual([calls, s.sent.length], [2, 1], 'the reading that ran 6 s is followed at once');
+  s.sampler.stop();
+  release(); await flush();
+  assert.deepStrictEqual([most, s.sent.length, s.closed], [1, 1, 1]);
+});
+
+test('createSampler: no server row without a server or for shinylive; not running while starting or failing', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const second = async (current) => { const s = sampled({ current }); await readings(t, s, 2); return s; };
+  assert.deepStrictEqual((await second(null)).sent[1].rows.map((r) => r.key), ['window']);
+  assert.deepStrictEqual((await second({ usageLabel: null, readUsage: () => assert.fail('read') })).sent[1].rows.map((r) => r.key), ['window']);
+  assert.deepStrictEqual((await second({ usageLabel: 'Python server', readUsage: async () => null })).sent[1].rows.slice(1),
+    [{ key: 'server', label: 'Python server', cpu: 'not running', memory: '' }]);
+  const failing = await second({ usageLabel: 'Container', readUsage: async () => { throw new Error('engine down'); } });
+  assert.deepStrictEqual([failing.sent[1].rows[1].cpu, failing.logged.length], ['not running', 1]);
+});
+
+test('createSampler: a refresh that throws is logged and the next one runs', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  let calls = 0;
+  const s = sampled({ current: null }, { readShell: () => {
+    if (++calls === 1) throw new Error('metrics');
+    return { cpuSeconds: {}, memoryBytes: 0 };
+  } });
+  await readings(t, s, 2);
+  assert.deepStrictEqual([s.sent.length, s.logged.length], [1, 1]);
+});
+
+// A sampler over an R server in which each function named in `faults` throws
+// on the reading numbered there ('readUsage rejects' rejects instead), and
+// `log` throws too when `logThrows` is set.
+function faulty(faults, logThrows = false) {
+  const s = { sent: [], logged: [], readings: 0 };
+  const fails = (name) => faults[name] === s.readings;
+  const or = (name, fn) => (...args) => { if (fails(name)) throw new Error(`${name} failed`); return fn(...args); };
+  const server = { usageLabel: 'R server', readUsage: or('readUsage', async () => {
+    if (fails('readUsage rejects')) throw new Error('readUsage rejected');
+    return { cpuSeconds: { 42: s.readings }, memoryBytes: GiB };
+  }) };
+  s.sampler = usage.createSampler({
+    intervalMs: 2000, reader: { close: () => {} }, uptime: or('uptime', () => 8040),
+    readShell: () => { s.readings++; return or('readShell', () => ({ cpuSeconds: { 1: s.readings }, memoryBytes: MiB }))(); },
+    currentServer: or('currentServer', () => server), send: or('send', (v) => s.sent.push(v)),
+    log: (m) => { s.logged.push(m); if (logThrows) throw new Error('log failed'); }
+  });
+  return s;
+}
+// Timers set and neither cleared nor fired yet; call after mocking timers.
+function pendingTimers(t) {
+  const pending = new Set();
+  const { setTimeout: set, clearTimeout: clear, setInterval: every, clearInterval: clearEvery } = globalThis;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => {
+    const id = set((...a) => { pending.delete(id); fn(...a); }, ms, ...args);
+    pending.add(id);
+    return id;
+  });
+  t.mock.method(globalThis, 'setInterval', (...args) => { const id = every(...args); pending.add(id); return id; });
+  t.mock.method(globalThis, 'clearTimeout', (id) => { pending.delete(id); clear(id); });
+  t.mock.method(globalThis, 'clearInterval', (id) => { pending.delete(id); clearEvery(id); });
+  return pending;
+}
+
+test('createSampler: whatever it is given throws, nothing is raised and the next reading runs', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const watch = watchUncaught();
+  try {
+    const names = ['readShell', 'currentServer', 'readUsage', 'readUsage rejects', 'uptime', 'send'];
+    for (const logThrows of [false, true]) {
+      for (const name of names) {
+        const label = `${name}${logThrows ? ', and log throws' : ''}`;
+        const s = faulty({ [name]: 1 }, logThrows);
+        await readings(t, s, 3);
+        assert.strictEqual(s.readings, 3, label);
+        assert.strictEqual(s.sent.length, name.startsWith('readUsage') ? 3 : 2, label);
+        assert.deepStrictEqual(s.sent[s.sent.length - 1].rows.map((r) => r.key), ['window', 'server', 'total'], label);
+        assert.strictEqual(s.logged.length, 1, label);
+      }
+      // One after another, each on a reading of its own: still one log line.
+      const s = faulty(Object.fromEntries(names.map((name, i) => [name, i + 1])), logThrows);
+      await readings(t, s, names.length + 1);
+      assert.deepStrictEqual([s.readings, s.sent.length, s.logged.length], [names.length + 1, 3, 1]);
+    }
+    const closing = sampled({ current: null }, { reader: { close: () => { throw new Error('close failed'); } },
+      log: () => { throw new Error('log failed'); } });
+    closing.sampler.start(); await flush();
+    assert.doesNotThrow(() => closing.sampler.stop());
+    await flush();
+    assert.deepStrictEqual(watch.raised, []);
+  } finally {
+    watch.stop();
+  }
+});
+
+test('createSampler: after stop() nothing is sent or logged, even when the reading in flight rejects, and no timer is left', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const timers = pendingTimers(t);
+  let reject;
+  const s = sampled({ current: { usageLabel: 'R server', readUsage: () => new Promise((resolve, no) => { reject = no; }) } });
+  s.sampler.start(); await flush();
+  s.sampler.stop();
+  reject(new Error('The resource usage reader is closed')); await flush();
+  assert.deepStrictEqual([s.sent.length, s.logged.length, s.closed, timers.size], [0, 0, 1, 0]);
+  const waiting = sampled({ current: null });
+  waiting.sampler.start(); await flush();
+  assert.deepStrictEqual([waiting.sent.length, timers.size], [1, 1], 'the next reading is waiting');
+  waiting.sampler.stop();
+  assert.strictEqual(timers.size, 0);
+  t.mock.timers.tick(20000); await flush();
+  assert.deepStrictEqual([s.sent.length, s.logged.length, waiting.sent.length], [0, 0, 1]);
+});
+
+test('createSampler: start() while running does nothing, stop() closes the reader once, and a stopped sampler stays stopped', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  let reads = 0;
+  const shell = () => { reads++; return { cpuSeconds: {}, memoryBytes: MiB }; };
+  const s = sampled({ current: null }, { readShell: shell });
+  s.sampler.start(); s.sampler.start(); await flush();
+  t.mock.timers.tick(2000); await flush();
+  assert.deepStrictEqual([reads, s.sent.length], [2, 2], 'one reading at start and one 2 s later');
+  s.sampler.stop(); s.sampler.stop();
+  assert.strictEqual(s.closed, 1);
+  s.sampler.start(); await flush();
+  t.mock.timers.tick(20000); await flush();
+  assert.deepStrictEqual([reads, s.sent.length, s.closed], [2, 2, 1], 'start() after stop() reads nothing');
+  const early = sampled({ current: null }, { readShell: shell });
+  early.sampler.stop();
+  early.sampler.start(); await flush();
+  assert.deepStrictEqual([reads, early.sent.length, early.closed], [2, 0, 1], 'stop() before start() closes the reader');
+});
+
+test('createSampler: the first reading shows memory, and CPU only from the second', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  let serverTime = 0;
+  const s = sampled({ current: { usageLabel: 'R server', readUsage: async () => ({ cpuSeconds: { 42: (serverTime += 1) }, memoryBytes: GiB }) } });
+  await readings(t, s, 2);
+  assert.deepStrictEqual(s.sent[0], { uptime: '2 h 14 min', rows: [
+    { key: 'window', label: 'App window', cpu: '...', memory: '300 MB' },
+    { key: 'server', label: 'R server', cpu: '...', memory: '1.0 GB' },
+    { key: 'total', label: 'Total', cpu: '...', memory: '1.3 GB' }] });
+  assert.deepStrictEqual(cpus(s.sent[1]), ['5.0 %', '50.0 %', '55.0 %']);
+});
+
+// A Container whose every reading waits for `held.release()`; `held.calls` counts the readings started.
+function heldServer() {
+  const held = { calls: 0 };
+  held.server = { usageLabel: 'Container', readUsage: () => {
+    held.calls++;
+    return new Promise((resolve) => { held.release = () => resolve({ cpuPercent: 1, memoryBytes: MiB }); });
+  } };
+  return held;
+}
+
+test('createSampler: a reading that takes 500 ms is followed by the next 2000 ms after it started', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const held = heldServer();
+  const s = sampled({ current: held.server });
+  s.sampler.start(); await flush();
+  t.mock.timers.tick(500); held.release(); await flush();
+  t.mock.timers.tick(1499); await flush();
+  assert.strictEqual(held.calls, 1, 'not before 2000 ms');
+  t.mock.timers.tick(1); await flush();
+  assert.strictEqual(held.calls, 2, 'at 2000 ms, not 2500 ms');
+  s.sampler.stop(); held.release(); await flush();
+  assert.strictEqual(s.sent.length, 1);
+});
+
+test('createSampler: a clock moved back during a reading does not hold up the next one', async (t) => {
+  const HOUR = 3600 * 1000;
+  t.mock.timers.enable({ ...TIMERS, now: 10 * HOUR });
+  const held = heldServer();
+  const s = sampled({ current: held.server });
+  s.sampler.start(); await flush();
+  t.mock.timers.setTime(9 * HOUR);
+  held.release(); await flush();
+  t.mock.timers.tick(2000); await flush();
+  assert.strictEqual(held.calls, 2, 'the next reading starts within 2000 ms');
+  s.sampler.stop(); held.release(); await flush();
+  assert.deepStrictEqual([s.sent.length, s.logged.length], [1, 0]);
+});
+
+test('createSampler: a server that reads null or fails in between starts its CPU over', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  for (const gap of [async () => null, async () => { throw new Error('engine down'); }]) {
+    let serverTime = 0, calls = 0;
+    const server = { usageLabel: 'R server', readUsage: async () =>
+      (++calls === 2 ? gap() : { cpuSeconds: { 42: (serverTime += 1) }, memoryBytes: GiB }) };
+    const s = sampled({ current: server });
+    await readings(t, s, 3);
+    assert.deepStrictEqual(s.sent.map(cpus), [['...', '...', '...'], ['5.0 %', 'not running'], ['5.0 %', '...', '...']]);
+  }
+});
+
+test('createSampler: a reader that fails to close is logged even after a reading has failed', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const s = sampled({ current: null }, {
+    readShell: () => { throw new Error('metrics'); },
+    reader: { close: () => { throw new Error('helper would not stop'); } }
+  });
+  s.sampler.start(); await flush();
+  assert.strictEqual(s.logged.length, 1);
+  s.sampler.stop();
+  assert.strictEqual(s.logged.length, 2);
+  assert.match(s.logged[1], /stop.*helper would not stop/);
+});

@@ -3,6 +3,7 @@
 // Node.js. This part reads process listings, adds up a process tree, turns
 // two readings into a CPU percentage and words the result. The process
 // reader runs the commands behind a reading and stops all of them on close.
+// The sampler takes readings only between its start() and stop().
 
 const childProcess = require('child_process');
 const path = require('path');
@@ -513,6 +514,115 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
   return { tree, run, close };
 }
 
+/**
+ * Take readings between `start()` and `stop()` and send the window what to
+ * show. `start()` reads at once; each next reading starts `intervalMs` after
+ * the previous one started, or at once if that one ran longer, and two never
+ * run at a time. The wait is never more than `intervalMs`, even if the clock
+ * is set back. CPU needs two readings of the same source, so the first view
+ * shows `...` for it. A server that reads null or fails reads `not running`,
+ * and its CPU starts over, as it does for a different server object.
+ *
+ * Nothing raises out of the sampler, since the shell quits the app on an
+ * uncaught exception. A reading that throws or rejects is logged, once per
+ * sampler, and the next reading runs. A reader that fails to close is always
+ * logged, as it may have left a helper running. A throw from `log` itself is
+ * ignored.
+ *
+ * A second `start()` while running does nothing. `stop()` clears the timer
+ * and closes the reader, after which a reading in flight sends and logs
+ * nothing. A second `stop()` does nothing, and a stopped sampler does not
+ * start again, since its reader is closed.
+ * @param {Object} options
+ * @param {number} options.intervalMs
+ * @param {{close: function(): void}} options.reader - Handed to `readUsage`;
+ *   closed by `stop()`.
+ * @param {function(): Reading} options.readShell
+ * @param {function(): ?{usageLabel: ?string, readUsage: function(Object): Promise<?Reading>}} options.currentServer
+ *   No server row without a truthy `usageLabel`.
+ * @param {function(): number} options.uptime - Seconds.
+ * @param {function({uptime: string, rows: Object[]}): void} options.send -
+ *   Takes what `buildView` returns.
+ * @param {function(string): void} [options.log]
+ * @returns {{start: function(): void, stop: function(): void}}
+ */
+function createSampler({ intervalMs, reader, readShell, currentServer, uptime, send, log = () => {} }) {
+  let started = false;
+  let stopped = false;
+  let timer = null;
+  let logged = false;
+  let lastShell = null;
+  let lastServer = null;
+
+  // The message is built inside the try, as a rejection may hold any value.
+  function tell(what, err) {
+    try {
+      log(`${what}: ${err && err.message ? err.message : err}`);
+    } catch { /* nowhere left to report it */ }
+  }
+
+  function readingFailed(err) {
+    if (logged || stopped) return;
+    logged = true;
+    tell('Could not read resource usage', err);
+  }
+
+  // The server's row, or null for none.
+  async function readServer(server) {
+    const before = lastServer && lastServer.server === server ? lastServer.reading : null;
+    lastServer = null;
+    if (!server || !server.usageLabel) return null;
+    const label = server.usageLabel;
+    let next = null;
+    try {
+      next = await server.readUsage(reader);
+    } catch (err) {
+      readingFailed(err);
+    }
+    if (!next) return { label, running: false };
+    const reading = { ...next, at: Date.now() };
+    lastServer = { server, reading };
+    return { label, running: true, cpuPercent: cpuPercent(before, reading), memoryBytes: reading.memoryBytes };
+  }
+
+  async function readOnce() {
+    const shell = { ...readShell(), at: Date.now() };
+    const shellCpu = cpuPercent(lastShell, shell);
+    lastShell = shell;
+    const server = await readServer(currentServer());
+    if (stopped) return;
+    send(buildView({ uptimeSeconds: uptime(), shell: { cpuPercent: shellCpu, memoryBytes: shell.memoryBytes }, server }));
+  }
+
+  function read() {
+    const startedAt = Date.now();
+    readOnce()
+      .catch(readingFailed)
+      .then(() => {
+        const wait = Math.min(intervalMs, Math.max(0, startedAt + intervalMs - Date.now()));
+        if (!stopped) timer = setTimeout(read, wait);
+      });
+  }
+
+  return {
+    start() {
+      if (started || stopped) return;
+      started = true;
+      read();
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      try {
+        reader.close();
+      } catch (err) {
+        tell('Could not stop reading resource usage', err);
+      }
+    }
+  };
+}
+
 module.exports = {
   parseCpuTime,
   parseDarwinPs,
@@ -529,6 +639,7 @@ module.exports = {
   formatMemory,
   buildView,
   createProcessReader,
+  createSampler,
   WINDOWS_HELPER,
   REFRESH_MS
 };
