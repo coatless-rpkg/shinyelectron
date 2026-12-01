@@ -173,6 +173,28 @@ Fuses apply to packaged builds only.
 [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
 runs the unpackaged app and is not affected.
 
+## Staying on a supported Electron
+
+Electron releases a new major version every eight weeks and fixes
+security problems only in the newest three. An app built with an older
+one ships a browser engine that no longer gets those fixes.
+shinyelectron pins a recent Electron, but a pin goes out of date, and so
+does a version you set with `dependencies.electron.version`.
+
+When you export a build, shinyelectron asks the npm registry for the
+newest Electron and warns, with class
+`shinyelectron_electron_unsupported`, if the version in use is more than
+two majors behind.
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+reports the same problem as a warning. The lookup waits at most five
+seconds and is skipped silently when it fails, so an export never stops
+because you are offline. It is also skipped when the version is
+`"latest"`.
+
+To clear the warning, set `dependencies.electron.version` to a supported
+version, or update shinyelectron, which moves its pin forward in each
+release.
+
 ## One copy per user
 
 The app takes Electron’s single-instance lock, so a second launch exits

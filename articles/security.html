@@ -301,6 +301,11 @@ Electron’s trust boundary: the renderer runs untrusted web content, the preloa
 <code>enableNodeCliInspectArguments</code> stops <code>--inspect</code> and related flags from attaching a debugger to the main process.</li>
 </ul>
 <p>Fuses apply to packaged builds only. <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> runs the unpackaged app and is not affected.</p>
+</section><section class="level2"><h2 id="staying-on-a-supported-electron">Staying on a supported Electron<a class="anchor" aria-label="anchor" href="#staying-on-a-supported-electron"></a>
+</h2>
+<p>Electron releases a new major version every eight weeks and fixes security problems only in the newest three. An app built with an older one ships a browser engine that no longer gets those fixes. shinyelectron pins a recent Electron, but a pin goes out of date, and so does a version you set with <code>dependencies.electron.version</code>.</p>
+<p>When you export a build, shinyelectron asks the npm registry for the newest Electron and warns, with class <code>shinyelectron_electron_unsupported</code>, if the version in use is more than two majors behind. <code><a href="../reference/app_check.html">app_check()</a></code> reports the same problem as a warning. The lookup waits at most five seconds and is skipped silently when it fails, so an export never stops because you are offline. It is also skipped when the version is <code>"latest"</code>.</p>
+<p>To clear the warning, set <code>dependencies.electron.version</code> to a supported version, or update shinyelectron, which moves its pin forward in each release.</p>
 </section><section class="level2"><h2 id="one-copy-per-user">One copy per user<a class="anchor" aria-label="anchor" href="#one-copy-per-user"></a>
 </h2>
 <p>The app takes Electron’s single-instance lock, so a second launch exits at once without starting a server, a window, or a log file, and the running copy brings its window forward. Two copies cannot share a profile folder, which keeps them from corrupting each other’s browser storage or a runtime download.</p>
