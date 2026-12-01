@@ -564,6 +564,21 @@ to the operating system, and blocks every other scheme. The log records
 Fix: show the phone number as text, or link to a `mailto:` or `https:`
 address instead.
 
+### `--inspect` does nothing on the packaged app
+
+Symptom: starting the packaged app with `--inspect` or `--inspect-brk`
+prints no “Debugger listening” line, and no debugger can attach.
+
+Cause: this is intended. The packaged app is built with the debugger
+switch turned off, so it ignores `--inspect`. The same build also
+ignores `ELECTRON_RUN_AS_NODE` and `NODE_OPTIONS`.
+
+Fix: debug the unpackaged app, which still accepts `--inspect`. From the
+`electron-app` folder that
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+wrote, run `npx electron --inspect=9229 .` and attach your debugger to
+port 9229.
+
 ### macOS version too old
 
 Symptom: a packaged app does not open on an older Mac.

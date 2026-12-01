@@ -557,6 +557,12 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <p>Symptom: clicking a <code>tel:</code> link, or a link to a custom scheme such as <code>myapp://open</code>, has no effect.</p>
 <p>Cause: the shell passes only <code>http:</code>, <code>https:</code>, and <code>mailto:</code> addresses to the operating system, and blocks every other scheme. The log records <code>Blocked navigation to &lt;address&gt;</code>.</p>
 <p>Fix: show the phone number as text, or link to a <code>mailto:</code> or <code>https:</code> address instead.</p>
+</section><section class="level3"><h3 id="inspect-does-nothing-on-the-packaged-app">
+<code>--inspect</code> does nothing on the packaged app<a class="anchor" aria-label="anchor" href="#inspect-does-nothing-on-the-packaged-app"></a>
+</h3>
+<p>Symptom: starting the packaged app with <code>--inspect</code> or <code>--inspect-brk</code> prints no “Debugger listening” line, and no debugger can attach.</p>
+<p>Cause: this is intended. The packaged app is built with the debugger switch turned off, so it ignores <code>--inspect</code>. The same build also ignores <code>ELECTRON_RUN_AS_NODE</code> and <code>NODE_OPTIONS</code>.</p>
+<p>Fix: debug the unpackaged app, which still accepts <code>--inspect</code>. From the <code>electron-app</code> folder that <code><a href="../reference/export.html">export()</a></code> wrote, run <code>npx electron --inspect=9229 .</code> and attach your debugger to port 9229.</p>
 </section><section class="level3"><h3 id="macos-version-too-old">macOS version too old<a class="anchor" aria-label="anchor" href="#macos-version-too-old"></a>
 </h3>
 <p>Symptom: a packaged app does not open on an older Mac.</p>

@@ -154,6 +154,25 @@ not want such content to have. A page that tries to open an address
 through the browser’s own handler is checked against the same three
 schemes as links.
 
+## Fuses
+
+Electron has switches, called fuses, that are flipped in the packaged
+binary when the app is built. By default they let anyone run a shipped
+app as a plain Node.js runtime, so shinyelectron turns off the three
+that matter:
+
+- `runAsNode` stops `ELECTRON_RUN_AS_NODE=1` from making the app’s
+  executable behave as Node.js, which would run any script with the
+  app’s identity and permissions.
+- `enableNodeOptionsEnvironmentVariable` stops the app from reading
+  options from the `NODE_OPTIONS` environment variable.
+- `enableNodeCliInspectArguments` stops `--inspect` and related flags
+  from attaching a debugger to the main process.
+
+Fuses apply to packaged builds only.
+[`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+runs the unpackaged app and is not affected.
+
 ## One copy per user
 
 The app takes Electron’s single-instance lock, so a second launch exits

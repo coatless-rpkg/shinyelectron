@@ -91,7 +91,8 @@
 </ul></div>
 <div class="section level3">
 <h3 id="minor-improvements-and-fixes-0-3-0">Minor improvements and fixes<a class="anchor" aria-label="anchor" href="#minor-improvements-and-fixes-0-3-0"></a></h3>
-<ul><li><p>The control actions of the startup and launcher pages are now accepted only from those pages, not from the app.</p></li>
+<ul><li><p>Packaged apps can no longer be run as Node.js with <code>ELECTRON_RUN_AS_NODE</code>, take options from <code>NODE_OPTIONS</code>, or accept a debugger with <code>--inspect</code>.</p></li>
+<li><p>The control actions of the startup and launcher pages are now accepted only from those pages, not from the app.</p></li>
 <li><p>Browser permissions such as camera, microphone and location are now granted only while the window shows the app.</p></li>
 <li><p>A crashed app window now shows an error screen instead of staying blank, and Retry brings the app back without restarting a server that still answers.</p></li>
 <li><p>An unexpected error in the app shell now stops the app’s process or container before the shell exits, instead of leaving it running.</p></li>

@@ -48,7 +48,7 @@ sitrep_electron_project()
 sitrep_electron_project(tempdir())
 #> 
 #> ── Project Report ──────────────────────────────────────────────────────────────
-#> ℹ Checking directory: /tmp/RtmpDB5spF
+#> ℹ Checking directory: /tmp/RtmpQeqj2j
 #> ✖ package.json: Not found
 #> ! main.js: Not found
 #> ✖ App files: Not found in src/app or app/
