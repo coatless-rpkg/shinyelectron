@@ -73,6 +73,9 @@
 
 ## Minor improvements and fixes
 
+* Packaged apps can no longer be run as Node.js with `ELECTRON_RUN_AS_NODE`,
+  take options from `NODE_OPTIONS`, or accept a debugger with `--inspect`.
+
 * The control actions of the startup and launcher pages are now accepted only
   from those pages, not from the app.
 

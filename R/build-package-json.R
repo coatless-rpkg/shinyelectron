@@ -91,7 +91,16 @@ generate_package_json <- function(app_slug, app_version, backend, config,
     # for GitHub Releases. ${arch} keeps the build of each architecture, all
     # written to the same dist/, from overwriting another.
     artifactName = "${name}-${version}-${arch}.${ext}",
-    directories = list(output = "dist")
+    directories = list(output = "dist"),
+    # Fuses are switches flipped in the packaged binary at build time. With
+    # these off, a shipped app cannot be run as a plain Node.js runtime with
+    # ELECTRON_RUN_AS_NODE, cannot take options from NODE_OPTIONS, and cannot
+    # have a debugger attached to its main process with --inspect.
+    electronFuses = list(
+      runAsNode = FALSE,
+      enableNodeOptionsEnvironmentVariable = FALSE,
+      enableNodeCliInspectArguments = FALSE
+    )
   )
   # The copyright goes into the Windows file properties and the macOS
   # Info.plist, which the native About panel reads. Unset, electron-builder
