@@ -31,18 +31,18 @@
   older Configuration Guide, since the app usually cannot write there (#27).
 
 * Node.js 22.12.0 or newer is required to build. `export()` and
-  `run_electron_app()` now stop with a message on an older Node.js.
+  `run_electron_app()` now stop with a message on an older Node.js (#52, #58).
 
 * Links to other sites now open in the user's default browser instead of
-  replacing the app in its window.
+  replacing the app in its window (#53).
 
 * Links to schemes other than `http`, `https` and `mailto` are now blocked,
-  so `tel:` and custom app links no longer reach the operating system.
+  so `tel:` and custom app links no longer reach the operating system (#53).
 
-* End users of a macOS app now need macOS 13 or newer, since Electron 44.
+* End users of a macOS app now need macOS 13 or newer, since Electron 44 (#52).
 
 * Launching an app that is already running now focuses its window instead of
-  starting a second copy.
+  starting a second copy (#54).
 
 ## New features
 
@@ -76,31 +76,32 @@
 
 * `export()` and `app_check()` now warn when the Electron version an app will
   use is out of support, which means more than two major versions behind the
-  newest. The check is skipped when the registry cannot be reached.
+  newest. The check is skipped when the registry cannot be reached (#57).
 
 * Packaged apps can no longer be run as Node.js with `ELECTRON_RUN_AS_NODE`,
-  take options from `NODE_OPTIONS`, or accept a debugger with `--inspect`.
+  take options from `NODE_OPTIONS`, or accept a debugger with `--inspect` (#56).
 
 * The control actions of the startup and launcher pages are now accepted only
-  from those pages, not from the app.
+  from those pages, not from the app (#53).
 
 * Browser permissions such as camera, microphone and location are now granted
-  only while the window shows the app.
+  only while the window shows the app (#53).
 
 * A crashed app window now shows an error screen instead of staying blank, and
-  Retry brings the app back without restarting a server that still answers.
+  Retry brings the app back without restarting a server that still answers
+  (#55).
 
 * An unexpected error in the app shell now stops the app's process or container
-  before the shell exits, instead of leaving it running.
+  before the shell exits, instead of leaving it running (#55).
 
 * Apps now build with Electron 45.5.0, electron-builder 26.18.0, electron-updater
-  6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10.
+  6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10 (#52).
 
 * `dependencies.python.version: "latest"` now gives the newest Python in the
-  release.
+  release (#52).
 
 * The update notice logs a warning when the system cannot show it, which on
-  macOS happens when the app is not signed.
+  macOS happens when the app is not signed (#52).
 
 * `export()` now stops early, and `app_check()` fails, when an R app uses a
   package that is not on `dependencies.r.repos`, such as one installed from
@@ -108,10 +109,10 @@
   `dependencies.r.repos`, or for a `bundled` build list the package under
   `dependencies.r.local_packages`. `shinylive` apps are not checked, and a
   repository that cannot be reached warns about the packages it left
-  unchecked.
+  unchecked (#49).
 
 * `container` images now install R packages from the non-CRAN repositories in
-  `dependencies.r.repos`, such as an r-universe, as well as from CRAN.
+  `dependencies.r.repos`, such as an r-universe, as well as from CRAN (#49).
 
 * Bundled R builds now install packages with the portable R's own startup
   files. `R_ENVIRON` and `R_PROFILE`, which could make binary packages crash on
@@ -121,27 +122,28 @@
 * Python apps now install the versions their requirements give, with their
   environment markers, so `pandas==2.2.3` no longer installs the newest
   `pandas`. At launch, `system` and `auto-download` apps keep a package that is
-  already installed at its version.
+  already installed at its version (#49).
 
 * `requirements.txt` files from `pip-compile` or `uv export --no-emit-project`
   are now read, with their hashes dropped. `uv.lock` is not read, so convert it
-  with `uv export --no-hashes --no-dev --no-emit-project -o requirements.txt`.
+  with `uv export --no-hashes --no-dev --no-emit-project -o requirements.txt`
+  (#49).
 
 * `export()` now stops, and `app_check()` fails, when a Python requirement, an
   `-e` line, or a `[tool.uv.sources]` entry takes a package from a URL, a git
   repository, a path, or a uv workspace. Before, the app installed the PyPI
   package of the same name, or nothing. `shinylive` apps are not checked, nor
-  is an app that sets `dependencies.auto_detect` to `false`.
+  is an app that sets `dependencies.auto_detect` to `false` (#49).
 
 * `export()` now stops when the apps of a `bundled` Python suite pin one
-  package to different versions, since they share one Python library.
+  package to different versions, since they share one Python library (#49).
 
 * `export()` now warns that it does not read pip options in `requirements.txt`
-  or `[tool.uv.sources]` entries that point at a uv index.
+  or `[tool.uv.sources]` entries that point at a uv index (#49).
 
 * `dependencies.python.index_urls` now uses every URL, the first as the main
   index and the rest as extra ones, and `container` images use it instead of
-  PyPI.
+  PyPI (#49).
 
 * `pyproject.toml` dependencies after an entry with extras, such as
   `"uvicorn[standard]>=0.30"`, are no longer dropped, and single-quoted entries
@@ -261,7 +263,7 @@
 
 * Diagrams in the installed vignettes no longer show as broken images in dark
   mode, and the vignettes gain an Auto, Light, and Dark theme switch. The dark
-  GitHub Actions and multi-app suite diagrams now show their labels.
+  GitHub Actions and multi-app suite diagrams now show their labels (#50).
 
 # shinyelectron 0.2.1
 
