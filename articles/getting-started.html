@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -198,30 +198,35 @@
 The shinyelectron export pipeline: a Shiny app (R or Python) is converted and packaged into a standalone desktop application.
 </figcaption></figure><section class="level2"><h2 id="install-the-package">Install the package<a class="anchor" aria-label="anchor" href="#install-the-package"></a>
 </h2>
-<p>shinyelectron is not on CRAN yet. Install it from GitHub with pak.</p>
+<p>Install the released version from CRAN.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pak"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"shinyelectron"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>Or install the development version from GitHub.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"coatless-rpkg/shinyelectron"</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level2"><h2 id="run-a-pre-flight-check">Run a pre-flight check<a class="anchor" aria-label="anchor" href="#run-a-pre-flight-check"></a>
 </h2>
 <p>Diagnose before you build. It saves hours later.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://r-pkg.thecoatlessprofessor.com/shinyelectron/">shinyelectron</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p><code><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron()</a></code> verifies Node.js (&gt;= 22.0.0), npm, required R packages, Python, and platform build tools. If Node.js is missing, install it locally without admin rights.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level2"><h2 id="build-a-demo-end-to-end">Build a demo end to end<a class="anchor" aria-label="anchor" href="#build-a-demo-end-to-end"></a>
 </h2>
 <p>Ship a bundled example before touching your own app. It confirms the toolchain works.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># List available demos</span></span>
 <span><span class="fu"><a href="../reference/available_examples.html">available_examples</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
@@ -243,7 +248,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 <p>The default runtime strategy compiles your app to WebAssembly. R uses WebR. Python uses Pyodide. Either way, the app runs in the browser, and the browser runs inside Electron. The user installs nothing.</p>
 <p>Use this strategy whenever your dependencies allow it. shinyelectron detects the app language from the files in <code>appdir</code>, so you usually only need to point at the directory.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># R (language autodetected from app.R, shinylive is the default strategy)</span></span>
 <span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"path/to/my-app"</span>,       <span class="co"># directory containing app.R</span></span>
@@ -262,7 +267,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 </h3>
 <p>Some packages do not compile to WebAssembly. For those, spawn a real R or Python process behind the Electron window by picking a non-shinylive <code>runtime_strategy</code>.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># R Shiny with auto-download (downloads R on first launch)</span></span>
 <span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"path/to/my-app"</span>,</span>
@@ -379,7 +384,7 @@ Three execution modes: Shinylive runs entirely in-browser, Native spawns a real 
 </h2>
 <p>Pass vectors to <code>platform</code> and <code>arch</code> to produce several targets in one call.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"my-app"</span>,</span>
 <span>  destdir <span class="op">=</span> <span class="st">"my-electron-app"</span>,</span>
@@ -400,7 +405,7 @@ Three execution modes: Shinylive runs entirely in-browser, Native spawns a real 
 </h2>
 <p>Point <code>icon</code> at a single file. A PNG of 1024×1024 pixels or larger works for every platform: electron-builder converts it to <code>.icns</code> for macOS and <code>.ico</code> for Windows. An <code>.icns</code> file works everywhere too. An <code>.ico</code> file serves only Windows; the other platforms then show the default Electron icon.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"my-app"</span>,</span>
 <span>  destdir <span class="op">=</span> <span class="st">"my-electron-app"</span>,</span>
@@ -411,26 +416,26 @@ Three execution modes: Shinylive runs entirely in-browser, Native spawns a real 
 </h2>
 <p>Once your build options are settled, move them out of the function call and into <code>_shinyelectron.yml</code> alongside your app.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/init_config.html">init_config</a></span><span class="op">(</span><span class="st">"my-app"</span><span class="op">)</span></span></code></pre></div>
 </div>
-<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"my-dashboard"</span></span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"1.0.0"</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="fu">build</span><span class="kw">:</span></span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">type</span><span class="kw">:</span><span class="at"> </span><span class="st">"r-shiny"</span></span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">runtime_strategy</span><span class="kw">:</span><span class="at"> </span><span class="st">"shinylive"</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"my-dashboard"</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"1.0.0"</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="fu">build</span><span class="kw">:</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">type</span><span class="kw">:</span><span class="at"> </span><span class="st">"r-shiny"</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">runtime_strategy</span><span class="kw">:</span><span class="at"> </span><span class="st">"shinylive"</span></span></code></pre></div>
 <p><code><a href="../reference/export.html">export()</a></code> picks it up automatically.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span>appdir <span class="op">=</span> <span class="st">"my-app"</span>, destdir <span class="op">=</span> <span class="st">"output"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>Without <code>platforms</code> and <code>architectures</code> in the file, <code><a href="../reference/export.html">export()</a></code> builds for the machine it runs on. List them to build several targets in one call. The rules above still apply, so this example needs a Mac:</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">build</span><span class="kw">:</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">platforms</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">mac</span><span class="kw">,</span><span class="at"> win</span><span class="kw">]</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">architectures</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">x64</span><span class="kw">,</span><span class="at"> arm64</span><span class="kw">]</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">build</span><span class="kw">:</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">platforms</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">mac</span><span class="kw">,</span><span class="at"> win</span><span class="kw">]</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">architectures</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">x64</span><span class="kw">,</span><span class="at"> arm64</span><span class="kw">]</span></span></code></pre></div>
 <p>Leave out <code>architectures</code> and every platform is built for the architecture of the machine you are on. On an Apple Silicon Mac, that means Windows installers for arm64, which most Windows PCs cannot run. The <code>platform</code> and <code>arch</code> arguments override these lists, each its own, so adding <code>platform = "win"</code> to the call builds only the Windows installers, still for both architectures.</p>
 <p>See the <a href="configuration.html">Configuration Guide</a> for every option.</p>
 </section><section class="level2"><h2 id="where-to-go-next">Where to go next<a class="anchor" aria-label="anchor" href="#where-to-go-next"></a>

@@ -18,11 +18,18 @@ converted and packaged into a standalone desktop application.
 
 ## Install the package
 
-shinyelectron is not on CRAN yet. Install it from GitHub with pak.
+Install the released version from CRAN.
 
 ``` r
 
-install.packages("pak")
+install.packages("shinyelectron")
+```
+
+Or install the development version from GitHub.
+
+``` r
+
+# install.packages("pak")
 pak::pak("coatless-rpkg/shinyelectron")
 ```
 

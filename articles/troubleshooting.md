@@ -338,7 +338,7 @@ strategy uses the `shinylive` Python package instead.
 
 Install one:
 
-- Docker Desktop: <https://docs.docker.com/get-docker/>
+- Docker Desktop: <https://docs.docker.com/get-started/get-docker/>
 - Podman: <https://podman.io/getting-started/installation>
 
 Confirm the engine is running:

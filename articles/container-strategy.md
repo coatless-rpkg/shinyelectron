@@ -64,7 +64,7 @@ For apps with only R or Python packages and no system extras, use
 
 The end user needs one of:
 
-- **Docker Desktop**: <https://docs.docker.com/get-docker/>
+- **Docker Desktop**: <https://docs.docker.com/get-started/get-docker/>
 - **[Colima](https://github.com/abiosoft/colima)** (macOS, free Docker
   drop-in without the Desktop subscription)
 - **Podman**: <https://podman.io/getting-started/installation>
