@@ -23,7 +23,8 @@ jobs:
         with:
           node-version: '22'
 
-      - run: node --test tests/js/
+      # Name the files: Node 22 does not take a folder here.
+      - run: node --test tests/js/*.test.js
 
   e2e:
     runs-on: ${{ matrix.os }}
