@@ -76,10 +76,12 @@ function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
  * @param {object} [options]
  * @param {string} [options.userDataDir] - An existing folder to use instead,
  *   which is not removed when the app closes.
+ * @param {object} [options.env] - Environment variables to set for the app,
+ *   on top of this process's own.
  * @returns {Promise<import('@playwright/test').ElectronApplication & { userDataDir: string }>}
  *   The app, carrying the folder it uses as `userDataDir`.
  */
-async function launchApp(electronAppDir, { userDataDir: givenDir } = {}) {
+async function launchApp(electronAppDir, { userDataDir: givenDir, env } = {}) {
   const electronPath = require('electron');
   const userDataDir = givenDir
     || fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-e2e-user-data-'));
@@ -93,6 +95,7 @@ async function launchApp(electronAppDir, { userDataDir: givenDir } = {}) {
     const app = await electron.launch({
       args: [electronAppDir, `--user-data-dir=${userDataDir}`],
       executablePath: electronPath,
+      ...(env ? { env: { ...process.env, ...env } } : {}),
     });
     app.on('close', removeUserData);
     app.userDataDir = userDataDir;
@@ -100,6 +103,19 @@ async function launchApp(electronAppDir, { userDataDir: givenDir } = {}) {
   } catch (err) {
     removeUserData();
     throw err;
+  }
+}
+
+/**
+ * Whether the shinylive R package is installed, which a shinylive build needs.
+ * @returns {boolean}
+ */
+function shinyliveAvailable() {
+  try {
+    runR('quit(status = !requireNamespace("shinylive", quietly = TRUE))', { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -157,4 +173,6 @@ function createPythonTestApp(tmpDir, appCode) {
   fs.writeFileSync(path.join(tmpDir, 'app.py'), appCode);
 }
 
-module.exports = { buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject, runR };
+module.exports = {
+  buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject, runR, shinyliveAvailable,
+};

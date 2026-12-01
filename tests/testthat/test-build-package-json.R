@@ -234,8 +234,9 @@ test_that("package.json and main.js name the icon file the build copies", {
       matches <- regmatches(main, regexec(pattern, main))
       vapply(Filter(length, matches), `[`, character(1), 2)
     }
+    # The main window and the Help > Resource Usage window
     window_icon <- loaded("icon: path\\.join")
-    expect_length(window_icon, 1)
+    expect_length(window_icon, 2)
     expect_contains(copied, window_icon)
     tray_icon <- loaded("createFromPath\\(path\\.join")
     expect_length(tray_icon, 1)

@@ -216,3 +216,44 @@ test_that("a suite goes back to the launcher through one function", {
                  info = label)
   }
 })
+
+test_that("Help offers Resource Usage right after View Logs in both templates", {
+  skip_on_cran()
+  for (template in c("default", "minimal")) for (multi in c(TRUE, FALSE)) {
+    cfg <- default_config()
+    cfg$menu$template <- template
+    main_js <- render_main_js(cfg, is_multi_app = multi)
+    main <- paste(readLines(main_js), collapse = "\n")
+    label <- paste("template =", template, "multi-app =", multi)
+    expect_match(main, paste0("shell\\.openPath\\(logDir\\);\\s*\\}\\s*\\},\\s*\\{\\s*id: 'resource-usage',",
+                              "\\s*label: 'Resource Usage',\\s*click: \\(\\) => showUsageWindow\\(\\)"), info = label)
+    expect_equal(lengths(regmatches(main, gregexpr("id: 'resource-usage'", main, fixed = TRUE))), 1L,
+                 info = label)
+    if (nzchar(Sys.which("node"))) expect_equal(node_check(main_js)$status, 0, info = label)
+  }
+  cfg <- default_config()
+  cfg$menu$enabled <- FALSE
+  if (nzchar(Sys.which("node"))) expect_equal(node_check(render_main_js(cfg))$status, 0)
+})
+
+test_that("the usage window is a shell page that samples only while open", {
+  skip_on_cran()
+  main <- paste(readLines(render_main_js(default_config())), collapse = "\n")
+  for (wiring in c("require('./backends/resource-usage')",
+                   "['lifecycle.html', 'launcher.html', 'usage.html'].map(shellPageUrl)",
+                   ".loadURL(shellPageUrl('usage.html'))", "guardContents(win.webContents)",
+                   "once('did-finish-load', () => sampler.start())",
+                   "readShell: () => usage.shellReading(app.getAppMetrics())",
+                   "currentServer: () => (appsManifest && !lastSelectedAppId ? null : currentBackend)",
+                   "win.webContents.send('usage-reading', view)",
+                   "win.webContents.on('render-process-gone'")) {
+    expect_match(main, wiring, fixed = TRUE, info = wiring)
+  }
+  expect_match(main, "win\\.on\\('closed', \\(\\) => \\{[^}]*sampler\\.stop\\(\\)")
+  expect_match(main, "mainWindow\\.on\\('closed', \\(\\) => \\{[^}]*usageWindow\\.close\\(\\)")
+  # A window whose setup threw part-way is not kept for the next click.
+  expect_match(main, "function showUsageWindow\\(\\) \\{\\s*let win = null;\\s*try \\{")
+  expect_match(main, paste0("\\} catch \\(err\\) \\{\\s*log\\('error', 'Could not open Resource Usage:'[^}]*",
+                            "if \\(win && !win\\.isDestroyed\\(\\)\\) win\\.destroy\\(\\);\\s*",
+                            "if \\(usageWindow === win\\) usageWindow = null;\\s*\\}"))
+})

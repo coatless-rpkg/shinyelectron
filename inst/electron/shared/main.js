@@ -22,6 +22,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const backend = require('./backends/{{backend_module}}');
 const guard = require('./backends/shell-guard');
+const usage = require('./backends/resource-usage');
 const { waitForServer } = require('./backends/utils');
 
 // One copy per profile folder: a second one would start its own server
@@ -40,7 +41,7 @@ function shellPageUrl(page) {
 }
 
 // The shell's own pages. Only these may send control actions.
-const shellPages = ['lifecycle.html', 'launcher.html'].map(shellPageUrl);
+const shellPages = ['lifecycle.html', 'launcher.html', 'usage.html'].map(shellPageUrl);
 
 // File logging -- writes to configured log directory or app userData
 const LOG_LEVEL = '{{{log_level_js}}}';
@@ -100,6 +101,8 @@ let interactiveUpdateCheck = false;
 {{/updates_enabled}}
 
 let mainWindow;
+// Help > Resource Usage, while it is open.
+let usageWindow = null;
 let isShuttingDown = false;
 let serverRunning = false;
 let actualPort = null;
@@ -146,6 +149,60 @@ function backToLauncher() {
   crashedAppUrl = null;
   lastSelectedAppId = null;
   if (mainWindow) loadShellPage('launcher.html');
+}
+
+// Help > Resource Usage: one small window of the shell's own. It gets readings
+// only while open and closes with the main window. A throw from a menu click
+// would reach the uncaught-exception handler, which quits the app.
+function showUsageWindow() {
+  let win = null;
+  try {
+    if (usageWindow && !usageWindow.isDestroyed()) {
+      if (usageWindow.isMinimized()) usageWindow.restore();
+      usageWindow.show();
+      usageWindow.focus();
+      return;
+    }
+    win = new BrowserWindow({
+      width: 360, height: 240, useContentSize: true, resizable: false, maximizable: false,
+      fullscreenable: false, title: 'Resource Usage', show: false,
+      {{#has_icon}}icon: path.join(__dirname, 'assets', '{{icon_file}}'),{{/has_icon}}
+      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
+        preload: path.join(__dirname, 'preload.js'), partition: 'persist:{{app_slug}}' }
+    });
+    usageWindow = win;
+    win.removeMenu();
+    guardContents(win.webContents);
+    // A page that is gone closes its window, which stops the readings. Only
+    // the main window shows the recovery screen.
+    win.webContents.on('render-process-gone', (event, details) => {
+      log('warn', `[usage] process gone: ${details && details.reason}`);
+      if (!win.isDestroyed()) win.close();
+    });
+    const sampler = usage.createSampler({
+      intervalMs: usage.REFRESH_MS,
+      reader: usage.createProcessReader(),
+      readShell: () => usage.shellReading(app.getAppMetrics()),
+      // A suite's launcher has no server row, whatever currentBackend holds.
+      currentServer: () => (appsManifest && !lastSelectedAppId ? null : currentBackend),
+      uptime: () => process.uptime(),
+      send: (view) => { if (!win.isDestroyed()) win.webContents.send('usage-reading', view); },
+      log: (message) => log('warn', `[usage] ${message}`)
+    });
+    win.webContents.once('did-finish-load', () => sampler.start());
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => {
+      sampler.stop();
+      if (usageWindow === win) usageWindow = null;
+    });
+    win.loadURL(shellPageUrl('usage.html'))
+      .catch((err) => log('warn', `Could not load Resource Usage: ${err && err.message ? err.message : err}`));
+  } catch (err) {
+    log('error', 'Could not open Resource Usage:', err && err.message ? err.message : err);
+    // A window left half set up would come back blank on the next click.
+    if (win && !win.isDestroyed()) win.destroy();
+    if (usageWindow === win) usageWindow = null;
+  }
 }
 
 // Hand an outside address to the user's browser or mail client.
@@ -441,6 +498,11 @@ function createMenu() {
             shell.openPath(logDir);
           }
         },
+        {
+          id: 'resource-usage',
+          label: 'Resource Usage',
+          click: () => showUsageWindow()
+        },
         { type: 'separator' },
         {
           label: 'About',
@@ -547,6 +609,11 @@ function createMenu() {
             const { shell } = require('electron');
             shell.openPath(logDir);
           }
+        },
+        {
+          id: 'resource-usage',
+          label: 'Resource Usage',
+          click: () => showUsageWindow()
         },
         { type: 'separator' },
         {
@@ -1295,6 +1362,7 @@ function createWindow() {
   // Handle window closed
   mainWindow.on('closed', () => {
     mainWindow = null;
+    if (usageWindow && !usageWindow.isDestroyed()) usageWindow.close();
   });
 }
 

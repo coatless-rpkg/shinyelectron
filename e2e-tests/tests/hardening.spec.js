@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { buildApp, launchApp, createTestApp, createMultiAppProject, runR } = require('./helpers');
+const { buildApp, launchApp, createTestApp, createMultiAppProject, shinyliveAvailable } = require('./helpers');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -99,15 +99,6 @@ async function crashWindow(electronApp) {
 // The process id of the R session the app's page shows.
 function shownPid(electronApp) {
   return inWindow(electronApp, "document.getElementById('pid')?.textContent");
-}
-
-function shinyliveAvailable() {
-  try {
-    runR('quit(status = !requireNamespace("shinylive", quietly = TRUE))', { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 test.describe('Hardening - r-shiny system', () => {
