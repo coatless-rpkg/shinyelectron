@@ -100,7 +100,7 @@ There are three paths. The first two are generated automatically; the third is f
 
 The built-in R Dockerfile is based on [`rocker/r-ver`](https://github.com/rocker-org/rocker-versioned2), tagged to the resolved R version (for example, `rocker/r-ver:4.6.1`). This image pre-wires the [Posit Public Package Manager](https://packagemanager.posit.co/) binary repository, so `install.packages()` retrieves pre-compiled binaries without needing a C compiler in the image.
 
-The base image tag tracks `dependencies.r.version` from `_shinyelectron.yml`. Leave it `null` to use the maintained pin; set it to `"4.6.1"` (or any version string) to pin exactly; set it to `"latest"` to query the upstream source at build time.
+The base image tag tracks `dependencies.r.version` from `_shinyelectron.yml`. Leave it `null` to use the newest R, with the version built into shinyelectron as the offline fallback; set it to `"4.6.1"` (or any version string) to use the same R on every build.
 
 ```r
 export(

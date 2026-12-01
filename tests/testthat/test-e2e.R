@@ -90,6 +90,7 @@ test_that("e2e: r-shiny system full build produces working Electron app", {
 
 test_that("e2e: r-shiny container full build embeds Dockerfile", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
   on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",

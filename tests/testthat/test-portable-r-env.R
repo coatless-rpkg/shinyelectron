@@ -135,10 +135,11 @@ test_that("embed_r_runtime installs with the portable R's own startup files", {
   skip_if_not_installed("mockery")
   skip_if_not(identical(detect_current_platform(), "mac"),
               "The portable R's shared-library fix-up is macOS only")
-  version <- SHINYELECTRON_DEFAULTS$runtime_versions$r
   arch <- detect_current_arch()
-  rscript <- r_executable(version, "mac", arch)
-  skip_if(is.null(rscript), "The portable R is not cached")
+  portable <- cached_portable_r("mac", arch)
+  skip_if(is.null(portable), "The portable R is not cached")
+  version <- portable$version
+  rscript <- portable$rscript
 
   work <- withr::local_tempdir()
   repo <- local_framework_binary_repo(work, rscript)

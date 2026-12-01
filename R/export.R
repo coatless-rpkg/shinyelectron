@@ -249,6 +249,16 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
     config$dependencies$r$local_packages <- local_packages
   }
 
+  # Without dependencies.r.version, an R app that embeds, downloads or runs R
+  # in a container uses the newest portable R for the first target platform.
+  # Look it up once here; the later steps read it from the config.
+  if (grepl("^r-", app_type) &&
+      runtime_strategy %in% c("bundled", "auto-download", "container")) {
+    config$dependencies$r$version <- resolve_runtime_version(
+      "r", config, platform = targets$platform[1]
+    )
+  }
+
   # Validate runtime requirements for the system strategy. R/Python are an
   # end-user requirement (the bundle does not need them), so a missing runtime
   # on the build machine is a warning, mirroring the container-engine check.

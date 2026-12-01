@@ -2,22 +2,28 @@
 % Please edit documentation in R/install-r.R
 \name{r_portable_latest_version}
 \alias{r_portable_latest_version}
-\title{Get the latest R version available as a portable-r build}
+\title{Get the newest R version available as a portable-r build}
 \usage{
 r_portable_latest_version(platform = NULL)
 }
 \arguments{
-\item{platform}{Character string. Target platform: "win", "mac", "linux".}
+\item{platform}{Character string. Target platform: "win", "mac", "linux".
+\code{NULL} for the build machine.}
 }
 \value{
-Character string. The latest available portable-r version.
+Character string. The newest portable R version, or the fallback.
 }
 \description{
 The bundled and auto-download strategies download R from the portable-r
 release repos, which can lag behind the newest R release (so the latest R
 from \code{\link[=r_latest_version]{r_latest_version()}} may have no portable build yet, yielding a 404).
-This returns the latest version that actually exists for the target
-platform, falling back to \code{\link[=r_latest_version]{r_latest_version()}} if the release API cannot be
-reached.
+For \code{"win"} and \code{"mac"} this returns the newest release of the platform's
+portable-r repo, found with \code{\link[=github_latest_release_tag]{github_latest_release_tag()}}. For any other
+platform it returns \code{\link[=r_latest_version]{r_latest_version()}}, given five seconds.
+}
+\details{
+When the lookup fails, or does not give a \code{major.minor.patch} version, this
+returns \code{SHINYELECTRON_DEFAULTS$runtime_versions$r} instead and says so in a
+message of class \code{shinyelectron_r_version_fallback}. It never aborts.
 }
 \keyword{internal}

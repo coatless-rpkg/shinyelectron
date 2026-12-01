@@ -117,6 +117,7 @@ test_that("e2e: r-shiny auto-download writes runtime manifest", {
 
 test_that("e2e: r-shiny container export warns but succeeds", {
   local_no_electron_lookup()
+  local_no_r_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   d <- tempfile(); dir.create(d); o <- tempfile()
@@ -255,6 +256,7 @@ test_that("e2e: process_templates assembles r-shiny native correctly", {
 })
 
 test_that("e2e: process_templates assembles container with Dockerfile", {
+  local_no_r_lookup()
   d <- tempfile(); dir.create(d)
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
@@ -297,6 +299,7 @@ test_that("e2e: process_templates assembles py-shiny native correctly", {
 })
 
 test_that("e2e: r-shiny container Dockerfile is R-based", {
+  local_no_r_lookup()
   d <- tempfile(); dir.create(d)
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
