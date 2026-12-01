@@ -106,7 +106,7 @@ resolve_brand_yml <- function(output_dir, is_multi_app, apps_manifest) {
   NULL
 }
 
-#' Render shared Electron templates (main.js, lifecycle.html, preload.js, launcher.html)
+#' Render shared Electron templates (main.js, lifecycle.html, usage.html, preload.js, launcher.html)
 #' @keywords internal
 render_shared_templates <- function(output_dir, template_vars, is_multi_app) {
   shared_dir <- system.file("electron", "shared", package = "shinyelectron")

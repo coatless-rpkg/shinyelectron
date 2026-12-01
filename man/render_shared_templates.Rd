@@ -2,11 +2,11 @@
 % Please edit documentation in R/build-templates.R
 \name{render_shared_templates}
 \alias{render_shared_templates}
-\title{Render shared Electron templates (main.js, lifecycle.html, preload.js, launcher.html)}
+\title{Render shared Electron templates (main.js, lifecycle.html, usage.html, preload.js, launcher.html)}
 \usage{
 render_shared_templates(output_dir, template_vars, is_multi_app)
 }
 \description{
-Render shared Electron templates (main.js, lifecycle.html, preload.js, launcher.html)
+Render shared Electron templates (main.js, lifecycle.html, usage.html, preload.js, launcher.html)
 }
 \keyword{internal}

@@ -243,7 +243,7 @@ test_that("package.json and main.js name the icon file the build copies", {
   }
 })
 
-test_that("generate_package_json includes lifecycle.html and preload.js in files", {
+test_that("generate_package_json includes the shell pages and preload.js in files", {
   result <- generate_package_json(
     app_slug = "my-app",
     app_version = "1.0.0",
@@ -253,6 +253,7 @@ test_that("generate_package_json includes lifecycle.html and preload.js in files
   parsed <- jsonlite::fromJSON(result, simplifyVector = FALSE)
 
   expect_true("lifecycle.html" %in% parsed$build$files)
+  expect_true("usage.html" %in% parsed$build$files)
   expect_true("preload.js" %in% parsed$build$files)
 })
 

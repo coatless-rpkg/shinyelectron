@@ -105,6 +105,47 @@ test_that("the rendered shell checks who sends a control action", {
   expect_match(preload, "location.protocol === 'file:'", fixed = TRUE)
 })
 
+test_that("the preload hands readings to the shell's own pages only", {
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.which("node")), "Node.js not available")
+  preload <- file.path(dirname(render_main_js(default_config())), "preload.js")
+  # Load the preload under Node with a stand-in for electron, as a page at the
+  # given protocol would, and report what it exposed and subscribed to.
+  runner <- withr::local_tempfile(fileext = ".js", lines = c(
+    "const Module = require('module');",
+    "const seen = { exposed: [], channels: [] };",
+    "const electron = {",
+    "  contextBridge: { exposeInMainWorld: (name, api) => {",
+    "    seen.exposed.push(name);",
+    "    if (name === 'usage') {",
+    "      seen.members = Object.keys(api);",
+    "      api.onReading((...args) => { seen.received = args; });",
+    "    }",
+    "  } },",
+    "  ipcRenderer: { on: (channel, handler) => {",
+    "    seen.channels.push(channel);",
+    "    handler({ marker: 'ipc-event' }, { marker: 'view' });",
+    "  }, send: () => {} }",
+    "};",
+    "const load = Module._load;",
+    "Module._load = function (request, ...rest) {",
+    "  return request === 'electron' ? electron : load.call(this, request, ...rest);",
+    "};",
+    "globalThis.location = { protocol: process.argv[3] };",
+    "require(process.argv[2]);",
+    "process.stdout.write(JSON.stringify(seen));"
+  ))
+  seen <- function(protocol) {
+    jsonlite::fromJSON(processx::run("node", c(runner, preload, protocol))$stdout)
+  }
+  expect_length(seen("http:")$exposed, 0)
+  file_page <- seen("file:")
+  expect_setequal(file_page$exposed, c("lifecycle", "usage"))
+  expect_equal(file_page$channels, "usage-reading")
+  expect_equal(file_page$members, "onReading")
+  expect_equal(file_page$received$marker, "view")
+})
+
 test_that("the rendered shell grants permissions by the page the window shows", {
   skip_on_cran()
   for (multi in c(TRUE, FALSE)) {
