@@ -537,7 +537,12 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </ol></section></section><section class="level2"><h2 id="runtime-problems">Runtime problems<a class="anchor" aria-label="anchor" href="#runtime-problems"></a>
 </h2>
 <p>These show up after the app is packaged, when the end user (or you) launches it.</p>
-<section class="level3"><h3 id="opening-the-app-again-does-not-open-a-second-window">Opening the app again does not open a second window<a class="anchor" aria-label="anchor" href="#opening-the-app-again-does-not-open-a-second-window"></a>
+<section class="level3"><h3 id="the-window-stopped-unexpectedly">The window stopped unexpectedly<a class="anchor" aria-label="anchor" href="#the-window-stopped-unexpectedly"></a>
+</h3>
+<p>Symptom: the app gives way to an error screen titled “The window stopped unexpectedly”, with a reason such as <code>Reason: crashed</code> or <code>Reason: oom</code>.</p>
+<p>Cause: the process that draws the window ended, for example because the page ran out of memory or the graphics driver failed. The app’s R or Python server runs in a process of its own and usually keeps running. The app log (Help &gt; View Logs) records <code>[renderer] process gone: &lt;reason&gt;</code>.</p>
+<p>Fix: click Retry. When the server still answers, the app comes back from that server without restarting it, and the page starts over as it would after a reload. When the server does not answer within two seconds, because it stopped as well or is still busy with work for the page that crashed, Retry stops it and starts a new one. If the window keeps stopping with <code>Reason: oom</code>, the page is running out of memory, often from drawing a very large table or plot at once. If the error screen itself cannot load, the window stays blank and the log records <code>[renderer] The recovery screen could not be shown</code>; quit and start the app again.</p>
+</section><section class="level3"><h3 id="opening-the-app-again-does-not-open-a-second-window">Opening the app again does not open a second window<a class="anchor" aria-label="anchor" href="#opening-the-app-again-does-not-open-a-second-window"></a>
 </h3>
 <p>Symptom: launching the app while it is already running brings the existing window forward, or does nothing visible if the first copy is still starting.</p>
 <p>Cause: the app allows one copy per user. A second copy would start its own R or Python server against the same profile folder, which breaks browser storage and can corrupt a runtime download. The second launch prints <code>&lt;app name&gt; is already running.</code> and exits, and the first copy shows and focuses its window.</p>

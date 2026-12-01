@@ -93,6 +93,8 @@
 <h3 id="minor-improvements-and-fixes-0-3-0">Minor improvements and fixes<a class="anchor" aria-label="anchor" href="#minor-improvements-and-fixes-0-3-0"></a></h3>
 <ul><li><p>The control actions of the startup and launcher pages are now accepted only from those pages, not from the app.</p></li>
 <li><p>Browser permissions such as camera, microphone and location are now granted only while the window shows the app.</p></li>
+<li><p>A crashed app window now shows an error screen instead of staying blank, and Retry brings the app back without restarting a server that still answers.</p></li>
+<li><p>An unexpected error in the app shell now stops the app’s process or container before the shell exits, instead of leaving it running.</p></li>
 <li><p>Apps now build with Electron 45.5.0, electron-builder 26.18.0, electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10.</p></li>
 <li><p><code>dependencies.python.version: "latest"</code> now gives the newest Python in the release.</p></li>
 <li><p>The update notice logs a warning when the system cannot show it, which on macOS happens when the app is not signed.</p></li>

@@ -105,6 +105,13 @@
 - Browser permissions such as camera, microphone and location are now
   granted only while the window shows the app.
 
+- A crashed app window now shows an error screen instead of staying
+  blank, and Retry brings the app back without restarting a server that
+  still answers.
+
+- An unexpected error in the app shell now stops the app’s process or
+  container before the shell exits, instead of leaving it running.
+
 - Apps now build with Electron 45.5.0, electron-builder 26.18.0,
   electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2
   and Python 3.14.10.
