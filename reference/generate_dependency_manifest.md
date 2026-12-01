@@ -12,7 +12,8 @@ generate_dependency_manifest(
   language,
   repos = NULL,
   index_urls = NULL,
-  local_packages = character(0)
+  local_packages = character(0),
+  requirements = NULL
 )
 ```
 
@@ -41,6 +42,12 @@ generate_dependency_manifest(
   left out of the system-requirements lookup, which only knows
   repository packages and rejects the whole query when one name is
   unknown.
+
+- requirements:
+
+  Character vector. For Python, the requirement specs to install, with
+  their versions and environment markers. `NULL` installs `packages` by
+  name.
 
 ## Value
 

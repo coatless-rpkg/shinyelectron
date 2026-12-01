@@ -40,10 +40,10 @@ sitrep_electron_dependencies()
 #> ✔ rappdirs: v0.3.4
 #> ✔ rlang: v1.3.0
 #> ✔ whisker: v0.4.1
-#> ✔ processx: v3.9.0
+#> ✔ processx: v3.10.0
 #> ✔ yaml: v2.3.12
-#> ✔ utils: v4.6.1
-#> ✔ tools: v4.6.1
+#> ✔ utils: v4.6.2
+#> ✔ tools: v4.6.2
 #> 
 #> ── Optional Packages ──
 #> 

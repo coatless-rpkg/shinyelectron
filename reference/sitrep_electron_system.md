@@ -31,13 +31,13 @@ sitrep_electron_system()
 #> ✔ Architecture: x64
 #> ℹ Local Node.js (shinyelectron): Not installed
 #> ℹ   Install with: `shinyelectron::install_nodejs()`
-#> ✔ Active Node.js: v22.23.3 (system)
-#> ! npm: v10.9.9 (version 11.5.0+ required)
-#> ✔ R: v4.6.1
+#> ✔ Active Node.js: v24.22.3 (system)
+#> ✔ npm: v11.19.1
+#> ✔ R: v4.6.2
 #> 
 #> ── Python ──
 #> 
-#> ✔ Python 3.12.3
+#> ✔ Python 3.14.4
 #> ℹ Python shinylive: not usable
 #> ℹ   Install with: `pip install shinylive`
 #> ℹ Python shiny: not usable
@@ -50,11 +50,7 @@ sitrep_electron_system()
 #> ── Cached Runtimes ──
 #> 
 #> ℹ No cached runtimes found
-#> ! Found 1 issue
-#> 
-#> ── Recommendations ──
-#> 
-#> ℹ Update npm with: npm install -g npm@latest
+#> ✔ All system requirements satisfied
 
 # Get diagnostic info without printing
 info <- sitrep_electron_system(verbose = FALSE)

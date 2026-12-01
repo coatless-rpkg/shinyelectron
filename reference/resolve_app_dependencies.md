@@ -31,5 +31,5 @@ resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
 
 ## Value
 
-List with `packages`, `language`, and `repos`/`index_urls`, or NULL for
-the shinylive strategy.
+List with `packages`, `language`, and `repos`, or for Python
+`requirements` and `index_urls`; NULL for the shinylive strategy.

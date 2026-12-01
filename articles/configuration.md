@@ -596,6 +596,32 @@ dependencies:
 - Keep package sources outside the app directory: everything in the app
   directory is copied into the app.
 
+#### R packages that are not on the repositories
+
+For every strategy except `shinylive`,
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+checks that each R package the app uses is on `r.repos` before anything
+is downloaded. A package the repositories lack, such as one installed on
+your machine from GitHub or a local folder, stops the export with an
+error that names it and says where your installed copy came from.
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+fails on it too. There are three ways forward:
+
+- Add a repository that has the package to `r.repos`. Most GitHub
+  packages are on [r-universe](https://r-universe.dev), and
+  `BiocManager::repositories()` prints the Bioconductor repositories for
+  your Bioconductor release.
+- Build with the `bundled` strategy and list the package’s source under
+  `local_packages`.
+- If the app runs without the package, set `auto_detect: false` and list
+  the packages the app needs under `r.packages`.
+
+The check reads the source package index of each repository. A
+repository that cannot be reached is passed over. If a package is then
+not found on the others,
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+warns and goes on, so an offline build still works.
+
 #### Python-specific dependency options
 
 These keys sit under `dependencies.python` and apply to the `bundled`,
@@ -604,7 +630,51 @@ These keys sit under `dependencies.python` and apply to the `bundled`,
 | Key | Type | Default | Description |
 |----|----|----|----|
 | `python.packages` | list of strings | `[]` | Python packages to install alongside the app |
-| `python.index_urls` | list of strings | `["https://pypi.org/simple"]` | Package index URLs used when installing Python packages |
+| `python.index_urls` | list of strings | `["https://pypi.org/simple"]` | Package index URLs used when installing Python packages: the first is the main index and the others are extra ones |
+
+#### Python requirements
+
+shinyelectron reads the app’s `requirements.txt`, or the `dependencies`
+of the `[project]` table in `pyproject.toml` when there is no
+`requirements.txt`. It keeps their versions and environment markers:
+`pandas==2.2.3` installs that version, and
+`numpy==2.4.6 ; python_full_version < '3.12'` installs only where its
+marker matches. The app installs every package from a wheel, by name,
+from the indexes in `python.index_urls`.
+
+- A requirement that points at a URL, a git repository, or a path stops
+  the export and fails
+  [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md),
+  since the app cannot install it from an index. This covers
+  `name @ url` entries, `git+https://` and `-e` lines, wheel and archive
+  paths, and `pyproject.toml` dependencies that `[tool.uv.sources]`
+  takes from git, a URL, a path, or a workspace. Depend on a released
+  version instead, or publish a wheel to an index and list that index in
+  `python.index_urls`.
+
+- pip options in `requirements.txt`, such as `--extra-index-url` or
+  `-r other.txt`, are not read, and
+  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+  warns about each one. List indexes in `python.index_urls`, and copy
+  the packages of a file that `-r` names into this one.
+
+- A dependency that `[tool.uv.sources]` takes from a named uv index
+  gives a warning. Add that index’s URL to `python.index_urls`.
+
+- `uv.lock` is not read. To pin every package a uv project resolves,
+  write the lock to a `requirements.txt` in the app directory:
+
+  ``` bash
+  uv export --no-hashes --no-dev --no-emit-project -o requirements.txt
+  ```
+
+  Without `--no-emit-project`, the file lists the project itself as an
+  editable install, which stops the export. Hashes in a
+  `requirements.txt` are dropped, so pip does not check them.
+
+- At launch, the `system` and `auto-download` strategies check the
+  installed packages by name and install the missing ones, so a package
+  that is already installed stays at its installed version.
 
 #### `system_packages`
 

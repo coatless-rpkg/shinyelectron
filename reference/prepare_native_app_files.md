@@ -15,7 +15,8 @@ prepare_native_app_files(
   platform,
   arch,
   config,
-  verbose = TRUE
+  verbose = TRUE,
+  dependencies = NULL
 )
 ```
 
@@ -48,6 +49,13 @@ prepare_native_app_files(
 - verbose:
 
   Logical.
+
+- dependencies:
+
+  List or `NULL`. The app's dependencies when the caller has resolved
+  them already, as
+  [`resolve_app_dependencies()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/resolve_app_dependencies.md)
+  returns them. `NULL` resolves them here.
 
 ## Value
 

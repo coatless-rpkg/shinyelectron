@@ -1,7 +1,7 @@
 # Serialize a value as JSON to inline in a script
 
 JSON from
-[`jsonlite::toJSON()`](https://jeroen.r-universe.dev/jsonlite/reference/fromJSON.html)
+[`jsonlite::toJSON()`](https://rdrr.io/pkg/jsonlite/man/fromJSON.html)
 is a valid JavaScript expression, but a string in it that contains
 `<!--` followed by `<script` can stop the HTML parser from ending the
 surrounding `<script>` block at its closing tag. This writes every `<`

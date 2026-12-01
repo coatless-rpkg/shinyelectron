@@ -21,4 +21,12 @@ parse_pyproject_toml(path)
 
 ## Value
 
-Character vector of package names.
+A list as
+[`read_py_requirements()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/read_py_requirements.md)
+returns.
+
+## Details
+
+A dependency that `[tool.uv.sources]` takes from git, a URL, a path, or
+a workspace member is a direct reference, and one it takes from a named
+uv index is listed in `indexed`.

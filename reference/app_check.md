@@ -83,6 +83,12 @@ image, since that platform's build shows the default Electron icon, and
 an `icons` entry that the build leaves out, since it gives one icon to
 every target platform.
 
+An R package the app uses that is not on `dependencies.r.repos`, or a
+Python requirement that points at a URL, a git repository, or a path, is
+an error too, since
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+stops on it. Other dependency problems are warnings.
+
 ## Examples
 
 ``` r
@@ -97,7 +103,7 @@ app_check(example_app("r"))
 #> ℹ Platform(s): "linux"
 #> ℹ Architecture(s): "x64"
 #> ✔ App structure: app.R found
-#> ✔ Node.js: 22.23.3 + npm 10.9.9
+#> ✔ Node.js: 24.22.3 + npm 11.19.1
 #> ✔ shinylive R package: installed
 #> ✔ Dependencies: bslib, shiny
 #> ℹ Code signing: "disabled"
@@ -118,7 +124,7 @@ app_check(example_app("r"), app_type = "r-shiny", runtime_strategy = "system")
 #> ℹ Platform(s): "linux"
 #> ℹ Architecture(s): "x64"
 #> ✔ App structure: app.R found
-#> ✔ Node.js: 22.23.3 + npm 10.9.9
+#> ✔ Node.js: 24.22.3 + npm 11.19.1
 #> ✔ R: available at /usr/local/bin/Rscript
 #> ✔ Dependencies: bslib, shiny
 #> ℹ Code signing: "disabled"
