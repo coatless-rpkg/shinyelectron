@@ -98,6 +98,7 @@ test_that("read_config() keeps the valid targets once each, as a character vecto
 })
 
 test_that("a target list with nothing valid in it counts as unset", {
+  local_no_electron_lookup()
   local_mocked_bindings(
     detect_current_platform = function() "linux",
     detect_current_arch = function() "x64"
@@ -125,6 +126,7 @@ test_that("a target list with nothing valid in it counts as unset", {
 # --- export(): single app ---
 
 test_that("export() builds for build.platforms and build.architectures", {
+  local_no_electron_lookup()
   # A Mac can build all three platforms.
   local_mocked_bindings(detect_current_platform = function() "mac")
   appdir <- local_targets_app(list(build = list(
@@ -148,6 +150,7 @@ test_that("export() builds for build.platforms and build.architectures", {
 })
 
 test_that("export() picks the icons entry for the first platform in build.platforms", {
+  local_no_electron_lookup()
   local_mocked_bindings(detect_current_platform = function() "linux")
   appdir <- local_targets_app(list(
     build = list(platforms = "win"),
@@ -162,6 +165,7 @@ test_that("export() picks the icons entry for the first platform in build.platfo
 })
 
 test_that("the $ check for the Windows installer follows build.platforms", {
+  local_no_electron_lookup()
   # A Windows target stops the export on any build machine.
   local_mocked_bindings(detect_current_platform = function() "linux")
   build_rec <- local_recorded_build()
@@ -187,6 +191,7 @@ test_that("the $ check for the Windows installer follows build.platforms", {
 })
 
 test_that("export() checks signing for each platform in build.platforms", {
+  local_no_electron_lookup()
   # On a Linux machine, a win target still gets the Windows checks.
   local_mocked_bindings(detect_current_platform = function() "linux")
   local_recorded_build()
@@ -213,6 +218,7 @@ test_that("export() checks signing for each platform in build.platforms", {
 })
 
 test_that("the auto-download runtime manifest is for build.platforms and build.architectures", {
+  local_no_electron_lookup()
   local_mocked_bindings(
     detect_current_platform = function() "mac",
     detect_current_arch = function() "arm64"
@@ -235,6 +241,7 @@ test_that("the auto-download runtime manifest is for build.platforms and build.a
 })
 
 test_that("export() stops on a macOS target before converting anything, except on a Mac", {
+  local_no_electron_lookup()
   # What wizard() wrote by default before it suggested the current platform.
   appdir <- local_targets_app(list(build = list(platforms = "mac")))
   convert_rec <- mockery::mock(tempdir(), cycle = TRUE)
@@ -272,6 +279,7 @@ test_that("export() stops on a macOS target before converting anything, except o
 })
 
 test_that("a bundled or auto-download build for several targets stops before copying", {
+  local_no_electron_lookup()
   local_mocked_bindings(
     detect_current_platform = function() "mac",
     detect_current_arch = function() "arm64"
@@ -312,6 +320,7 @@ test_that("a bundled or auto-download build for several targets stops before cop
 })
 
 test_that("export() checks the targets before converting anything", {
+  local_no_electron_lookup()
   appdir <- local_targets_app()
   convert_rec <- mockery::mock()
   local_mocked_bindings(
@@ -335,6 +344,7 @@ test_that("export() checks the targets before converting anything", {
 # --- export(): multi-app suite ---
 
 test_that("a suite builds for build.platforms and build.architectures", {
+  local_no_electron_lookup()
   suite <- local_targets_suite(list(
     runtime_strategy = "system",
     platforms = c("linux", "win"), architectures = c("x64", "arm64")
@@ -363,6 +373,7 @@ test_that("a suite builds for build.platforms and build.architectures", {
 })
 
 test_that("a suite with a bundled app stops on several targets before staging", {
+  local_no_electron_lookup()
   local_mocked_bindings(detect_current_platform = function() "linux")
   suite <- local_targets_suite(list(
     runtime_strategy = "bundled", platforms = c("linux", "win")
@@ -379,4 +390,60 @@ test_that("a suite with a bundled app stops on several targets before staging", 
   expect_match(conditionMessage(err), "\"one\"", fixed = TRUE)
   mockery::expect_called(copy_rec, 0)
   expect_false(fs::dir_exists(destdir))
+})
+
+# --- export(): Electron support warning ---
+
+# Run `code`, muffle each Electron support warning it raises, and return how
+# many there were.
+count_electron_warnings <- function(code) {
+  seen <- mockery::mock(cycle = TRUE)
+  withCallingHandlers(
+    code,
+    shinyelectron_electron_unsupported = function(w) {
+      seen(conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  length(mockery::mock_calls(seen))
+}
+
+test_that("export() warns once about an Electron out of support, and only when it builds", {
+  local_mocked_bindings(electron_latest_version = function() "45.5.0")
+  local_recorded_build()
+  appdir <- local_targets_app(list(
+    dependencies = list(electron = list(version = "41.0.0"))
+  ))
+
+  expect_equal(
+    count_electron_warnings(
+      export(appdir, withr::local_tempdir(), overwrite = TRUE, verbose = FALSE)
+    ),
+    1
+  )
+  expect_equal(
+    count_electron_warnings(
+      export(appdir, withr::local_tempdir(), build = FALSE,
+             overwrite = TRUE, verbose = FALSE)
+    ),
+    0
+  )
+})
+
+test_that("a suite export warns once about an Electron out of support", {
+  local_mocked_bindings(
+    electron_latest_version = function() "45.5.0",
+    build_multi_app = function(...) tempdir()
+  )
+  suite <- local_targets_suite(list(runtime_strategy = "system"))
+  config <- yaml::read_yaml(fs::path(suite, "_shinyelectron.yml"))
+  config$dependencies <- list(electron = list(version = "41.0.0"))
+  yaml::write_yaml(config, fs::path(suite, "_shinyelectron.yml"))
+
+  expect_equal(
+    count_electron_warnings(
+      export(suite, withr::local_tempdir(), overwrite = TRUE, verbose = FALSE)
+    ),
+    1
+  )
 })

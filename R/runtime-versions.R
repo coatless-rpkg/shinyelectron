@@ -62,3 +62,67 @@ electron_latest_version <- function() {
   meta <- jsonlite::fromJSON(tmp)
   as.character(meta$version)
 }
+
+#' Describe why the Electron version an export uses is out of support
+#'
+#' Electron supports only its newest `ELECTRON_SUPPORTED_MAJORS` major
+#' versions. The newest is looked up with [electron_latest_version()] under a
+#' five-second timeout, which is restored on exit. The check is advisory, so it
+#' returns `NULL` when the version is `"latest"`, cannot be read as a version
+#' number, or the lookup fails.
+#'
+#' @param config Full app configuration list.
+#' @return A single sentence, or `NULL` when there is no problem to report.
+#' @keywords internal
+electron_support_problem <- function(config) {
+  configured <- config$dependencies$electron$version
+  if (identical(configured, "latest")) {
+    return(NULL)
+  }
+  version <- resolve_runtime_version("electron", config)
+  in_use <- suppressWarnings(as.integer(sub("^v?([0-9]+)\\..*$", "\\1", version)))
+  if (length(in_use) != 1L || is.na(in_use) || !grepl("^v?[0-9]+\\.", version)) {
+    return(NULL)
+  }
+
+  old <- options(timeout = 5)
+  on.exit(options(old), add = TRUE)
+  newest <- tryCatch(
+    suppressWarnings(electron_latest_version()),
+    error = function(e) NULL
+  )
+  newest <- suppressWarnings(as.integer(sub("^v?([0-9]+)\\..*$", "\\1", newest)))
+  if (length(newest) != 1L || is.na(newest)) {
+    return(NULL)
+  }
+
+  oldest_supported <- newest - ELECTRON_SUPPORTED_MAJORS + 1L
+  if (in_use >= oldest_supported) {
+    return(NULL)
+  }
+  paste0(
+    "Electron ", version, " is out of support. Electron fixes security problems ",
+    "only in its newest ", ELECTRON_SUPPORTED_MAJORS, " major versions, currently ",
+    oldest_supported, " to ", newest, "."
+  )
+}
+
+#' Warn when an export uses an Electron that is out of support
+#'
+#' @param config Full app configuration list.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+warn_if_electron_unsupported <- function(config) {
+  problem <- electron_support_problem(config)
+  if (!is.null(problem)) {
+    cli::cli_warn(
+      c(
+        "{problem}",
+        "i" = "Set {.field dependencies.electron.version} to a supported version.",
+        "i" = "Or update shinyelectron, which moves its pinned version forward."
+      ),
+      class = "shinyelectron_electron_unsupported"
+    )
+  }
+  invisible(NULL)
+}

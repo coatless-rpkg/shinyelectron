@@ -255,6 +255,7 @@ test_that("resolve_local_packages passes back what it read without reading again
 })
 
 test_that("export() rejects local packages unless the R app uses the bundled strategy", {
+  local_no_electron_lookup()
   appdir <- write_app_with_config(
     file.path(withr::local_tempdir(), "app"),
     list(dependencies = list(r = list(local_packages = list("../MyPkg"))))
@@ -274,6 +275,7 @@ test_that("export() rejects local packages unless the R app uses the bundled str
 })
 
 test_that("export() resolves local packages against the app directory", {
+  local_no_electron_lookup()
   root <- withr::local_tempdir()
   write_local_pkg(root, "MyPkg")
   appdir <- write_app_with_config(file.path(root, "app"), list(
@@ -302,6 +304,7 @@ test_that("export() resolves local packages against the app directory", {
 })
 
 test_that("export() rejects local packages in a suite without a bundled R app", {
+  local_no_electron_lookup()
   suite <- write_suite_with_config(withr::local_tempdir(), list(
     build = list(type = "r-shiny", runtime_strategy = "shinylive"),
     dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
@@ -316,6 +319,7 @@ test_that("export() rejects local packages in a suite without a bundled R app", 
 })
 
 test_that("export() resolves suite local packages against the suite root", {
+  local_no_electron_lookup()
   suite <- write_suite_with_config(withr::local_tempdir(), list(
     build = list(type = "r-shiny", runtime_strategy = "bundled"),
     dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
@@ -371,6 +375,7 @@ test_that("generate_dependency_manifest keeps local packages out of the sysreqs 
 })
 
 test_that("export() keeps local packages out of the sysreqs lookup", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   root <- withr::local_tempdir()
@@ -435,7 +440,9 @@ local_offline_export <- function(frame = parent.frame()) {
     },
     query_sysreqs = function(pkgs, distribution, release) character(0),
     embed_r_runtime = embed,
-    resolve_runtime_version = function(...) "4.6.1",
+    resolve_runtime_version = function(runtime, ...) {
+      if (identical(runtime, "electron")) "45.5.0" else "4.6.1"
+    },
     install_r_portable = function(...) portable_r,
     r_executable = function(...) file.path(portable_r, "bin", "Rscript"),
     build_local_r_package = function(pkg, rscript, build_dir, env, timeout, verbose) {
@@ -457,6 +464,7 @@ local_offline_export <- function(frame = parent.frame()) {
 }
 
 test_that("an export reads each local package's DESCRIPTION once", {
+  local_no_electron_lookup()
   # macOS targets build only on a Mac; pretend to be one on other hosts.
   local_mocked_bindings(detect_current_platform = function() "mac")
   skip_if_not_installed("mockery")
@@ -478,6 +486,7 @@ test_that("an export reads each local package's DESCRIPTION once", {
 })
 
 test_that("a suite export reads each local package's DESCRIPTION once", {
+  local_no_electron_lookup()
   # macOS targets build only on a Mac; pretend to be one on other hosts.
   local_mocked_bindings(detect_current_platform = function() "mac")
   skip_if_not_installed("mockery")
@@ -643,6 +652,7 @@ local_test_rscript <- function() {
 }
 
 test_that("install_local_r_packages installs local packages in dependency order", {
+  local_no_electron_lookup()
   skip_on_cran()
   rscript <- local_test_rscript()
   src <- withr::local_tempdir()

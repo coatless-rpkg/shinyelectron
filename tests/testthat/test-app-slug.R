@@ -44,6 +44,7 @@ test_that("resolve_app_slug prefers app.slug, then the given name, then the dire
 })
 
 test_that("resolve_app_slug falls back to the directory for a name without ASCII letters", {
+  local_no_electron_lookup()
   expect_message(
     slug <- resolve_app_slug(list(), non_ascii_name, "/x/dash-app"),
     "directory name"
@@ -55,6 +56,7 @@ test_that("resolve_app_slug falls back to the directory for a name without ASCII
 # --- export() ---
 
 test_that("export() takes the display name from app.name and the slug from the directory", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = "Sales Dashboard")))
   expect_no_warning(args <- export_args(appdir))
   expect_equal(args$app_name, "Sales Dashboard")
@@ -66,6 +68,7 @@ test_that("export() takes the display name from app.name and the slug from the d
 })
 
 test_that("export() takes the slug from app.slug when it is set", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = "Sales Dashboard", slug = "sales")))
   args <- export_args(appdir)
   expect_equal(args$app_name, "Sales Dashboard")
@@ -73,6 +76,7 @@ test_that("export() takes the slug from app.slug when it is set", {
 })
 
 test_that("export() takes the slug from an app_name argument", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = "Sales Dashboard")))
   args <- export_args(appdir, app_name = "Custom Name")
   expect_equal(args$app_name, "Custom Name")
@@ -80,6 +84,7 @@ test_that("export() takes the slug from an app_name argument", {
 })
 
 test_that("export() falls back to the directory slug for a non-ASCII app_name argument", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app")
   expect_message(args <- export_args(appdir, app_name = non_ascii_name), "directory name")
   expect_equal(args$app_name, non_ascii_name)
@@ -87,6 +92,7 @@ test_that("export() falls back to the directory slug for a non-ASCII app_name ar
 })
 
 test_that("a non-ASCII app.name sets only the display name", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = non_ascii_name)))
   expect_no_message(args <- export_args(appdir))
   expect_equal(args$app_name, non_ascii_name)
@@ -103,6 +109,7 @@ export_messages <- function(appdir, ...) {
 }
 
 test_that("export() shows the slug, and how to change it when the folder gives it", {
+  local_no_electron_lookup()
   from_folder <- export_messages(local_app("dash-app", list(app = list(name = "Sales Dashboard"))))
   expect_true(any(grepl('Application: "Sales Dashboard" (slug: "dash-app")', from_folder, fixed = TRUE)))
   expect_true(any(grepl("app.slug", from_folder, fixed = TRUE)))
@@ -118,6 +125,7 @@ test_that("export() shows the slug, and how to change it when the folder gives i
 })
 
 test_that("export() builds package.json from the resolved name and slug", {
+  local_no_electron_lookup()
   local_mocked_bindings(
     convert_app_to_shinylive = function(appdir, destdir, ...) {
       out <- fs::path(destdir, "shinylive-app")
@@ -148,6 +156,7 @@ test_that("export() builds package.json from the resolved name and slug", {
 })
 
 test_that("a suite takes its display name from app.name and its slug from the directory", {
+  local_no_electron_lookup()
   appdir <- local_app("suite-dir", list(
     app = list(name = "Sales Tools"),
     build = list(type = "r-shiny", runtime_strategy = "shinylive"),
@@ -197,6 +206,7 @@ test_that("init_config() writes the directory's slug", {
 })
 
 test_that("show_config() reports the slug that export() would use", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = non_ascii_name)))
   output <- cli::cli_fmt(show_config(appdir))
   expect_true(any(grepl("Slug: \"dash-app\"", output, fixed = TRUE)))
@@ -217,6 +227,7 @@ test_that("read_config reads a numeric app.name or app.slug as text", {
 })
 
 test_that("export() takes a numeric app.name as the display name", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app")
   writeLines(c("app:", "  name: 2048", "  slug: dash-app"), file.path(appdir, "_shinyelectron.yml"))
   expect_identical(export_args(appdir)$app_name, "2048")
@@ -243,6 +254,7 @@ test_that("check_app_slug accepts a valid slug and names app.slug otherwise", {
 })
 
 test_that("export() rejects an invalid app.slug before converting the app", {
+  local_no_electron_lookup()
   appdir <- local_app("dash-app", list(app = list(name = "Sales", slug = "Sales Dashboard")))
   mockery::stub(export, "convert_app_to_shinylive", function(...) stop("converted"))
   expect_error(
@@ -252,6 +264,7 @@ test_that("export() rejects an invalid app.slug before converting the app", {
 })
 
 test_that("export() stops early when the directory gives no slug", {
+  local_no_electron_lookup()
   appdir <- local_app(non_ascii_name)
   mockery::stub(export, "convert_app_to_shinylive", function(...) stop("converted"))
   expect_error(
@@ -266,6 +279,7 @@ test_that("export() stops early when the directory gives no slug", {
 })
 
 test_that("export_multi_app() checks the slug before a build too", {
+  local_no_electron_lookup()
   appdir <- local_app("suite-dir")
   config <- list(
     app = list(name = "Sales Tools", slug = "Sales Tools"),
@@ -331,6 +345,7 @@ test_that("resolve_app_slug takes the slug from the folder that '.' or '..' poin
 })
 
 test_that("export() names the app after the folder that '.' or '..' points to", {
+  local_no_electron_lookup()
   local_app_wd()
   # Without a build no slug is needed, but the output still shows both.
   messages <- export_messages(".", build = FALSE)
@@ -348,6 +363,7 @@ test_that("export() names the app after the folder that '.' or '..' points to", 
 })
 
 test_that("a suite given as '.' is named after its folder", {
+  local_no_electron_lookup()
   local_app_wd("suite-dir")
   config <- list(
     build = list(type = "r-shiny", runtime_strategy = "shinylive"),
@@ -403,6 +419,7 @@ test_that("show_config() names the app after the folder that '.' or '..' points 
 })
 
 test_that("a linked app directory is named after the link, not its target", {
+  local_no_electron_lookup()
   # A config without app.slug, so the slug comes from the directory's name.
   target <- local_app("dash-app-v2", list(app = list(name = "Sales")))
   link <- file.path(dirname(target), "dash-app")

@@ -6,9 +6,10 @@ shinylive_available <- r_shinylive_available
 # --- App Check ---
 
 test_that("e2e: app_check passes for valid R app", {
+  local_no_electron_lookup()
   skip_if_not(shinylive_available(), "shinylive not available")
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
   r <- app_check(d, verbose = FALSE)
   expect_true(r$pass)
@@ -16,8 +17,9 @@ test_that("e2e: app_check passes for valid R app", {
 })
 
 test_that("e2e: app_check fails for invalid app", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   r <- app_check(d, verbose = FALSE)
   expect_false(r$pass)
 })
@@ -25,9 +27,10 @@ test_that("e2e: app_check fails for invalid app", {
 # --- shinylive strategy (new API) ---
 
 test_that("e2e: r-shiny + shinylive strategy produces shinylive output", {
+  local_no_electron_lookup()
   skip_if_not(shinylive_available(), "shinylive not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
   r <- export(d, o, app_type = "r-shiny", runtime_strategy = "shinylive",
               sign = FALSE, build = FALSE, overwrite = TRUE, verbose = FALSE)
@@ -36,9 +39,10 @@ test_that("e2e: r-shiny + shinylive strategy produces shinylive output", {
 })
 
 test_that("e2e: autodetect from app.R defaults to r-shiny + shinylive", {
+  local_no_electron_lookup()
   skip_if_not(shinylive_available(), "shinylive not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
   r <- export(d, o, sign = FALSE, build = FALSE, overwrite = TRUE, verbose = FALSE)
   expect_true(fs::dir_exists(r$converted_app))
@@ -48,9 +52,10 @@ test_that("e2e: autodetect from app.R defaults to r-shiny + shinylive", {
 # --- shinylive strategy (legacy app_type) ---
 
 test_that("e2e: legacy r-shinylive export still works with deprecation warning", {
+  local_no_electron_lookup()
   skip_if_not(shinylive_available(), "shinylive not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})", file.path(d, "app.R"))
 
   # The warning is expected; the build must still finish.
@@ -73,6 +78,7 @@ test_that("e2e: legacy r-shinylive export still works with deprecation warning",
 # --- r-shiny ---
 
 test_that("e2e: r-shiny system export copies app and writes dependencies", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   d <- tempfile(); dir.create(d); o <- tempfile()
@@ -89,6 +95,7 @@ test_that("e2e: r-shiny system export copies app and writes dependencies", {
 })
 
 test_that("e2e: r-shiny auto-download writes runtime manifest", {
+  local_no_electron_lookup()
   local_no_repo_check()
   # auto-download is unavailable on Linux (no portable-r builds).
   skip_on_os("linux")
@@ -109,6 +116,7 @@ test_that("e2e: r-shiny auto-download writes runtime manifest", {
 })
 
 test_that("e2e: r-shiny container export warns but succeeds", {
+  local_no_electron_lookup()
   skip_if_not_installed("renv")
   local_no_repo_check()
   d <- tempfile(); dir.create(d); o <- tempfile()
@@ -131,8 +139,9 @@ test_that("e2e: r-shiny container export warns but succeeds", {
 # --- py-shiny ---
 
 test_that("e2e: py-shiny container export warns but succeeds", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(),None)", file.path(d, "app.py"))
   writeLines("shiny", file.path(d, "requirements.txt"))
   call_export <- function() {
@@ -149,8 +158,9 @@ test_that("e2e: py-shiny container export warns but succeeds", {
 })
 
 test_that("e2e: py-shiny auto-download writes Python runtime manifest", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(),None)", file.path(d, "app.py"))
   writeLines("shiny", file.path(d, "requirements.txt"))
   # Avoid network access: return pin release for any version
@@ -167,8 +177,9 @@ test_that("e2e: py-shiny auto-download writes Python runtime manifest", {
 })
 
 test_that("e2e: py-shiny system export copies app and writes dependencies", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(),None)", file.path(d, "app.py"))
   writeLines("shiny", file.path(d, "requirements.txt"))
   r <- export(d, o, app_type = "py-shiny", runtime_strategy = "system",
@@ -182,9 +193,10 @@ test_that("e2e: py-shiny system export copies app and writes dependencies", {
 # --- Python shinylive ---
 
 test_that("e2e: py-shiny + shinylive strategy produces shinylive output", {
+  local_no_electron_lookup()
   skip_if_not(py_shinylive_available(), "Python shinylive CLI not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(),None)", file.path(d, "app.py"))
   r <- export(d, o, app_type = "py-shiny", runtime_strategy = "shinylive",
               sign = FALSE, build = FALSE, overwrite = TRUE, verbose = FALSE)
@@ -193,9 +205,10 @@ test_that("e2e: py-shiny + shinylive strategy produces shinylive output", {
 })
 
 test_that("e2e: autodetect from app.py defaults to py-shiny + shinylive", {
+  local_no_electron_lookup()
   skip_if_not(py_shinylive_available(), "Python shinylive CLI not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(),None)", file.path(d, "app.py"))
   r <- export(d, o, sign = FALSE, build = FALSE, overwrite = TRUE, verbose = FALSE)
   expect_true(fs::dir_exists(r$converted_app))
@@ -226,7 +239,7 @@ test_that("e2e: process_templates assembles r-shiny native correctly", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "Test App", "r-shiny", runtime_strategy = "system",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   main <- readLines(file.path(d, "main.js"))
@@ -246,7 +259,7 @@ test_that("e2e: process_templates assembles container with Dockerfile", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "Container App", "r-shiny", runtime_strategy = "container",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   expect_true(file.exists(file.path(d, "backends", "container.js")))
@@ -259,7 +272,7 @@ test_that("e2e: process_templates assembles py-shiny container with Python Docke
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "Py Container", "py-shiny", runtime_strategy = "container",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   expect_true(file.exists(file.path(d, "backends", "container.js")))
@@ -274,7 +287,7 @@ test_that("e2e: process_templates assembles py-shiny native correctly", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "Py Native", "py-shiny", runtime_strategy = "system",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   main <- readLines(file.path(d, "main.js"))
@@ -288,7 +301,7 @@ test_that("e2e: r-shiny container Dockerfile is R-based", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "R Container", "r-shiny", runtime_strategy = "container",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   dockerfile <- readLines(file.path(d, "dockerfiles", "Dockerfile"))
@@ -300,7 +313,7 @@ test_that("e2e: process_templates assembles shinylive with express", {
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   process_templates(d, "Shinylive App", "r-shiny", runtime_strategy = "shinylive",
                     config = list(app = list(version = "1.0.0")), verbose = FALSE)
   main <- readLines(file.path(d, "main.js"))
@@ -314,7 +327,7 @@ test_that("e2e: process_templates copies the installer license into the build", 
   dir.create(file.path(d, "src"), recursive = TRUE)
   dir.create(file.path(d, "assets"))
   dir.create(file.path(d, "build"))
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   license <- withr::local_tempfile(fileext = ".txt")
   writeLines("Terms of use", license)
   cfg <- list(app = list(version = "1.0.0"),
@@ -330,7 +343,7 @@ test_that("e2e: process_templates copies the installer license into the build", 
 
 test_that("e2e: init_config creates valid config that reads back", {
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   writeLines("library(shiny)", file.path(d, "app.R"))
   init_config(d, app_name = "Round Trip", verbose = FALSE)
   expect_true(file.exists(file.path(d, "_shinyelectron.yml")))
@@ -342,7 +355,7 @@ test_that("e2e: init_config creates valid config that reads back", {
 
 test_that("e2e: brand.yml is read and applied", {
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   writeLines(c("meta:", "  name: Branded App", "color:", "  primary: '#ff0000'",
                "  background: '#000000'"),
              file.path(d, "_brand.yml"))
@@ -357,7 +370,7 @@ test_that("e2e: brand.yml is read and applied", {
 test_that("e2e: R dependencies detected via renv", {
   skip_if_not_installed("renv")
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   writeLines(c("library(shiny)", "library(ggplot2)", "DT::datatable(mtcars)"), file.path(d, "app.R"))
   deps <- detect_r_dependencies(d)
   expect_true(all(c("shiny", "ggplot2", "DT") %in% deps))
@@ -365,7 +378,7 @@ test_that("e2e: R dependencies detected via renv", {
 
 test_that("e2e: Python dependencies detected from requirements.txt", {
   d <- tempfile(); dir.create(d)
-  on.exit(unlink(d, TRUE))
+  on.exit(unlink(d, TRUE), add = TRUE)
   writeLines(c("pandas>=2.0", "shiny", "numpy"), file.path(d, "requirements.txt"))
   deps <- detect_py_dependencies(d)
   expect_true(all(c("pandas", "shiny", "numpy") %in% deps))
@@ -374,6 +387,7 @@ test_that("e2e: Python dependencies detected from requirements.txt", {
 # --- run_after failure must not delete a successful build ---
 
 test_that("export keeps build output when run_after fails", {
+  local_no_electron_lookup()
   skip_if_not_installed("mockery")
   appdir <- withr::local_tempdir()
   writeLines("library(shiny); shinyApp(fluidPage(), function(input, output){})",

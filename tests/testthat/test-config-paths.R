@@ -98,6 +98,7 @@ test_that("resolve_config_paths() resolves every build-machine path", {
 })
 
 test_that("resolve_config_paths() leaves end-user paths and other values alone", {
+  local_no_electron_lookup()
   base <- withr::local_tempdir()
   config <- list(
     app = list(name = "App", log_dir = "logs"),
@@ -117,6 +118,7 @@ test_that("resolve_config_paths() leaves end-user paths and other values alone",
 # --- export(): single app ---
 
 test_that("export() resolves config paths against the app directory", {
+  local_no_electron_lookup()
   elsewhere <- withr::local_tempdir()
   cert_dir <- withr::local_tempdir()
   write_png(fs::path(elsewhere, "logo.png"), "absolute splash")
@@ -161,6 +163,7 @@ test_that("export() resolves config paths against the app directory", {
 })
 
 test_that("export() resolves a relative certificate path against the app directory", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     signing = list(sign = TRUE,
                    win = list(certificate_file = "certs/signing.pfx"))
@@ -183,6 +186,7 @@ test_that("export() resolves a relative certificate path against the app directo
 })
 
 test_that("the icon argument stays relative to the working directory", {
+  local_no_electron_lookup()
   appdir <- local_config_app()
   write_png(fs::path(appdir, "icon.png"), "app directory")
   wd <- withr::local_tempdir()
@@ -201,6 +205,7 @@ test_that("the icon argument stays relative to the working directory", {
 })
 
 test_that("export() picks the icons entry for the target platform", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     icons = list(mac = "icons/icon.icns", linux = "icons/icon.png")
   ))
@@ -247,6 +252,7 @@ test_that("check_unused_icons() names the icons entries one export leaves out", 
 })
 
 test_that("export() warns about the icons entries it leaves out", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     icons = list(linux = "icons/icon.png", win = "icons/icon.ico")
   ))
@@ -275,6 +281,7 @@ test_that("export() warns about the icons entries it leaves out", {
 })
 
 test_that("export() stops when the configured icon does not exist", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(icons = list(linux = "icons/missing.png")))
   wd <- withr::local_tempdir()
   write_png(fs::path(wd, "icons", "missing.png"))
@@ -293,6 +300,7 @@ test_that("export() stops when the configured icon does not exist", {
 })
 
 test_that("export() warns about a missing splash image or tray icon and builds without it", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     splash = list(image = "assets/logo.png"),
     tray = list(enabled = TRUE, icon = "assets/tray.png")
@@ -331,6 +339,7 @@ test_that("export() warns about a missing splash image or tray icon and builds w
 })
 
 test_that("export() checks the tray's app icon for the target platform", {
+  local_no_electron_lookup()
   # The check must follow the target platform, not the build machine.
   local_mocked_bindings(detect_current_platform = function() "linux")
   appdir <- local_config_app(list(
@@ -362,6 +371,7 @@ test_that("export() checks the tray's app icon for the target platform", {
 })
 
 test_that("export() gives no icon to a target platform it is too small for", {
+  local_no_electron_lookup()
   # A macOS target builds only on a Mac.
   local_mocked_bindings(detect_current_platform = function() "mac")
   appdir <- local_config_app(list(icon = "branding/icon.png"))
@@ -385,6 +395,7 @@ test_that("export() gives no icon to a target platform it is too small for", {
 })
 
 test_that("export() warns about a missing certificate only when signing Windows builds", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     signing = list(win = list(certificate_file = "certs/missing.pfx"))
   ))
@@ -410,6 +421,7 @@ test_that("export() warns about a missing certificate only when signing Windows 
 # --- export(): multi-app suite ---
 
 test_that("export() resolves suite paths against the suite root", {
+  local_no_electron_lookup()
   suite <- withr::local_tempdir()
   for (id in c("dash", "admin")) {
     fs::dir_create(fs::path(suite, "apps", id))
@@ -467,6 +479,7 @@ test_that("export() resolves suite paths against the suite root", {
 # --- build_electron_app() ---
 
 test_that("a config passed to build_electron_app() uses the working directory", {
+  local_no_electron_lookup()
   app_dir <- withr::local_tempdir()
   writeLines("<html></html>", fs::path(app_dir, "index.html"))
   wd <- withr::local_tempdir()
@@ -495,6 +508,7 @@ test_that("a config passed to build_electron_app() uses the working directory", 
 # --- app_check() ---
 
 test_that("app_check() looks up configured files in the app directory", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     icon = "branding/icon.png",
     splash = list(image = "branding/logo.png"),
@@ -514,6 +528,7 @@ test_that("app_check() looks up configured files in the app directory", {
 })
 
 test_that("app_check() fails when the configured icon does not exist", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(icons = list(linux = "icons/missing.png")))
   wd <- withr::local_tempdir()
   write_png(fs::path(wd, "icons", "missing.png"))
@@ -525,6 +540,7 @@ test_that("app_check() fails when the configured icon does not exist", {
 })
 
 test_that("app_check() warns about the platforms the icon is too small for", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(icon = "branding/icon.png"))
   fs::dir_create(fs::path(appdir, "branding"))
   fs::file_copy(local_png_icon(128), fs::path(appdir, "branding", "icon.png"))
@@ -547,6 +563,7 @@ test_that("app_check() warns about the platforms the icon is too small for", {
 })
 
 test_that("app_check() warns about the icons entries export() leaves out", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     icons = list(linux = "icons/icon.png", win = "icons/icon.ico")
   ))
@@ -563,6 +580,7 @@ test_that("app_check() warns about the icons entries export() leaves out", {
 })
 
 test_that("app_check() reports a missing certificate when signing Windows builds", {
+  local_no_electron_lookup()
   appdir <- local_config_app(list(
     signing = list(win = list(certificate_file = "certs/missing.pfx"))
   ))

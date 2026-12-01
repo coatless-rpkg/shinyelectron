@@ -8,6 +8,9 @@ MANIFEST_SCHEMA_VERSION <- "2"
 # The only place the minimum is written in code.
 NODE_MIN_VERSION <- "22.12.0"
 
+# Electron supports only its newest three major versions.
+ELECTRON_SUPPORTED_MAJORS <- 3L
+
 #' Default configuration values for shinyelectron
 #'
 #' A list containing all default values used when no configuration file

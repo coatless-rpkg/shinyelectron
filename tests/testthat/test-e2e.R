@@ -13,8 +13,9 @@ skip_if_not(nzchar(Sys.which("npm")), "npm not available")
 # --- shinylive strategy, R ---
 
 test_that("e2e: r-shiny + shinylive full build produces working Electron app", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(h1('E2E')), server=function(i,o){})",
              file.path(d, "app.R"))
 
@@ -49,8 +50,9 @@ test_that("e2e: r-shiny + shinylive full build produces working Electron app", {
 # --- r-shiny system full build ---
 
 test_that("e2e: r-shiny system full build produces working Electron app", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines(c("library(shiny)", "library(ggplot2)",
                "shinyApp(ui=fluidPage(h1('E2E')), server=function(i,o){})"),
              file.path(d, "app.R"))
@@ -87,8 +89,9 @@ test_that("e2e: r-shiny system full build produces working Electron app", {
 # --- r-shiny container full build ---
 
 test_that("e2e: r-shiny container full build embeds Dockerfile", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(d, "app.R"))
 
@@ -117,8 +120,9 @@ test_that("e2e: r-shiny container full build embeds Dockerfile", {
 # --- py-shiny system full build ---
 
 test_that("e2e: py-shiny system full build produces working Electron app", {
+  local_no_electron_lookup()
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(ui.h1('E2E')),None)",
              file.path(d, "app.py"))
   writeLines("shiny", file.path(d, "requirements.txt"))
@@ -143,9 +147,10 @@ test_that("e2e: py-shiny system full build produces working Electron app", {
 # --- shinylive strategy, Python ---
 
 test_that("e2e: py-shiny + shinylive full build produces working Electron app", {
+  local_no_electron_lookup()
   skip_if_not(py_shinylive_available(), "Python shinylive CLI not available")
   d <- tempfile(); dir.create(d); o <- tempfile()
-  on.exit(unlink(c(d, o), TRUE))
+  on.exit(unlink(c(d, o), TRUE), add = TRUE)
   writeLines("from shiny import App, ui\napp=App(ui.page_fluid(ui.h1('E2E')),None)",
              file.path(d, "app.py"))
 
@@ -166,6 +171,7 @@ test_that("e2e: py-shiny + shinylive full build produces working Electron app", 
 # --- Electron app launch test ---
 
 test_that("e2e: r-shiny native Electron app starts and emits lifecycle events", {
+  local_no_electron_lookup()
   skip_if_not(nzchar(Sys.which("npx")), "npx not available")
 
   d <- tempfile(); dir.create(d); o <- tempfile()
@@ -174,7 +180,7 @@ test_that("e2e: r-shiny native Electron app starts and emits lifecycle events", 
   # ~/Library/Application Support, %APPDATA% or ~/.config. Every run would
   # leave a new one there, so --user-data-dir points Electron at `u` instead.
   u <- tempfile("user-data-")
-  on.exit(unlink(c(d, o, u), TRUE))
+  on.exit(unlink(c(d, o, u), TRUE), add = TRUE)
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(h1('Launch')), server=function(i,o){})",
              file.path(d, "app.R"))
 

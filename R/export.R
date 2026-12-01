@@ -234,6 +234,7 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
   if (build) {
     check_single_target(runtime_strategy, targets$platform, targets$arch,
                         from_config = targets$from_config)
+    warn_if_electron_unsupported(config)
   }
 
   # Local R packages only go into a bundled R library. Resolve them against

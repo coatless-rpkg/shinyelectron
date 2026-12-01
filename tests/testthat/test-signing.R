@@ -290,6 +290,7 @@ test_that("validate_signing_config warns that notarization is skipped without cr
 })
 
 test_that("validate_signing_config follows its sign argument over signing.sign", {
+  local_no_electron_lookup()
   local_notarization_env()
 
   # export(sign = TRUE) signs even when the config leaves signing.sign off
@@ -399,6 +400,7 @@ test_that("validate_signing_config is silent when sign is FALSE", {
 })
 
 test_that("validate_signing_config is silent with complete macOS config", {
+  local_no_electron_lookup()
   config <- list(signing = list(
     sign = TRUE,
     mac = list(
@@ -450,6 +452,7 @@ local_recorded_build <- function(env = parent.frame()) {
 }
 
 test_that("export() passes signing.mac.team_id to electron-builder as APPLE_TEAM_ID", {
+  local_no_electron_lookup()
   # macOS targets build only on a Mac; pretend to be one on other hosts.
   local_mocked_bindings(detect_current_platform = function() "mac")
   appdir <- local_signing_app(mac_signing_config(team_id = "TEAM123456"))
@@ -468,6 +471,7 @@ test_that("export() passes signing.mac.team_id to electron-builder as APPLE_TEAM
 })
 
 test_that("export(sign = TRUE) checks credentials without signing.sign in the config", {
+  local_no_electron_lookup()
   # macOS targets build only on a Mac; pretend to be one on other hosts.
   local_mocked_bindings(detect_current_platform = function() "mac")
   appdir <- local_signing_app(list(signing = list(
@@ -488,6 +492,7 @@ test_that("export(sign = TRUE) checks credentials without signing.sign in the co
 })
 
 test_that("app_check(sign = TRUE) checks credentials without signing.sign in the config", {
+  local_no_electron_lookup()
   appdir <- local_signing_app(list(signing = list(
     mac = list(identity = "Developer ID Application: Test")
   )))
