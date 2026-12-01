@@ -1,7 +1,11 @@
 // Resource usage arithmetic for the Help > Resource Usage window. Plain
 // functions with no Electron dependency, so they can be unit tested under
 // Node.js. This part reads process listings, adds up a process tree, turns
-// two readings into a CPU percentage and words the result.
+// two readings into a CPU percentage and words the result. The process
+// reader runs the commands behind a reading and stops all of them on close.
+
+const childProcess = require('child_process');
+const path = require('path');
 
 const LINUX_TICKS_PER_SECOND = 100;
 const REFRESH_MS = 2000;
@@ -284,6 +288,231 @@ function buildView({ uptimeSeconds, shell, server }) {
   return { uptime: formatUptime(uptimeSeconds), rows };
 }
 
+const WINDOWS_SCRIPT = [
+  'while ($null -ne [Console]::In.ReadLine()) {',
+  '  $rows = @()',
+  "  $rows = foreach ($p in Get-CimInstance -Query 'SELECT ProcessId, ParentProcessId, WorkingSetSize, UserModeTime, KernelModeTime, CreationDate FROM Win32_Process') {",
+  '    $created = if ($p.CreationDate) { [long]($p.CreationDate.ToFileTimeUtc() / 10000) } else { 0 }',
+  "    '{0} {1} {2} {3} {4} {5}' -f $p.ProcessId, $p.ParentProcessId, $p.WorkingSetSize, $p.UserModeTime, $p.KernelModeTime, $created",
+  '  }',
+  '  [Console]::Out.Write(($rows -join "`n") + "`nEND`n")',
+  '  [Console]::Out.Flush()',
+  '}'
+].join('\n');
+
+/**
+ * The command a reader starts on Windows to reach the process data: Windows
+ * PowerShell 5.1 answering each line on its stdin with one line per process,
+ * `pid ppid workingSet user100ns kernel100ns createdMs`, then `END`, and
+ * quitting when its stdin closes. A reader given another command reads
+ * whatever process data that command prints in the same lines.
+ * @type {{command: string, args: string[]}}
+ */
+const WINDOWS_HELPER = {
+  command: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+  args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WINDOWS_SCRIPT, 'utf16le').toString('base64')]
+};
+
+const PS_ARGS = ['-A', '-o', 'pid=,ppid=,rss=,time='];
+// How long a command or a helper reply may take.
+const TIMEOUT_MS = 10000;
+// The first reply from a new Windows helper also covers Windows PowerShell
+// starting cold, loading its CIM module and running its first query, which
+// on a slow or heavily scanned machine can take longer than 10 s every time.
+// Held to 10 s, each reading would start a new helper and kill it, and none
+// would ever arrive.
+const FIRST_REPLY_TIMEOUT_MS = 30000;
+const RUN_MAX_BUFFER = 16 * MiB;
+const LINUX_FILES_AT_ONCE = 64;
+
+const closedError = () => new Error('The resource usage reader is closed');
+
+// A /proc file read that fails with one of these: the process has gone.
+const GONE_CODES = new Set(['ENOENT', 'ESRCH']);
+// Permission denied: the process belongs to someone else (as under
+// hidepid=1), so it cannot be one this app started. On the server's own
+// process it means the reader itself is blocked, so that reading fails.
+const DENIED_CODES = new Set(['EPERM', 'EACCES']);
+
+/** `fn` over `items`, at most `size` calls in flight, results in order. */
+async function mapInBatches(items, size, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+  }
+  return out;
+}
+
+/**
+ * Read process trees and run commands, owning every process this starts.
+ * The options choose whose process data the reader reads and how it reaches
+ * it, so the reader can run against another platform's data. The shell
+ * passes none of them.
+ * @param {Object} [options]
+ * @param {string} [options.platform] - Which platform's rules to follow:
+ *   'linux' reads `/proc`, 'win32' asks the Windows helper, any other runs
+ *   `/bin/ps` as on macOS.
+ * @param {{readdir: Function, readFile: Function}} [options.fsp] - The file
+ *   system `/proc` is read from, shaped like `fs.promises`.
+ * @param {{command: string, args: string[]}} [options.windowsHelper] - The
+ *   helper command Windows readings come from; see `WINDOWS_HELPER`.
+ * @returns {{
+ *   tree: function(number): Promise<{cpuSeconds: Object<string, number>, memoryBytes: number}|null>,
+ *   run: function(string, string[], {env?: Object}=): Promise<string>,
+ *   close: function(): void
+ * }} `tree(rootPid)` adds up a process and its descendants, null when it is
+ *   not running. `run()` resolves with a command's stdout. `close()` stops
+ *   every command and the helper; a reading in flight and every later call
+ *   reject.
+ */
+function createProcessReader({ platform = process.platform, fsp = require('fs').promises, windowsHelper = WINDOWS_HELPER } = {}) {
+  const abort = new AbortController();
+  let closed = false;
+  let helper = null;
+  let windowsTurn = Promise.resolve();
+
+  function run(command, args, { env } = {}) {
+    if (closed) return Promise.reject(closedError());
+    return new Promise((resolve, reject) => {
+      childProcess.execFile(command, args,
+        { env, timeout: TIMEOUT_MS, signal: abort.signal, windowsHide: true, maxBuffer: RUN_MAX_BUFFER },
+        (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    });
+  }
+
+  // A process that has gone, or another user's, gives null and is skipped;
+  // any other read error, and any error listing /proc, rejects, so a process
+  // is never dropped by accident.
+  async function readLinux(rootPid) {
+    const root = String(rootPid);
+    const read = (pid, name, parse) => fsp.readFile(`/proc/${pid}/${name}`, 'utf8').then(parse, (err) => {
+      const code = err && err.code;
+      if (GONE_CODES.has(code) || (DENIED_CODES.has(code) && pid !== root)) return null;
+      throw err;
+    });
+    const readAll = (pids, name, parse) =>
+      mapInBatches(pids, LINUX_FILES_AT_ONCE, (pid) => read(pid, name, parse));
+    const pids = (await fsp.readdir('/proc')).filter((name) => /^\d+$/.test(name));
+    const stats = await readAll(pids, 'stat', parseLinuxStat);
+    const found = sumTree(stats.filter(Boolean).map((p) => ({ ...p, memoryBytes: 0 })), rootPid);
+    if (!found) return null;
+    const members = Object.keys(found.cpuSeconds);
+    const rss = await readAll(members, 'status', parseLinuxRss);
+    const cpuSeconds = {};
+    let memoryBytes = 0;
+    members.forEach((pid, i) => {
+      if (rss[i] === null) return;
+      cpuSeconds[pid] = found.cpuSeconds[pid];
+      memoryBytes += rss[i];
+    });
+    return String(rootPid) in cpuSeconds ? { cpuSeconds, memoryBytes } : null;
+  }
+
+  // Fails the waiting request, if any, and makes sure the helper is gone.
+  // The next reading starts a new helper.
+  function stopHelper(h, err) {
+    if (h.stopped) return;
+    h.stopped = true;
+    if (helper === h) helper = null;
+    clearTimeout(h.timer);
+    const waiting = h.waiting;
+    h.waiting = null;
+    if (waiting) waiting.reject(err);
+    if (h.child.stdin) h.child.stdin.end();
+    h.child.kill();
+  }
+
+  // Every event that could fail is listened to, since an unheard 'error'
+  // would reach the shell's uncaught exception handler and quit the app.
+  function startHelper() {
+    const child = childProcess.spawn(windowsHelper.command, windowsHelper.args,
+      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const h = { child, lines: [], rest: '', waiting: null, timer: null, asked: false, stopped: false };
+    child.on('error', (err) => stopHelper(h, err));
+    child.on('close', (code, signal) =>
+      stopHelper(h, new Error(`The resource usage helper stopped (${signal || `exit code ${code}`})`)));
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      if (stream) stream.on('error', (err) => stopHelper(h, err));
+    }
+    if (child.stderr) child.stderr.resume();
+    if (child.stdout) {
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        const lines = (h.rest + chunk).split('\n');
+        h.rest = lines.pop();
+        for (const line of lines.map((l) => l.trim())) {
+          if (line !== 'END') {
+            h.lines.push(line);
+            continue;
+          }
+          const reply = h.lines.join('\n');
+          h.lines = [];
+          clearTimeout(h.timer);
+          const waiting = h.waiting;
+          h.waiting = null;
+          if (waiting) waiting.resolve(reply);
+        }
+      });
+    }
+    return h;
+  }
+
+  // A helper that does not answer in time is stopped, so the next reading
+  // starts a new one. Its first request gets longer. The timer alone never
+  // keeps the app running.
+  function askHelper() {
+    if (closed) throw closedError();
+    if (!helper) helper = startHelper();
+    const h = helper;
+    const limit = h.asked ? TIMEOUT_MS : FIRST_REPLY_TIMEOUT_MS;
+    h.asked = true;
+    return new Promise((resolve, reject) => {
+      h.waiting = { resolve, reject };
+      h.timer = setTimeout(() => stopHelper(h,
+        new Error(`The resource usage helper did not answer within ${limit / 1000} s`)), limit);
+      h.timer.unref();
+      if (h.child.stdin) h.child.stdin.write('\n');
+    });
+  }
+
+  // One request at a time: each waits for the one before it to settle. A
+  // real list always holds the helper itself, so an empty one is a failure.
+  function readWindows(rootPid) {
+    const reading = windowsTurn.then(askHelper);
+    windowsTurn = reading.catch(() => {});
+    return reading.then((reply) => {
+      const processes = parseWindowsProcesses(reply);
+      if (processes.length === 0) throw new Error('The Windows process list came back empty');
+      return sumTree(processes, rootPid);
+    });
+  }
+
+  function readTree(rootPid) {
+    if (platform === 'linux') return readLinux(rootPid);
+    if (platform === 'win32') return readWindows(rootPid);
+    return run('/bin/ps', PS_ARGS, { env: { ...process.env, LC_ALL: 'C' } })
+      .then((stdout) => sumTree(parseDarwinPs(stdout), rootPid));
+  }
+
+  // Nothing read after close() is handed back, on any platform.
+  function tree(rootPid) {
+    if (closed) return Promise.reject(closedError());
+    return readTree(rootPid).then((result) => {
+      if (closed) throw closedError();
+      return result;
+    });
+  }
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    abort.abort();
+    if (helper) stopHelper(helper, closedError());
+  }
+
+  return { tree, run, close };
+}
+
 module.exports = {
   parseCpuTime,
   parseDarwinPs,
@@ -299,5 +528,7 @@ module.exports = {
   formatCpu,
   formatMemory,
   buildView,
+  createProcessReader,
+  WINDOWS_HELPER,
   REFRESH_MS
 };

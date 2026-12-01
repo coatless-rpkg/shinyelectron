@@ -1,6 +1,10 @@
 // tests/js/resource-usage.test.js
 const test = require('node:test');
 const assert = require('node:assert');
+const childProcess = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const usage = require('../../inst/electron/backends/resource-usage');
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
@@ -203,4 +207,490 @@ test('wording: bad numbers give blanks, never NaN, Infinity or negatives', () =>
     server: { label: 'R server', running: true, cpuPercent: 2, memoryBytes: NaN } });
   assert.deepStrictEqual(half.rows[2], { key: 'total', label: 'Total', cpu: '3.0 %', memory: '' });
   assert.strictEqual(usage.REFRESH_MS, 2000);
+});
+
+// Process reader. Tests that start processes close the reader in `finally`,
+// and `soon()` turns a reading that never settles into a failure, so a
+// failing test still reaches its `finally` and leaves nothing running.
+const scratch = [];
+test.after(() => { for (const dir of scratch) fs.rmSync(dir, { recursive: true, force: true }); });
+const tmpFile = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-test-'));
+  scratch.push(dir);
+  return path.join(dir, 'pids');
+};
+const pidsIn = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(Number) : []);
+// Taken before any test mocks timers, so the waiting below stays real.
+const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = require('node:timers');
+const delay = (ms) => new Promise((resolve) => realSetTimeout(resolve, ms));
+async function gone(pid) {
+  for (let waited = 0; waited <= 5000; waited += 100) {
+    try { process.kill(pid, 0); } catch { return true; }
+    await delay(100);
+  }
+  return false;
+}
+async function waitForPids(file, count = 1) {
+  for (let waited = 0; waited <= 5000; waited += 20) {
+    if (pidsIn(file).length >= count) return pidsIn(file);
+    await delay(20);
+  }
+  throw new assert.AssertionError({ message: `fewer than ${count} processes recorded in ${file}` });
+}
+function soon(promise, ms = 5000) {
+  const timer = {};
+  const late = new Promise((resolve, reject) => {
+    timer.id = realSetTimeout(() => reject(new assert.AssertionError({ message: `still waiting after ${ms} ms` })), ms);
+  });
+  return Promise.race([promise, late]).finally(() => realClearTimeout(timer.id));
+}
+// The reason a promise rejects; fails if it resolves or takes too long.
+async function rejection(promise) {
+  const outcome = await soon(promise.then((value) => ({ value }), (reason) => ({ reason })));
+  assert.ok('reason' in outcome, `expected a rejection, got ${JSON.stringify(outcome.value)}`);
+  return outcome.reason;
+}
+// Anything that would reach the shell's uncaught exception handler.
+function watchUncaught() {
+  const raised = [];
+  const record = (err) => raised.push(err);
+  process.on('uncaughtException', record);
+  process.on('unhandledRejection', record);
+  return { raised, stop() { process.off('uncaughtException', record); process.off('unhandledRejection', record); } };
+}
+const windowsReader = (script, file) => usage.createProcessReader({
+  platform: 'win32', windowsHelper: { command: process.execPath, args: ['-e', script, file] }
+});
+const REPLY = `${JSON.stringify(WINDOWS_LIST)} + '\\nEND\\n'`;
+const RECORD_PID = "require('fs').appendFileSync(process.argv[1], process.pid + '\\n');";
+
+test('createProcessReader: close() kills a command still running', async () => {
+  const reader = usage.createProcessReader();
+  const file = tmpFile();
+  try {
+    const running = reader.run(process.execPath, ['-e', `${RECORD_PID} setInterval(() => {}, 1000)`, file]);
+    const [pid] = await waitForPids(file);
+    reader.close();
+    await assert.rejects(running);
+    assert.ok(await gone(pid));
+    await assert.rejects(reader.run(process.execPath, ['-e', '']));
+  } finally {
+    reader.close();
+  }
+});
+
+test('createProcessReader: Linux reads /proc and skips a process that is gone', async () => {
+  const files = { '/proc/4200/stat': LINUX_STAT[4200], '/proc/4242/stat': LINUX_STAT[4242], '/proc/4250/stat': LINUX_STAT[4250],
+    '/proc/4242/status': 'VmRSS:\t 1433600 kB\n', '/proc/4250/status': 'VmRSS:\t 81920 kB\n' };
+  const fsp = {
+    readdir: async () => ['1', '4200', '4242', '4250', '4999', 'self', 'uptime'],
+    readFile: async (f) => { if (f in files) return files[f]; throw Object.assign(new Error(f), { code: 'ENOENT' }); }
+  };
+  const reader = usage.createProcessReader({ platform: 'linux', fsp });
+  const tree = await reader.tree(4242);
+  assert.deepStrictEqual(ids(tree), ['4242', '4250']);
+  assert.strictEqual(tree.memoryBytes, (1433600 + 81920) * 1024);
+  assert.strictEqual(await reader.tree(4999), null);
+  reader.close();
+});
+
+test('createProcessReader: Linux counts a process whose status cannot be read as gone', async () => {
+  const stats = { '/proc/4242/stat': LINUX_STAT[4242], '/proc/4250/stat': LINUX_STAT[4250] };
+  const fspWith = (files) => ({
+    readdir: async () => ['4242', '4250'],
+    readFile: async (f) => { if (f in files) return files[f]; throw Object.assign(new Error(f), { code: 'ENOENT' }); }
+  });
+  const workerGone = usage.createProcessReader({ platform: 'linux', fsp: fspWith({ ...stats, '/proc/4242/status': 'VmRSS:\t 1024 kB\n' }) });
+  assert.deepStrictEqual(await workerGone.tree(4242), { cpuSeconds: { 4242: 12.9 }, memoryBytes: 1024 * 1024 });
+  const rootGone = usage.createProcessReader({ platform: 'linux', fsp: fspWith({ ...stats, '/proc/4250/status': 'VmRSS:\t 1024 kB\n' }) });
+  assert.strictEqual(await rootGone.tree(4242), null);
+});
+
+const LINUX_FILES = { '/proc/4242/stat': LINUX_STAT[4242], '/proc/4250/stat': LINUX_STAT[4250],
+  '/proc/4242/status': 'VmRSS:\t 1433600 kB\n', '/proc/4250/status': 'VmRSS:\t 81920 kB\n' };
+// A /proc stand-in with the server and its worker, where reading a file named in `failing` throws that code.
+const linuxFsp = (failing = {}) => ({
+  readdir: async () => ['4242', '4250'],
+  readFile: async (f) => {
+    if (f in failing) throw Object.assign(new Error(f), { code: failing[f] });
+    if (f in LINUX_FILES) return LINUX_FILES[f];
+    throw Object.assign(new Error(f), { code: 'ENOENT' });
+  }
+});
+
+test('createProcessReader: Linux counts only a missing process as gone, and any other read error rejects', async () => {
+  const read = (failing) => usage.createProcessReader({ platform: 'linux', fsp: linuxFsp(failing) }).tree(4242);
+  assert.deepStrictEqual(ids(await read({ '/proc/4250/stat': 'ESRCH' })), ['4242']);
+  assert.deepStrictEqual(ids(await read({ '/proc/4250/status': 'ESRCH' })), ['4242']);
+  await assert.rejects(read({ '/proc/4250/stat': 'EMFILE' }), { code: 'EMFILE' });
+  await assert.rejects(read({ '/proc/4242/status': 'EIO' }), { code: 'EIO' });
+  const unlisted = { ...linuxFsp(), readdir: async () => { throw Object.assign(new Error('/proc'), { code: 'EPERM' }); } };
+  await assert.rejects(usage.createProcessReader({ platform: 'linux', fsp: unlisted }).tree(4242), { code: 'EPERM' });
+});
+
+test('createProcessReader: Linux skips processes it may not read, as under hidepid=1, but not the server itself', async () => {
+  // Every process but the server and its worker belongs to someone else.
+  const fsp = {
+    readdir: async () => ['1', '300', '4200', '4242', '4250', '4300'],
+    readFile: async (f) => {
+      if (f in LINUX_FILES) return LINUX_FILES[f];
+      throw Object.assign(new Error(f), { code: f.startsWith('/proc/300/') ? 'EACCES' : 'EPERM' });
+    }
+  };
+  const tree = await usage.createProcessReader({ platform: 'linux', fsp }).tree(4242);
+  assert.deepStrictEqual(ids(tree), ['4242', '4250']);
+  assert.strictEqual(tree.memoryBytes, (1433600 + 81920) * 1024);
+  const read = (failing) => usage.createProcessReader({ platform: 'linux', fsp: linuxFsp(failing) }).tree(4242);
+  assert.deepStrictEqual(ids(await read({ '/proc/4250/status': 'EACCES' })), ['4242']);
+  // The server is this app's own process: denied there means the reader is blocked, not that it stopped.
+  for (const file of ['/proc/4242/stat', '/proc/4242/status']) {
+    for (const code of ['EPERM', 'EACCES']) await assert.rejects(read({ [file]: code }), { code }, `${code} on ${file}`);
+    for (const code of ['ENOENT', 'ESRCH']) assert.strictEqual(await read({ [file]: code }), null, `${code} on ${file}`);
+  }
+});
+
+test('createProcessReader: Linux reads at most 64 files at a time', async () => {
+  const pids = Array.from({ length: 500 }, (_, i) => String(5000 + i));
+  const reads = { now: 0, most: 0, total: 0 };
+  const fsp = {
+    readdir: async () => pids,
+    readFile: async (f) => {
+      reads.now += 1;
+      reads.total += 1;
+      reads.most = Math.max(reads.most, reads.now);
+      await new Promise((resolve) => setImmediate(resolve));
+      reads.now -= 1;
+      if (f === '/proc/5000/stat') return LINUX_STAT[4242].replace(/^4242/, '5000');
+      if (f === '/proc/5000/status') return 'VmRSS:\t 1024 kB\n';
+      throw Object.assign(new Error(f), { code: 'ENOENT' });
+    }
+  };
+  const tree = await usage.createProcessReader({ platform: 'linux', fsp }).tree(5000);
+  assert.deepStrictEqual(tree, { cpuSeconds: { 5000: 12.9 }, memoryBytes: 1024 * 1024 });
+  assert.strictEqual(reads.total, 501);
+  assert.ok(reads.most > 1 && reads.most <= 64, `${reads.most} reads at once`);
+});
+
+test('createProcessReader: a Linux reading in flight at close() rejects', async () => {
+  const listing = {};
+  const fsp = { ...linuxFsp(), readdir: () => new Promise((resolve) => { listing.done = resolve; }) };
+  const reader = usage.createProcessReader({ platform: 'linux', fsp });
+  const reading = rejection(reader.tree(4242));
+  reader.close();
+  listing.done(['4242', '4250']);
+  assert.match((await reading).message, /closed/);
+});
+
+test('createProcessReader: Windows keeps one helper for every reading and close() ends it', async () => {
+  const file = tmpFile();
+  const helper = `${RECORD_PID} require('readline').createInterface({ input: process.stdin })
+    .on('line', () => process.stdout.write(${JSON.stringify(WINDOWS_LIST)} + '\\nEND\\n'));`;
+  const reader = usage.createProcessReader({ platform: 'win32', windowsHelper: { command: process.execPath, args: ['-e', helper, file] } });
+  try {
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    near((await soon(reader.tree(4242))).cpuSeconds[4242], 754.56);
+    assert.strictEqual(pidsIn(file).length, 1);
+    reader.close();
+    assert.ok(await gone(pidsIn(file)[0]));
+  } finally {
+    reader.close();
+  }
+});
+
+test('createProcessReader: finds this process and its child on this machine', async () => {
+  const reader = usage.createProcessReader();
+  const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  try {
+    const tree = await reader.tree(process.pid);
+    assert.ok(ids(tree).includes(String(process.pid)) && ids(tree).includes(String(child.pid)));
+    assert.ok(tree.memoryBytes > 0);
+  } finally {
+    reader.close();
+    child.kill();
+  }
+});
+
+test('createProcessReader: a Windows helper that cannot be started fails every reading', async () => {
+  const watch = watchUncaught();
+  const missing = path.join(path.dirname(tmpFile()), 'no-such-helper');
+  const reader = usage.createProcessReader({ platform: 'win32', windowsHelper: { command: missing, args: [] } });
+  try {
+    assert.strictEqual((await rejection(reader.tree(4242))).code, 'ENOENT');
+    assert.strictEqual((await rejection(reader.tree(4242))).code, 'ENOENT');
+    await delay(100);
+    assert.deepStrictEqual(watch.raised, []);
+  } finally {
+    reader.close();
+    watch.stop();
+  }
+});
+
+test('createProcessReader: a Windows helper that dies fails the reading and the next one starts a new helper', async () => {
+  const file = tmpFile();
+  // Every helper answers once and exits, so the second reading is sent to one that has gone.
+  const helper = `${RECORD_PID} require('readline').createInterface({ input: process.stdin })
+    .on('line', () => { require('fs').writeSync(1, ${REPLY}); process.exit(0); });`;
+  const watch = watchUncaught();
+  const reader = windowsReader(helper, file);
+  try {
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    await rejection(reader.tree(4242));
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    assert.strictEqual(pidsIn(file).length, 2);
+    for (const pid of pidsIn(file)) assert.ok(await gone(pid));
+    await delay(100);
+    assert.deepStrictEqual(watch.raised, []);
+  } finally {
+    reader.close();
+    watch.stop();
+  }
+});
+
+test('createProcessReader: a Windows helper that stops reading its stdin is stopped and replaced', async () => {
+  const file = tmpFile();
+  // Reads one request, closes its stdin, then answers and keeps running, so by the
+  // time its reply arrives the next request cannot be written.
+  const helper = `${RECORD_PID} const fs = require('fs'); fs.readSync(0, Buffer.alloc(1)); fs.closeSync(0);
+    fs.writeSync(1, ${REPLY}); setInterval(() => {}, 1000);`;
+  const watch = watchUncaught();
+  const reader = windowsReader(helper, file);
+  try {
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    const [first] = await waitForPids(file);
+    assert.strictEqual((await rejection(reader.tree(4242))).code, 'EPIPE');
+    assert.ok(await gone(first));
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    const [, second] = await waitForPids(file, 2);
+    reader.close();
+    assert.ok(await gone(second));
+    assert.deepStrictEqual(watch.raised, []);
+  } finally {
+    reader.close();
+    watch.stop();
+  }
+});
+
+test('createProcessReader: close() during a Windows reading fails it and the one queued behind it', async () => {
+  const file = tmpFile();
+  // Replies only once it is told to stop, and 200 ms later, so its reply arrives well after close().
+  const late = `() => setTimeout(() => { require('fs').writeSync(1, ${REPLY}); process.exit(0); }, 200)`;
+  const helper = `process.on('SIGTERM', ${late}); process.stdin.on('data', () => {}).on('end', ${late}); ${RECORD_PID}`;
+  const watch = watchUncaught();
+  const reader = windowsReader(helper, file);
+  try {
+    const both = [reader.tree(4242), reader.tree(4242)].map(rejection);
+    const [pid] = await waitForPids(file);
+    reader.close();
+    await new Promise((resolve) => setImmediate(resolve));
+    const pending = Symbol('pending');
+    assert.notStrictEqual(await Promise.race([both[0], pending]), pending, 'close() fails the reading at once');
+    for (const reason of await Promise.all(both)) assert.match(reason.message, /closed/);
+    assert.ok(await gone(pid));
+    await delay(100);
+    assert.deepStrictEqual(pidsIn(file), [pid]);
+    assert.deepStrictEqual(watch.raised, []);
+    assert.match((await rejection(reader.tree(4242))).message, /closed/);
+  } finally {
+    reader.close();
+    watch.stop();
+  }
+});
+
+// Whether a promise is still unsettled once everything already due has run.
+async function stillPending(promise) {
+  await new Promise((resolve) => setImmediate(resolve));
+  const pending = Symbol('pending');
+  return (await Promise.race([promise, pending])) === pending;
+}
+
+test('createProcessReader: a new Windows helper that never answers is stopped after 30 s and replaced', async (t) => {
+  const file = tmpFile();
+  // The first helper reads its request and never answers; any later one answers.
+  const helper = `${RECORD_PID} const first = require('fs').readFileSync(process.argv[1], 'utf8').trim().split('\\n').length === 1;
+    require('readline').createInterface({ input: process.stdin }).on('line', () => { if (!first) process.stdout.write(${REPLY}); });`;
+  const reader = windowsReader(helper, file);
+  try {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const reading = rejection(reader.tree(4242));
+    const [first] = await waitForPids(file);
+    t.mock.timers.tick(10000);
+    assert.ok(await stillPending(reading), 'a cold start gets more than 10 s');
+    t.mock.timers.tick(19999);
+    assert.ok(await stillPending(reading));
+    t.mock.timers.tick(1);
+    assert.match((await reading).message, /did not answer within 30 s/);
+    assert.ok(await gone(first));
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    t.mock.timers.tick(30000); // an answered request leaves no time limit running
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    assert.strictEqual(pidsIn(file).length, 2);
+    t.mock.timers.reset();
+    const timers = t.mock.method(globalThis, 'setTimeout');
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    assert.strictEqual(pidsIn(file).length, 2);
+    const limit = timers.mock.calls.find((call) => call.arguments[1] === 10000);
+    assert.ok(limit && !limit.result.hasRef(), 'the time limit does not keep the process alive');
+    reader.close();
+    assert.ok(await gone(pidsIn(file)[1]));
+  } finally {
+    reader.close();
+  }
+});
+
+test('createProcessReader: a Windows helper that answered once and then goes silent is stopped after 10 s', async (t) => {
+  const file = tmpFile();
+  // Every helper answers its first request only.
+  const helper = `${RECORD_PID} let asked = 0;
+    require('readline').createInterface({ input: process.stdin }).on('line', () => { if (asked++ === 0) process.stdout.write(${REPLY}); });`;
+  const reader = windowsReader(helper, file);
+  try {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    const reading = rejection(reader.tree(4242));
+    await delay(50); // let the request reach the helper
+    t.mock.timers.tick(9999);
+    assert.ok(await stillPending(reading));
+    t.mock.timers.tick(1);
+    assert.match((await reading).message, /did not answer within 10 s/);
+    assert.ok(await gone(pidsIn(file)[0]));
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    assert.strictEqual(pidsIn(file).length, 2);
+    reader.close();
+    assert.ok(await gone(pidsIn(file)[1]));
+  } finally {
+    reader.close();
+  }
+});
+
+test('createProcessReader: an empty Windows process list rejects and keeps the helper', async () => {
+  const file = tmpFile();
+  const helper = `${RECORD_PID} require('readline').createInterface({ input: process.stdin }).on('line', () => process.stdout.write('END\\n'));`;
+  const reader = windowsReader(helper, file);
+  try {
+    assert.match((await rejection(reader.tree(4242))).message, /process list came back empty/);
+    assert.match((await rejection(reader.tree(4242))).message, /process list came back empty/);
+    assert.strictEqual(pidsIn(file).length, 1);
+    reader.close();
+    assert.ok(await gone(pidsIn(file)[0]));
+  } finally {
+    reader.close();
+  }
+});
+
+test('createProcessReader: a Windows list without the root process is null', async () => {
+  const file = tmpFile();
+  const helper = `${RECORD_PID} require('readline').createInterface({ input: process.stdin }).on('line', () => process.stdout.write(${REPLY}));`;
+  const reader = windowsReader(helper, file);
+  try {
+    assert.strictEqual(await soon(reader.tree(9999)), null);
+  } finally {
+    reader.close();
+  }
+  assert.ok(await gone(pidsIn(file)[0]));
+});
+
+test('createProcessReader: a Windows reply split across chunks, with CRLF line ends', async () => {
+  const file = tmpFile();
+  const reply = `${WINDOWS_LIST}\r\nEND\r\n`;
+  const midRow = reply.indexOf('1503238553') + 4;
+  const pieces = [reply.slice(0, midRow), reply.slice(midRow, -3), reply.slice(-3)]; // ...EN | D\r\n
+  assert.deepStrictEqual([pieces[1].slice(-2), pieces[2]], ['EN', 'D\r\n']);
+  const helper = `${RECORD_PID} const pieces = ${JSON.stringify(pieces)};
+    require('readline').createInterface({ input: process.stdin })
+      .on('line', () => pieces.forEach((piece, i) => setTimeout(() => process.stdout.write(piece), i * 50)));`;
+  const reader = windowsReader(helper, file);
+  try {
+    for (let i = 0; i < 2; i += 1) {
+      const tree = await soon(reader.tree(4242));
+      assert.deepStrictEqual(ids(tree), ['4242', '4250']);
+      near(tree.cpuSeconds[4242], 754.56);
+      near(tree.cpuSeconds[4250], 62);
+      assert.strictEqual(tree.memoryBytes, 1503238553 + 83886080);
+    }
+  } finally {
+    reader.close();
+  }
+  assert.ok(await gone(pidsIn(file)[0]));
+});
+
+test('createProcessReader: two Windows readings at once each get their own reply from one helper', async () => {
+  const file = tmpFile();
+  const later = WINDOWS_LIST.replace('600000000 20000000', '700000000 20000000');
+  // Answers after a pause, and quits if a second request arrives before the first is answered.
+  const helper = `${RECORD_PID} const replies = ${JSON.stringify([WINDOWS_LIST, later])}; let busy = false;
+    require('readline').createInterface({ input: process.stdin }).on('line', () => {
+      if (busy) process.exit(3);
+      busy = true;
+      setTimeout(() => { busy = false; process.stdout.write(replies.shift() + '\\nEND\\n'); }, 100);
+    });`;
+  const reader = windowsReader(helper, file);
+  try {
+    const [a, b] = await soon(Promise.all([reader.tree(4242), reader.tree(4242)]));
+    near(a.cpuSeconds[4250], 62);
+    near(b.cpuSeconds[4250], 72);
+    assert.strictEqual(pidsIn(file).length, 1);
+  } finally {
+    reader.close();
+  }
+  assert.ok(await gone(pidsIn(file)[0]));
+});
+
+test('createProcessReader: ps runs in the C locale with the rest of the environment', async (t) => {
+  const execFile = t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    process.nextTick(callback, null, DARWIN_PS, '');
+  });
+  for (const platform of ['darwin', 'freebsd']) {
+    const reader = usage.createProcessReader({ platform });
+    try {
+      assert.deepStrictEqual(ids(await reader.tree(4242)), ['4242', '4250']);
+    } finally {
+      reader.close();
+    }
+  }
+  assert.strictEqual(execFile.mock.callCount(), 2);
+  const [file, args, options] = execFile.mock.calls[0].arguments;
+  assert.strictEqual(file, '/bin/ps');
+  assert.deepStrictEqual(args, ['-A', '-o', 'pid=,ppid=,rss=,time=']);
+  assert.deepStrictEqual(options.env, { ...process.env, LC_ALL: 'C' });
+  assert.deepStrictEqual([options.timeout, options.windowsHide, options.maxBuffer], [10000, true, 16 * 1024 * 1024]);
+  assert.ok(options.signal instanceof AbortSignal);
+});
+
+test('createProcessReader: the Windows helper starts hidden, with its streams piped and stderr drained', async (t) => {
+  const spawn = t.mock.method(childProcess, 'spawn');
+  const file = tmpFile();
+  // 1 MiB on stderr before each reply blocks the helper unless the reader reads it away.
+  const helper = `${RECORD_PID} require('readline').createInterface({ input: process.stdin })
+    .on('line', () => { require('fs').writeSync(2, 'x'.repeat(1024 * 1024)); process.stdout.write(${REPLY}); });`;
+  const reader = windowsReader(helper, file);
+  try {
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+  } finally {
+    reader.close();
+  }
+  assert.strictEqual(spawn.mock.callCount(), 1);
+  const [command, args, options] = spawn.mock.calls[0].arguments;
+  assert.deepStrictEqual([command, args], [process.execPath, ['-e', helper, file]]);
+  assert.strictEqual(options.windowsHide, true);
+  const started = spawn.mock.calls[0].result;
+  assert.ok(started.stdin && started.stdout && started.stderr, 'stdin, stdout and stderr are pipes');
+  assert.ok(await gone(pidsIn(file)[0]));
+});
+
+test('WINDOWS_HELPER: Windows PowerShell running the process list script', () => {
+  const { command, args } = usage.WINDOWS_HELPER;
+  assert.match(command, /[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/);
+  assert.deepStrictEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-EncodedCommand']);
+  assert.strictEqual(Buffer.from(args[3], 'base64').toString('utf16le'), [
+    'while ($null -ne [Console]::In.ReadLine()) {',
+    '  $rows = @()',
+    "  $rows = foreach ($p in Get-CimInstance -Query 'SELECT ProcessId, ParentProcessId, WorkingSetSize, UserModeTime, KernelModeTime, CreationDate FROM Win32_Process') {",
+    '    $created = if ($p.CreationDate) { [long]($p.CreationDate.ToFileTimeUtc() / 10000) } else { 0 }',
+    "    '{0} {1} {2} {3} {4} {5}' -f $p.ProcessId, $p.ParentProcessId, $p.WorkingSetSize, $p.UserModeTime, $p.KernelModeTime, $created",
+    '  }',
+    '  [Console]::Out.Write(($rows -join "`n") + "`nEND`n")',
+    '  [Console]::Out.Flush()',
+    '}'
+  ].join('\n'));
 });
