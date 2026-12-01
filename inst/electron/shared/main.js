@@ -7,6 +7,11 @@ process.on('uncaughtException', (err) => {
       logStream.write(`[${new Date().toISOString()}] [ERROR] uncaughtException: ${(err && err.stack) || err}\n`);
     }
   } catch { /* logging is best-effort */ }
+  // process.exit() skips before-quit, so stop the servers here. The
+  // variables below may not exist yet, hence the guard.
+  try {
+    require('./backends/utils').stopAll([currentBackend, sharedShinyliveServer]);
+  } catch { /* still exit */ }
   // Surface genuine faults instead of silently continuing in a half-broken state.
   process.exit(1);
 });
@@ -17,6 +22,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const backend = require('./backends/{{backend_module}}');
 const guard = require('./backends/shell-guard');
+const { waitForServer } = require('./backends/utils');
 
 // One copy per profile folder: a second one would start its own server
 // against the same browser storage and runtime downloads.
@@ -101,6 +107,13 @@ let sharedShinylivePort = null;
 // the address it was loaded from. loadApp() keeps both current.
 const appOrigins = new Set();
 let lastAppUrl = null;
+
+// The app address the window showed when its page crashed, which Retry
+// brings back while the app's server still answers. Cleared once that
+// server does not answer, or when a suite starts an app.
+let crashedAppUrl = null;
+// True from a window crash until the recovery screen has loaded.
+let crashScreenLoading = false;
 
 // Show the app at `url` in the main window.
 function loadApp(url) {
@@ -811,8 +824,30 @@ function createWindow() {
   mainWindow.webContents.on('did-fail-load', (event, code, desc, url) => {
     log('error', `[renderer] failed to load ${url}: ${desc} (${code})`);
   });
+  // A crashed page leaves the window blank. Show the error screen instead,
+  // and tell it why once it has loaded and subscribed. Its Retry brings the
+  // app back. If the error screen's own page goes as well, leave the window
+  // as it is: loading it again would only repeat that.
   mainWindow.webContents.on('render-process-gone', (event, details) => {
-    log('error', `[renderer] process gone: ${details && details.reason}`);
+    const reason = details && details.reason;
+    log('error', `[renderer] process gone: ${reason}`);
+    if (!guard.shouldShowWindowCrash(reason, isShuttingDown, crashScreenLoading)) {
+      if (crashScreenLoading) log('error', '[renderer] The recovery screen could not be shown');
+      return;
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    crashedAppUrl = lastAppUrl;
+    crashScreenLoading = true;
+    mainWindow.webContents.once('did-finish-load', () => {
+      crashScreenLoading = false;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('lifecycle-status', {
+          phase: 'window_crashed', message: 'Reason: ' + reason
+        });
+      }
+    });
+    mainWindow.loadFile('lifecycle.html').catch((err) =>
+      log('warn', `[renderer] Could not load the recovery screen: ${err && err.message ? err.message : err}`));
   });
 
   guardContents(mainWindow.webContents);
@@ -900,6 +935,8 @@ function createWindow() {
   // select_app and retry IPC actions so retry re-attempts the SAME app
   // rather than the single-app defaults.
   function startSelectedApp(appId) {
+    // Retry belongs to this app from now on, not to one whose window crashed.
+    crashedAppUrl = null;
     var selectedApp = appsManifest && appsManifest.apps.find(function(a) { return a.id === appId; });
     if (!selectedApp) return;
 
@@ -1060,7 +1097,7 @@ function createWindow() {
   // Handle IPC actions from lifecycle.html and launcher.html (retry, quit, select_app, etc.)
   // Wrapped in try/catch: a backend emit or getBackendForApp throwing
   // should not crash the Electron main process silently.
-  ipcMain.on('lifecycle-action', (event, action) => {
+  ipcMain.on('lifecycle-action', async (event, action) => {
     const senderUrl = event.senderFrame && event.senderFrame.url;
     const isMainFrame = Boolean(mainWindow) && event.senderFrame === mainWindow.webContents.mainFrame;
     if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages)) {
@@ -1071,6 +1108,29 @@ function createWindow() {
     var actionType = typeof action === 'string' ? action : action.type;
 
     if (actionType === 'retry') {
+      // After a window crash the app's server may still be running. Show it
+      // again rather than start a second server beside it. The address is
+      // kept until the server fails to answer, so a second click that lands
+      // before the app replaces this page also finds the server.
+      if (crashedAppUrl) {
+        const url = crashedAppUrl;
+        const answered = await waitForServer(Number(new URL(url).port), { timeout: 2000, interval: 200 })
+          .then(() => true, () => false);
+        if (!answered) {
+          crashedAppUrl = null;
+          // A server that does not answer may be busy rather than gone, and
+          // the retry below would start another beside it. Stop it first;
+          // the session it was busy with went with the window.
+          if (currentBackend && currentBackend !== sharedShinyliveServer) {
+            await Promise.resolve(currentBackend.stop()).catch(() => {});
+          }
+        }
+        if (isShuttingDown || !mainWindow || mainWindow.isDestroyed()) return;
+        if (answered) {
+          loadApp(url);
+          return;
+        }
+      }
       if (appsManifest) {
         // Multi-app: re-attempt the last selected app, or return to launcher.
         if (lastSelectedAppId) {

@@ -132,10 +132,13 @@ function allowPermission(request, appOrigins) {
  * Whether a gone renderer deserves the recovery screen.
  * @param {string} reason - Electron's render-process-gone reason.
  * @param {boolean} isShuttingDown
+ * @param {boolean} [crashScreenLoading=false] - The renderer went while the
+ *   recovery screen itself was loading. Loading it again would only fail the
+ *   same way, over and over.
  * @returns {boolean}
  */
-function shouldShowWindowCrash(reason, isShuttingDown) {
-  return !isShuttingDown && reason !== 'clean-exit';
+function shouldShowWindowCrash(reason, isShuttingDown, crashScreenLoading = false) {
+  return !isShuttingDown && !crashScreenLoading && reason !== 'clean-exit';
 }
 
 module.exports = {

@@ -243,6 +243,25 @@ function waitForExit(proc) {
 }
 
 /**
+ * Stop several backends, for a crash path that must not stop halfway.
+ * Each entry with a stop() is stopped in its own try; entries without one
+ * (null, undefined) are skipped. Never throws.
+ * Listeners are detached first: stop() emits a status event, and a listener
+ * that throws (a window or tray in a broken state) would abort stop() before
+ * it kills anything.
+ * @param {Array<{stop: Function}|null|undefined>} backends
+ * @returns {void}
+ */
+function stopAll(backends) {
+  for (const b of backends) {
+    try {
+      if (b && typeof b.removeAllListeners === 'function') b.removeAllListeners();
+      if (b && typeof b.stop === 'function') b.stop();
+    } catch { /* stopping is best-effort */ }
+  }
+}
+
+/**
  * Error for a backend start() that stop() or a newer start() superseded.
  * main.js ignores it: a superseded start has nothing left to show.
  * @returns {Error} Error with code 'START_SUPERSEDED'.
@@ -370,6 +389,7 @@ module.exports = {
   killProcessTree,
   isProcessRunning,
   waitForExit,
+  stopAll,
   startSupersededError,
   sortCandidatesByVersion,
   reportRuntimeCandidates,

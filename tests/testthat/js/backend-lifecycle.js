@@ -657,6 +657,25 @@ test('probe', 'waitForServer stops polling once cancelled', async () => {
   assert(Date.now() - t0 < 2000, 'rejected soon after cancellation');
 });
 
+test('probe', 'stopAll stops every backend and survives one that throws', async () => {
+  const be = newBackend(NativeR);
+  const { child } = await startRunning(be, 'rProcess');
+  const calls = [];
+  utils.stopAll([null, { stop() { calls.push('bad'); throw new Error('boom'); } }, be, undefined]);
+  assertEqual(calls, ['bad'], 'the throwing backend was called');
+  await waitFor(() => !isRunning(child), 5000, 'the R child to exit');
+});
+
+test('probe', 'stopAll stops a backend whose status listener throws', async () => {
+  const be = newBackend(NativeR);
+  const { child } = await startRunning(be, 'rProcess');
+  be.on('status', () => { throw new Error('window is gone'); });
+  let threw = false;
+  try { utils.stopAll([be]); } catch { threw = true; }
+  assert(!threw, 'stopAll did not throw');
+  await waitFor(() => !isRunning(child), 5000, 'the R child to exit');
+});
+
 // ---- runner -----------------------------------------------------------------
 
 (async () => {
