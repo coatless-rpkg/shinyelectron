@@ -270,7 +270,7 @@ Three ways an image is sourced for a containerized shinyelectron app. Each card 
 </figcaption></figure><section class="level3"><h3 id="built-in-r-image">Built-in R image<a class="anchor" aria-label="anchor" href="#built-in-r-image"></a>
 </h3>
 <p>The built-in R Dockerfile is based on <a href="https://github.com/rocker-org/rocker-versioned2" class="external-link"><code>rocker/r-ver</code></a>, tagged to the resolved R version (for example, <code>rocker/r-ver:4.6.1</code>). This image pre-wires the <a href="https://packagemanager.posit.co/" class="external-link">Posit Public Package Manager</a> binary repository, so <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code> retrieves pre-compiled binaries without needing a C compiler in the image.</p>
-<p>The base image tag tracks <code>dependencies.r.version</code> from <code>_shinyelectron.yml</code>. Leave it <code>null</code> to use the maintained pin; set it to <code>"4.6.1"</code> (or any version string) to pin exactly; set it to <code>"latest"</code> to query the upstream source at build time.</p>
+<p>The base image tag tracks <code>dependencies.r.version</code> from <code>_shinyelectron.yml</code>. Leave it <code>null</code> to use the newest R, with the version built into shinyelectron as the offline fallback; set it to <code>"4.6.1"</code> (or any version string) to use the same R on every build.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"path/to/my-r-app"</span>,</span>

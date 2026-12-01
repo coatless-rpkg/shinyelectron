@@ -204,9 +204,9 @@ retrieves pre-compiled binaries without needing a C compiler in the
 image.
 
 The base image tag tracks `dependencies.r.version` from
-`_shinyelectron.yml`. Leave it `null` to use the maintained pin; set it
-to `"4.6.1"` (or any version string) to pin exactly; set it to
-`"latest"` to query the upstream source at build time.
+`_shinyelectron.yml`. Leave it `null` to use the newest R, with the
+version built into shinyelectron as the offline fallback; set it to
+`"4.6.1"` (or any version string) to use the same R on every build.
 
 ``` r
 

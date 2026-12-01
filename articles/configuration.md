@@ -133,7 +133,7 @@ build:
 
 dependencies:               # Runtime version pins and system packages
   r:
-    version: null           # null = maintained pin; "latest" = live query; "4.6.1" = exact
+    version: null           # null or "latest" = newest portable R; "4.6.1" = exact
     prune: true             # Bundled only: remove package tests, R manuals and news
   python:
     version: null           # null = maintained pin; "latest" = live query; "3.12.0" = exact
@@ -462,13 +462,18 @@ are accepted:
 
 | Value | Effect |
 |----|----|
-| `null` or omitted | Uses the maintained latest pin shipped with shinyelectron |
-| `"latest"` | Queries the upstream source at build time for the newest available version |
+| `null` or omitted | R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin shipped with shinyelectron |
+| `"latest"` | Queries the upstream source at build time for the newest available version. For R this is the same as `null` |
 | A version string such as `"4.6.1"` | Uses that exact version for the build |
 
-The maintained pins are updated with each shinyelectron release. Using
-`null` is recommended for most projects: you get a version known to
-work, and you can pin explicitly when you need a specific release.
+When the newest R cannot be looked up, for example on a machine with no
+network, the build uses the R version built into shinyelectron and says
+so. Set `r.version` to build with the same R every time.
+
+The maintained pins for Python and Electron are updated with each
+shinyelectron release. Using `null` is recommended for most projects:
+you get a version known to work, and you can pin explicitly when you
+need a specific release.
 
 A custom version must correspond to a build the upstream source actually
 publishes. The maintained pin resolves offline; other versions are
@@ -479,7 +484,7 @@ a message pointing you back to the maintained default.
 
 | Key | Type | Default | Description |
 |----|----|----|----|
-| `r.version` | string | `null` | R version for `bundled`, `auto-download`, and `container` strategies |
+| `r.version` | string | `null` | R version for `bundled`, `auto-download`, and `container` strategies. `null` uses the newest portable R, with the built-in version as the offline fallback; set a version for the same R on every build |
 | `python.version` | string | `null` | Python version for `bundled`, `auto-download`, and `container` strategies |
 | `electron.version` | string | `null` | Electron (Chromium/Node) runtime version bundled in the desktop app; written as `^<version>` in `package.json` |
 
@@ -712,7 +717,7 @@ the only way to add system-level libraries to the image.
 ``` yaml
 dependencies:
   r:
-    version: "4.6.1"        # pin to an exact R release
+    version: "4.6.1"        # the same R on every build; null = newest portable R
   python:
     version: null           # use maintained pin
   electron:

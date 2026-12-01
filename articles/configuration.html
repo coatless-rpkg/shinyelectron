@@ -265,7 +265,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a><span class="fu">dependencies</span><span class="kw">:</span><span class="co">               # Runtime version pins and system packages</span></span>
 <span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">r</span><span class="kw">:</span></span>
-<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # null = maintained pin; "latest" = live query; "4.6.1" = exact</span></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # null or "latest" = newest portable R; "4.6.1" = exact</span></span>
 <span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">prune</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span><span class="co">             # Bundled only: remove package tests, R manuals and news</span></span>
 <span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">python</span><span class="kw">:</span></span>
 <span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # null = maintained pin; "latest" = live query; "3.12.0" = exact</span></span>
@@ -663,11 +663,12 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <tr class="odd">
 <td>
 <code>null</code> or omitted</td>
-<td>Uses the maintained latest pin shipped with shinyelectron</td>
+<td>R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin shipped with shinyelectron</td>
 </tr>
 <tr class="even">
 <td><code>"latest"</code></td>
-<td>Queries the upstream source at build time for the newest available version</td>
+<td>Queries the upstream source at build time for the newest available version. For R this is the same as <code>null</code>
+</td>
 </tr>
 <tr class="odd">
 <td>A version string such as <code>"4.6.1"</code>
@@ -676,7 +677,8 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 </tr>
 </tbody>
 </table>
-<p>The maintained pins are updated with each shinyelectron release. Using <code>null</code> is recommended for most projects: you get a version known to work, and you can pin explicitly when you need a specific release.</p>
+<p>When the newest R cannot be looked up, for example on a machine with no network, the build uses the R version built into shinyelectron and says so. Set <code>r.version</code> to build with the same R every time.</p>
+<p>The maintained pins for Python and Electron are updated with each shinyelectron release. Using <code>null</code> is recommended for most projects: you get a version known to work, and you can pin explicitly when you need a specific release.</p>
 <p>A custom version must correspond to a build the upstream source actually publishes. The maintained pin resolves offline; other versions are resolved against the upstream releases at build time (portable-r for R, python-build-standalone for Python), so a very old patch version may no longer be available. If a pin cannot be resolved, the build aborts with a message pointing you back to the maintained default.</p>
 <table class="table caption-top">
 <colgroup>
@@ -696,7 +698,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <td><code>r.version</code></td>
 <td>string</td>
 <td><code>null</code></td>
-<td>R version for <code>bundled</code>, <code>auto-download</code>, and <code>container</code> strategies</td>
+<td>R version for <code>bundled</code>, <code>auto-download</code>, and <code>container</code> strategies. <code>null</code> uses the newest portable R, with the built-in version as the offline fallback; set a version for the same R on every build</td>
 </tr>
 <tr class="even">
 <td><code>python.version</code></td>
@@ -906,7 +908,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <p><strong>Example:</strong></p>
 <div class="sourceCode" id="cb13"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">dependencies</span><span class="kw">:</span></span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">r</span><span class="kw">:</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"4.6.1"</span><span class="co">        # pin to an exact R release</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"4.6.1"</span><span class="co">        # the same R on every build; null = newest portable R</span></span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">python</span><span class="kw">:</span></span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # use maintained pin</span></span>
 <span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">electron</span><span class="kw">:</span></span>

@@ -78,6 +78,7 @@
 <li><p>Links to schemes other than <code>http</code>, <code>https</code> and <code>mailto</code> are now blocked, so <code>tel:</code> and custom app links no longer reach the operating system (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/53" class="external-link">#53</a>).</p></li>
 <li><p>End users of a macOS app now need macOS 13 or newer, since Electron 44 (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/52" class="external-link">#52</a>).</p></li>
 <li><p>Launching an app that is already running now focuses its window instead of starting a second copy (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/54" class="external-link">#54</a>).</p></li>
+<li><p>The default R is no longer a fixed version. Exports now use the newest portable R unless <code>dependencies.r.version</code> is set, and fall back to the built-in version when offline.</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-0-3-0">New features<a class="anchor" aria-label="anchor" href="#new-features-0-3-0"></a></h3>
