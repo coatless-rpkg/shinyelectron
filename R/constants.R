@@ -176,8 +176,11 @@ SHINYELECTRON_DEFAULTS <- list(
   ),
 
   # Maintained "latest known" runtime pins. SINGLE SOURCE OF TRUTH.
-  # To bump: set these to the values returned by r_portable_latest_version(),
-  # python_resolve_pbs("latest"), and electron_latest_version(), then rebuild.
+  # To bump: set r and electron to the values returned by
+  # r_portable_latest_version() and electron_latest_version(). For python,
+  # take the newest patch of the minor line the default is on, and its
+  # release, from pbs_latest_release(); python_resolve_pbs("latest") answers
+  # the newest line instead, which can be a newer minor. Then rebuild.
   runtime_versions = list(
     r        = "4.6.2",
     python   = list(version = "3.14.10", release = "20261124"),

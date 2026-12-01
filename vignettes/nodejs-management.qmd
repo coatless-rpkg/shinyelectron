@@ -20,7 +20,7 @@ library(shinyelectron)
 
 Packaging a Shiny app into an installer needs Node.js. Most R and Python users do not have Node.js on their machines and do not want to install it system-wide just to ship one app. shinyelectron solves the awkward middle by downloading a copy of Node into your user cache: no admin rights, no conflict with anything else, and you can pin or remove it cleanly later.
 
-If you already have a recent Node.js LTS (22 or higher) on your `PATH`, that works too. shinyelectron uses whichever copy it can find.
+If you already have Node.js 22.12.0 or newer on your `PATH`, that works too. shinyelectron uses whichever copy it can find.
 
 ## Why a local install
 
@@ -33,7 +33,7 @@ A local install lives in your user cache rather than under `/usr/local` or `C:\P
 | **Pinnability** | Lock to a specific version when reproducibility matters |
 | **Portability** | Works on locked-down machines where a system install is not allowed |
 
-The minimum supported version is **Node.js 22.12.0** because Electron 45 requires it. shinyelectron's installer always defaults to the latest LTS, which is well above that floor.
+The minimum supported version is **Node.js 22.12.0** because Electron 45 requires it. `export()` and `run_electron_app()` stop with a message when the Node.js they find is older. shinyelectron's installer always defaults to the latest LTS, which is well above that floor.
 
 ## Installing
 
@@ -46,16 +46,16 @@ install_nodejs()
 
 ```
 i Detecting latest Node.js LTS version...
-v Latest LTS: v22.11.0
--- Installing Node.js v22.11.0 ----------------------------------------------
+v Latest LTS: v26.14.0
+-- Installing Node.js v26.14.0 ----------------------------------------------
 i Platform: mac
 i Architecture: arm64
 i Fetching checksums...
-i Downloading from https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+i Downloading from https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
 v Checksum verified
 i Extracting archive...
-v Node.js v22.11.0 installed successfully
-i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v22.11.0/darwin-arm64
+v Node.js v26.14.0 installed successfully
+i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v26.14.0/darwin-arm64
 i shinyelectron will automatically use this installation
 ```
 
@@ -64,7 +64,7 @@ Two arguments worth knowing:
 ```{r}
 #| eval: false
 # Pin a specific version for reproducible builds
-install_nodejs(version = "22.11.0")
+install_nodejs(version = "22.12.0")
 
 # Force a fresh download when a previous one is corrupt
 install_nodejs(force = TRUE)
@@ -74,8 +74,8 @@ You can install several versions side by side; they sit in separate directories 
 
 ```{r}
 #| eval: false
-install_nodejs(version = "22.11.0")
-install_nodejs(version = "20.18.0")
+install_nodejs(version = "26.14.0")
+install_nodejs(version = "22.12.0")
 ```
 
 When more than one is present, **the highest semantic version wins** at resolution time. Install order does not matter.
@@ -101,9 +101,9 @@ sitrep_electron_system()
 -- System Requirements Report ------------------------------------------------
 v Platform: mac
 v Architecture: arm64
-v Local Node.js (shinyelectron): v22.11.0
-  Other versions: 20.18.0
-v Active Node.js: v22.11.0 (local)
+v Local Node.js (shinyelectron): v26.14.0
+  Other versions: 22.12.0
+v Active Node.js: v26.14.0 (local)
 v npm: v11.5.0
 ```
 
@@ -136,7 +136,7 @@ Call `cache_dir()` to get the actual path on your machine. Inside it, the Node.j
 
 ```
 {cache_dir()}/nodejs/
-|-- v22.11.0/
+|-- v26.14.0/
 |   `-- darwin-arm64/      # macOS Apple Silicon
 |       |-- bin/
 |       |   |-- node
@@ -144,7 +144,7 @@ Call `cache_dir()` to get the actual path on your machine. Inside it, the Node.j
 |       |   `-- npx
 |       |-- include/
 |       `-- lib/
-|-- v20.18.0/
+|-- v22.12.0/
 |   `-- win-x64/           # Windows 64-bit
 |       |-- node.exe
 |       |-- npm.cmd
@@ -216,7 +216,7 @@ Prefer the local install for most work. It is isolated, reproducible, and cannot
 
 ```
 x Failed to download Node.js
-x URL: https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+x URL: https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
 x Error: could not resolve host
 ```
 

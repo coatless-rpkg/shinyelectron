@@ -11,6 +11,7 @@ Invisibly returns a list with node and npm paths and versions.
 }
 \description{
 Checks for Node.js and npm, preferring locally installed versions
-managed by shinyelectron over system installations.
+managed by shinyelectron over system installations, and stops with class
+\code{shinyelectron_node_too_old} when Node.js is older than \code{NODE_MIN_VERSION}.
 }
 \keyword{internal}

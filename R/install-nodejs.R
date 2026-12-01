@@ -23,14 +23,14 @@ nodejs_latest_lts <- function() {
       "Failed to fetch Node.js version information",
       "x" = "Error: {e$message}",
       "i" = "Check your internet connection",
-      "i" = "Or specify a version manually: {.code install_nodejs(version = \"22.0.0\")}"
+      "i" = "Or specify a version manually: {.code install_nodejs(version = \"22.12.0\")}"
     ))
   })
 }
 
 #' Generate Node.js download URL
 #'
-#' @param version Character Node.js version (e.g., "22.0.0")
+#' @param version Character Node.js version (e.g., "22.12.0")
 #' @param platform Character platform ("win", "mac", "linux")
 #' @param arch Character architecture ("x64", "arm64")
 #' @return Character URL to download Node.js
@@ -291,7 +291,7 @@ nodejs_list_installed <- function() {
 #' install_nodejs()
 #'
 #' # Install specific version
-#' install_nodejs(version = "20.0.0")
+#' install_nodejs(version = "22.12.0")
 #'
 #' # Force reinstall
 #' install_nodejs(force = TRUE)

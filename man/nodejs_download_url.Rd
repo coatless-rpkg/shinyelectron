@@ -7,7 +7,7 @@
 nodejs_download_url(version, platform, arch)
 }
 \arguments{
-\item{version}{Character Node.js version (e.g., "22.0.0")}
+\item{version}{Character Node.js version (e.g., "22.12.0")}
 
 \item{platform}{Character platform ("win", "mac", "linux")}
 
