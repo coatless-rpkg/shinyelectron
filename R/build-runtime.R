@@ -98,7 +98,9 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
     # validation at dyn.load() time, causing segfaults on unsigned
     # CRAN binaries. The sibling-library layout avoids that; the
     # Electron runtime (native-r.js) prepends this path to .libPaths().
-    lib_path <- fs::path(runtime_dest, "library")
+    # The full path: the install below runs from another working directory,
+    # where a path relative to the caller's would not be found.
+    lib_path <- fs::path_abs(fs::path(runtime_dest, "library"))
     fs::dir_create(lib_path, recurse = TRUE)
 
     # Use the CACHED Rscript, not the bundled copy. The cached binary
