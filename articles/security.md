@@ -113,6 +113,47 @@ nothing else: it never sees `ipcRenderer`, never imports a Node module.
 anything injected into the page, execute JavaScript and inspect any
 value the app holds.
 
+## Outside links
+
+A link in your app that leads to another site does not replace the app
+in its window. Links to `http:` and `https:` addresses, and `mailto:`
+addresses, open in the user’s default browser or mail client, and the
+app stays where it was. This holds for plain links, for links that ask
+for a new window, and for redirects, in the main window and in the frame
+a Shinylive app runs in.
+
+Links to any other scheme are blocked, so a `tel:` link, a custom
+`myapp:` address, or a `file:` address goes nowhere and the shell writes
+a warning to its log. Only the three schemes above are ever handed to
+the operating system. Links to the app’s own address, and Shiny
+downloads, work as before.
+
+## The control bridge
+
+The preload script exposes the lifecycle and launcher actions (`retry`,
+`quit`, choosing an app, and the like) to the shell’s own pages. The
+main process accepts those actions only when they come from the main
+frame of one of those pages, which it loads from the app bundle. The
+page your Shiny app shows has no `window.lifecycle`, and a message that
+arrives from the app, from a frame inside it, or from any outside page
+is ignored.
+
+## Permissions
+
+The shell answers every permission request itself, instead of leaving
+Electron to grant them all. A request is granted only while the window
+shows your app (or DevTools). While the window shows anything else,
+every request is refused, including camera, microphone, location, and
+the permission that lets a page pass a link to another program.
+
+The page the window shows decides, not the frame that asks. Content your
+app embeds from an outside site, such as a video in an `<iframe>`, can
+therefore use whatever the `allow` attribute of your own frame gives it,
+because the window is showing your app. Leave out `allow` values you do
+not want such content to have. A page that tries to open an address
+through the browser’s own handler is checked against the same three
+schemes as links.
+
 ## Content-Security-Policy scope
 
 The lifecycle window (`lifecycle.html`) and the multi-app launcher

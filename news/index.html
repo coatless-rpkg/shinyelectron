@@ -74,6 +74,8 @@
 <li><p><code><a href="../reference/export.html">export()</a></code> now stops early when a target is <code>mac</code> on a machine that is not a Mac, when a target platform or architecture is invalid, or when a <code>bundled</code> or <code>auto-download</code> build has more than one target. <code><a href="../reference/app_check.html">app_check()</a></code> reports the same problems (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/46" class="external-link">#46</a>).</p></li>
 <li><p>The <code>logging</code> section now takes effect, and wins with a <code>shinyelectron_logging_conflict</code> warning when <code>app.log_dir</code> or <code>app.log_level</code> sets a different value. Remove any <code>log_dir: "/var/log/my-app"</code> copied from an older Configuration Guide, since the app usually cannot write there (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/27" class="external-link">#27</a>).</p></li>
 <li><p>Node.js 22.12.0 or newer is required to build.</p></li>
+<li><p>Links to other sites now open in the user’s default browser instead of replacing the app in its window.</p></li>
+<li><p>Links to schemes other than <code>http</code>, <code>https</code> and <code>mailto</code> are now blocked, so <code>tel:</code> and custom app links no longer reach the operating system.</p></li>
 <li><p>End users of a macOS app now need macOS 13 or newer, since Electron 44.</p></li>
 </ul></div>
 <div class="section level3">
@@ -88,7 +90,9 @@
 </ul></div>
 <div class="section level3">
 <h3 id="minor-improvements-and-fixes-0-3-0">Minor improvements and fixes<a class="anchor" aria-label="anchor" href="#minor-improvements-and-fixes-0-3-0"></a></h3>
-<ul><li><p>Apps now build with Electron 45.5.0, electron-builder 26.18.0, electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10.</p></li>
+<ul><li><p>The control actions of the startup and launcher pages are now accepted only from those pages, not from the app.</p></li>
+<li><p>Browser permissions such as camera, microphone and location are now granted only while the window shows the app.</p></li>
+<li><p>Apps now build with Electron 45.5.0, electron-builder 26.18.0, electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2 and Python 3.14.10.</p></li>
 <li><p><code>dependencies.python.version: "latest"</code> now gives the newest Python in the release.</p></li>
 <li><p>The update notice logs a warning when the system cannot show it, which on macOS happens when the app is not signed.</p></li>
 <li><p><code><a href="../reference/export.html">export()</a></code> now stops early, and <code><a href="../reference/app_check.html">app_check()</a></code> fails, when an R app uses a package that is not on <code>dependencies.r.repos</code>, such as one installed from GitHub. Add the package’s repository, such as an r-universe, to <code>dependencies.r.repos</code>, or for a <code>bundled</code> build list the package under <code>dependencies.r.local_packages</code>. <code>shinylive</code> apps are not checked, and a repository that cannot be reached warns about the packages it left unchecked.</p></li>

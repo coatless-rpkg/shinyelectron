@@ -537,7 +537,17 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </ol></section></section><section class="level2"><h2 id="runtime-problems">Runtime problems<a class="anchor" aria-label="anchor" href="#runtime-problems"></a>
 </h2>
 <p>These show up after the app is packaged, when the end user (or you) launches it.</p>
-<section class="level3"><h3 id="macos-version-too-old">macOS version too old<a class="anchor" aria-label="anchor" href="#macos-version-too-old"></a>
+<section class="level3"><h3 id="a-link-opened-in-my-browser">A link opened in my browser<a class="anchor" aria-label="anchor" href="#a-link-opened-in-my-browser"></a>
+</h3>
+<p>Symptom: clicking a link in the app opens your default browser, and the app window stays where it was.</p>
+<p>Cause: this is intended. Links to other sites (<code>http:</code>, <code>https:</code>) and <code>mailto:</code> addresses open outside the app, so the app is never replaced by a page it does not control. Links to the app’s own address stay in the window.</p>
+<p>Fix: to show outside content inside the app, embed it in an <code>&lt;iframe&gt;</code> instead of linking to it.</p>
+</section><section class="level3"><h3 id="a-tel-or-app-link-does-nothing">A <code>tel:</code> or app link does nothing<a class="anchor" aria-label="anchor" href="#a-tel-or-app-link-does-nothing"></a>
+</h3>
+<p>Symptom: clicking a <code>tel:</code> link, or a link to a custom scheme such as <code>myapp://open</code>, has no effect.</p>
+<p>Cause: the shell passes only <code>http:</code>, <code>https:</code>, and <code>mailto:</code> addresses to the operating system, and blocks every other scheme. The log records <code>Blocked navigation to &lt;address&gt;</code>.</p>
+<p>Fix: show the phone number as text, or link to a <code>mailto:</code> or <code>https:</code> address instead.</p>
+</section><section class="level3"><h3 id="macos-version-too-old">macOS version too old<a class="anchor" aria-label="anchor" href="#macos-version-too-old"></a>
 </h3>
 <p>Symptom: a packaged app does not open on an older Mac.</p>
 <p>Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on the end user’s machine.</p>
