@@ -50,20 +50,25 @@
   [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   and
   [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
-  now stop with a message on an older Node.js.
+  now stop with a message on an older Node.js
+  ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52),
+  [\#58](https://github.com/coatless-rpkg/shinyelectron/issues/58)).
 
 - Links to other sites now open in the user’s default browser instead of
-  replacing the app in its window.
+  replacing the app in its window
+  ([\#53](https://github.com/coatless-rpkg/shinyelectron/issues/53)).
 
 - Links to schemes other than `http`, `https` and `mailto` are now
   blocked, so `tel:` and custom app links no longer reach the operating
-  system.
+  system
+  ([\#53](https://github.com/coatless-rpkg/shinyelectron/issues/53)).
 
-- End users of a macOS app now need macOS 13 or newer, since Electron
-  44.
+- End users of a macOS app now need macOS 13 or newer, since Electron 44
+  ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52)).
 
 - Launching an app that is already running now focuses its window
-  instead of starting a second copy.
+  instead of starting a second copy
+  ([\#54](https://github.com/coatless-rpkg/shinyelectron/issues/54)).
 
 ### New features
 
@@ -108,34 +113,43 @@
   [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
   now warn when the Electron version an app will use is out of support,
   which means more than two major versions behind the newest. The check
-  is skipped when the registry cannot be reached.
+  is skipped when the registry cannot be reached
+  ([\#57](https://github.com/coatless-rpkg/shinyelectron/issues/57)).
 
 - Packaged apps can no longer be run as Node.js with
   `ELECTRON_RUN_AS_NODE`, take options from `NODE_OPTIONS`, or accept a
-  debugger with `--inspect`.
+  debugger with `--inspect`
+  ([\#56](https://github.com/coatless-rpkg/shinyelectron/issues/56)).
 
 - The control actions of the startup and launcher pages are now accepted
-  only from those pages, not from the app.
+  only from those pages, not from the app
+  ([\#53](https://github.com/coatless-rpkg/shinyelectron/issues/53)).
 
 - Browser permissions such as camera, microphone and location are now
-  granted only while the window shows the app.
+  granted only while the window shows the app
+  ([\#53](https://github.com/coatless-rpkg/shinyelectron/issues/53)).
 
 - A crashed app window now shows an error screen instead of staying
   blank, and Retry brings the app back without restarting a server that
-  still answers.
+  still answers
+  ([\#55](https://github.com/coatless-rpkg/shinyelectron/issues/55)).
 
 - An unexpected error in the app shell now stops the app’s process or
-  container before the shell exits, instead of leaving it running.
+  container before the shell exits, instead of leaving it running
+  ([\#55](https://github.com/coatless-rpkg/shinyelectron/issues/55)).
 
 - Apps now build with Electron 45.5.0, electron-builder 26.18.0,
   electron-updater 6.8.11, and electron-log 5.4.4, and bundle R 4.6.2
-  and Python 3.14.10.
+  and Python 3.14.10
+  ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52)).
 
 - `dependencies.python.version: "latest"` now gives the newest Python in
-  the release.
+  the release
+  ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52)).
 
 - The update notice logs a warning when the system cannot show it, which
-  on macOS happens when the app is not signed.
+  on macOS happens when the app is not signed
+  ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52)).
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now stops early, and
@@ -146,11 +160,13 @@
   `dependencies.r.repos`, or for a `bundled` build list the package
   under `dependencies.r.local_packages`. `shinylive` apps are not
   checked, and a repository that cannot be reached warns about the
-  packages it left unchecked.
+  packages it left unchecked
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - `container` images now install R packages from the non-CRAN
   repositories in `dependencies.r.repos`, such as an r-universe, as well
-  as from CRAN.
+  as from CRAN
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - Bundled R builds now install packages with the portable R’s own
   startup files. `R_ENVIRON` and `R_PROFILE`, which could make binary
@@ -162,12 +178,14 @@
 - Python apps now install the versions their requirements give, with
   their environment markers, so `pandas==2.2.3` no longer installs the
   newest `pandas`. At launch, `system` and `auto-download` apps keep a
-  package that is already installed at its version.
+  package that is already installed at its version
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - `requirements.txt` files from `pip-compile` or
   `uv export --no-emit-project` are now read, with their hashes dropped.
   `uv.lock` is not read, so convert it with
-  `uv export --no-hashes --no-dev --no-emit-project -o requirements.txt`.
+  `uv export --no-hashes --no-dev --no-emit-project -o requirements.txt`
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now stops, and
@@ -176,20 +194,23 @@
   `[tool.uv.sources]` entry takes a package from a URL, a git
   repository, a path, or a uv workspace. Before, the app installed the
   PyPI package of the same name, or nothing. `shinylive` apps are not
-  checked, nor is an app that sets `dependencies.auto_detect` to
-  `false`.
+  checked, nor is an app that sets `dependencies.auto_detect` to `false`
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now stops when the apps of a `bundled` Python suite pin one package to
-  different versions, since they share one Python library.
+  different versions, since they share one Python library
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now warns that it does not read pip options in `requirements.txt` or
-  `[tool.uv.sources]` entries that point at a uv index.
+  `[tool.uv.sources]` entries that point at a uv index
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - `dependencies.python.index_urls` now uses every URL, the first as the
   main index and the rest as extra ones, and `container` images use it
-  instead of PyPI.
+  instead of PyPI
+  ([\#49](https://github.com/coatless-rpkg/shinyelectron/issues/49)).
 
 - `pyproject.toml` dependencies after an entry with extras, such as
   `"uvicorn[standard]>=0.30"`, are no longer dropped, and single-quoted
@@ -374,7 +395,8 @@
 - Diagrams in the installed vignettes no longer show as broken images in
   dark mode, and the vignettes gain an Auto, Light, and Dark theme
   switch. The dark GitHub Actions and multi-app suite diagrams now show
-  their labels.
+  their labels
+  ([\#50](https://github.com/coatless-rpkg/shinyelectron/issues/50)).
 
 ## shinyelectron 0.2.1
 
