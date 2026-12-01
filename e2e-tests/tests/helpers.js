@@ -1,8 +1,30 @@
 const { _electron: electron } = require('@playwright/test');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+
+// A path as R code can hold it: forward slashes on every platform, so a
+// Windows path's backslashes are not read as escapes.
+const rPath = (p) => p.replace(/\\/g, '/');
+
+/**
+ * Run R code with Rscript. The code goes through a temporary file, not `-e`,
+ * so it needs no shell quoting and works the same in cmd.exe and sh.
+ * @param {string} code - R code.
+ * @param {object} [options] - Options for execFileSync.
+ * @returns {Buffer|string} What Rscript printed.
+ */
+function runR(code, options = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-e2e-r-'));
+  const file = path.join(dir, 'run.R');
+  fs.writeFileSync(file, code);
+  try {
+    return execFileSync('Rscript', [file], { stdio: 'pipe', ...options });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * Build a shinyelectron app and return the Electron app directory path.
@@ -23,10 +45,10 @@ function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
   const strategyArg = `runtime_strategy = "${runtime_strategy || 'system'}",`;
 
   const rCode = `
-    devtools::load_all("${path.resolve(__dirname, '..', '..')}");
+    devtools::load_all("${rPath(path.resolve(__dirname, '..', '..'))}");
     export(
-      appdir = "${appdir.replace(/\\/g, '/')}",
-      destdir = "${destdir.replace(/\\/g, '/')}",
+      appdir = "${rPath(appdir)}",
+      destdir = "${rPath(destdir)}",
       app_type = "${app_type}",
       ${strategyArg}
       sign = FALSE,
@@ -36,10 +58,7 @@ function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
     )
   `;
 
-  execSync(`Rscript -e '${rCode.replace(/'/g, "\\'")}'`, {
-    stdio: 'pipe',
-    timeout: 600000,
-  });
+  runR(rCode, { timeout: 600000 });
 
   return path.join(destdir, 'electron-app');
 }
@@ -138,4 +157,4 @@ function createPythonTestApp(tmpDir, appCode) {
   fs.writeFileSync(path.join(tmpDir, 'app.py'), appCode);
 }
 
-module.exports = { buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject };
+module.exports = { buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject, runR };

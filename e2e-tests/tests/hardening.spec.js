@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { buildApp, launchApp, createTestApp, createMultiAppProject } = require('./helpers');
-const { execSync, spawn } = require('child_process');
+const { buildApp, launchApp, createTestApp, createMultiAppProject, runR } = require('./helpers');
+const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -103,9 +103,7 @@ function shownPid(electronApp) {
 
 function shinyliveAvailable() {
   try {
-    execSync(`Rscript -e 'quit(status = !requireNamespace("shinylive", quietly = TRUE))'`, {
-      stdio: 'ignore',
-    });
+    runR('quit(status = !requireNamespace("shinylive", quietly = TRUE))', { stdio: 'ignore' });
     return true;
   } catch {
     return false;
