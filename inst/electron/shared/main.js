@@ -32,11 +32,15 @@ if (!hasInstanceLock) {
   app.quit();
 }
 
-// The shell's own pages. Only these may send control actions. Node resolves
-// symbolic links in __dirname (macOS puts temporary folders behind one) but
-// the window keeps the path it was given, so both spellings are listed.
-const shellPages = [...new Set([__dirname, app.getAppPath()])].flatMap((dir) =>
-  ['lifecycle.html', 'launcher.html'].map((page) => pathToFileURL(path.join(dir, page)).href));
+// The address of one of the shell's own pages. The window is loaded from
+// this address and reports it back as given, so the same value both loads a
+// page and recognizes it.
+function shellPageUrl(page) {
+  return pathToFileURL(path.join(app.getAppPath(), page)).href;
+}
+
+// The shell's own pages. Only these may send control actions.
+const shellPages = ['lifecycle.html', 'launcher.html'].map(shellPageUrl);
 
 // File logging -- writes to configured log directory or app userData
 const LOG_LEVEL = '{{{log_level_js}}}';
@@ -109,8 +113,9 @@ const appOrigins = new Set();
 let lastAppUrl = null;
 
 // The app address the window showed when its page crashed, which Retry
-// brings back while the app's server still answers. Cleared once that
-// server does not answer, or when a suite starts an app.
+// brings back while the app's server still answers. Set only when the app
+// was the page that crashed. Cleared once that server does not answer, or
+// when a suite starts an app or goes back to its launcher.
 let crashedAppUrl = null;
 // True from a window crash until the recovery screen has loaded.
 let crashScreenLoading = false;
@@ -123,10 +128,30 @@ function loadApp(url) {
   return mainWindow.loadURL(url);
 }
 
+// Show one of the shell's own pages (lifecycle.html or launcher.html) in the
+// main window.
+function loadShellPage(page) {
+  return mainWindow.loadURL(shellPageUrl(page));
+}
+
+// Leave a suite's app for its launcher. The shared shinylive server keeps
+// running; only a per-app native or container backend stops. Retry then
+// belongs to the launcher, not to the app that was left.
+function backToLauncher() {
+  if (currentBackend && currentBackend !== sharedShinyliveServer) {
+    currentBackend.removeAllListeners();
+    currentBackend.stop();
+  }
+  currentBackend = null;
+  crashedAppUrl = null;
+  lastSelectedAppId = null;
+  if (mainWindow) loadShellPage('launcher.html');
+}
+
 // Hand an outside address to the user's browser or mail client.
 function openOutside(url) {
   shell.openExternal(url)
-    .catch((err) => log('warn', `Could not open ${url}: ${err && err.message ? err.message : err}`));
+    .catch((err) => log('warn', `Could not open ${guard.shortenForLog(url)}: ${err && err.message ? err.message : err}`));
 }
 
 // Act on the guard's verdict for a navigation: an outside address opens in
@@ -137,7 +162,7 @@ function routeNavigation(event, url, verdict) {
     openOutside(url);
   } else if (verdict === 'blocked') {
     event.preventDefault();
-    log('warn', `Blocked navigation to ${url}`);
+    log('warn', `Blocked navigation to ${guard.shortenForLog(url)}`);
   }
 }
 
@@ -167,7 +192,7 @@ function guardContents(contents) {
     if (verdict === 'external') {
       openOutside(url);
     } else {
-      log('warn', `Blocked a new window for ${url}`);
+      log('warn', `Blocked a new window for ${guard.shortenForLog(url)}`);
     }
     return { action: 'deny' };
   });
@@ -392,16 +417,7 @@ function createMenu() {
         {
           label: 'Back to Launcher',
           accelerator: 'CmdOrCtrl+L',
-          click: () => {
-            // Leave the shared shinylive server running; only tear down a
-            // per-app native/container backend.
-            if (currentBackend && currentBackend !== sharedShinyliveServer) {
-              currentBackend.removeAllListeners();
-              currentBackend.stop();
-            }
-            currentBackend = null;
-            if (mainWindow) mainWindow.loadFile('launcher.html');
-          }
+          click: () => backToLauncher()
         }
       ]
     },
@@ -508,16 +524,7 @@ function createMenu() {
         {
           label: 'Back to Launcher',
           accelerator: 'CmdOrCtrl+L',
-          click: () => {
-            // Leave the shared shinylive server running; only tear down a
-            // per-app native/container backend.
-            if (currentBackend && currentBackend !== sharedShinyliveServer) {
-              currentBackend.removeAllListeners();
-              currentBackend.stop();
-            }
-            currentBackend = null;
-            if (mainWindow) mainWindow.loadFile('launcher.html');
-          }
+          click: () => backToLauncher()
         }
       ]
     },
@@ -836,7 +843,14 @@ function createWindow() {
       return;
     }
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    crashedAppUrl = lastAppUrl;
+    // Retry brings the app back only when the app was the page that crashed.
+    // A crash on the launcher or a startup screen leaves the address alone,
+    // and so does one on the error screen, whose Retry still has the app to
+    // show: clearing it there would start a second server beside the first.
+    const crashedOrigin = guard.appOrigin(mainWindow.webContents.getURL());
+    if (crashedOrigin !== null && appOrigins.has(crashedOrigin)) {
+      crashedAppUrl = lastAppUrl;
+    }
     crashScreenLoading = true;
     mainWindow.webContents.once('did-finish-load', () => {
       crashScreenLoading = false;
@@ -846,7 +860,7 @@ function createWindow() {
         });
       }
     });
-    mainWindow.loadFile('lifecycle.html').catch((err) =>
+    loadShellPage('lifecycle.html').catch((err) =>
       log('warn', `[renderer] Could not load the recovery screen: ${err && err.message ? err.message : err}`));
   });
 
@@ -855,10 +869,10 @@ function createWindow() {
 
   // Multi-app: load launcher instead of starting backend immediately
   if (appsManifest) {
-    mainWindow.loadFile('launcher.html');
+    loadShellPage('launcher.html');
   } else {
   // Load lifecycle page
-  mainWindow.loadFile('lifecycle.html');
+  loadShellPage('lifecycle.html');
   }
 
   // Start backend server
@@ -1008,7 +1022,7 @@ function createWindow() {
     });
 
     // Show lifecycle page during startup
-    mainWindow.loadFile('lifecycle.html');
+    loadShellPage('lifecycle.html');
 
     // Resolve the app path (ASAR-aware). Prefer the serve descriptor's
     // path/site; fall back to the legacy top-level path for older manifests.
@@ -1062,7 +1076,7 @@ function createWindow() {
       siteRoot = unpackedSite;
     }
 
-    mainWindow.loadFile('lifecycle.html');
+    loadShellPage('lifecycle.html');
     sharedShinyliveServer = require('./backends/shinylive');
     sharedShinyliveServer.on('status', function(data) {
       log('info', '[shinylive] ' + data.phase + ': ' + (data.message || ''));
@@ -1100,7 +1114,7 @@ function createWindow() {
   ipcMain.on('lifecycle-action', async (event, action) => {
     const senderUrl = event.senderFrame && event.senderFrame.url;
     const isMainFrame = Boolean(mainWindow) && event.senderFrame === mainWindow.webContents.mainFrame;
-    if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages)) {
+    if (!guard.isTrustedSender(senderUrl, isMainFrame, shellPages, process.platform === 'win32')) {
       log('warn', `Ignored a control action from ${senderUrl || 'an unknown page'}`);
       return;
     }
@@ -1136,10 +1150,10 @@ function createWindow() {
         if (lastSelectedAppId) {
           startSelectedApp(lastSelectedAppId);
         } else {
-          mainWindow.loadFile('launcher.html');
+          loadShellPage('launcher.html');
         }
       } else {
-        mainWindow.loadFile('lifecycle.html');
+        loadShellPage('lifecycle.html');
         backend.start({ appPath, port, config: {{{backend_config_json}}} }).then(({ port: p }) => {
           actualPort = p;
           loadApp(`http://localhost:${actualPort}`);
@@ -1163,13 +1177,7 @@ function createWindow() {
       startSelectedApp(action.appId);
 
     } else if (actionType === 'back_to_launcher') {
-      // Leave the shared shinylive server running; only stop a per-app backend.
-      if (currentBackend && currentBackend !== sharedShinyliveServer) {
-        currentBackend.removeAllListeners();
-        currentBackend.stop();
-      }
-      currentBackend = null;
-      mainWindow.loadFile('launcher.html');
+      backToLauncher();
     }
     } catch (err) {
       log('error', 'IPC action failed:', err && err.message ? err.message : err);
@@ -1268,7 +1276,7 @@ function createWindow() {
               setTimeout(() => app.quit(), 0);
             }
           });
-          mainWindow.loadFile('lifecycle.html');
+          loadShellPage('lifecycle.html');
         } else if (currentBackend) {
           currentBackend.stop();
         }

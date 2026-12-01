@@ -666,7 +666,7 @@ window:
 icon: "branding/icon.png"
 
 nodejs:
-  version: "22.11.0"
+  version: "22.12.0"
 ```
 
 Run this recipe on a Mac: macOS apps build only on macOS, and `export()` stops when `platforms` lists `mac` on Windows or Linux. To build each installer on its own operating system instead, pass `platform` and `arch` on each CI runner, as the [GitHub Actions](github-actions.html) workflow does; the arguments override these lists.

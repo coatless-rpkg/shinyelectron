@@ -52,6 +52,37 @@ test_that("validate_r_available returns the resolved Rscript path", {
   expect_equal(validate_r_available(), "/usr/local/bin/Rscript")
 })
 
+fake_command_output <- function(stdout) {
+  list(status = 0L, stdout = paste0(stdout, "\n"), stderr = "")
+}
+
+test_that("validate_node_npm stops on a Node.js older than the minimum", {
+  mockery::stub(validate_node_npm, "get_node_command", function(...) "node")
+  mockery::stub(validate_node_npm, "get_npm_command", function(...) "npm")
+  mockery::stub(validate_node_npm, "nodejs_is_installed", function() FALSE)
+  # First call checks node, second checks npm
+  mockery::stub(validate_node_npm, "run_command_safe",
+                mockery::mock(fake_command_output("v22.11.0"), fake_command_output("11.5.0")))
+
+  err <- expect_error(validate_node_npm(), class = "shinyelectron_node_too_old")
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "22.11.0", fixed = TRUE)
+  expect_match(msg, "22.12.0", fixed = TRUE)
+  expect_match(msg, "install_nodejs()", fixed = TRUE)
+})
+
+test_that("validate_node_npm accepts Node.js at the minimum", {
+  mockery::stub(validate_node_npm, "get_node_command", function(...) "node")
+  mockery::stub(validate_node_npm, "get_npm_command", function(...) "npm")
+  mockery::stub(validate_node_npm, "nodejs_is_installed", function() FALSE)
+  mockery::stub(validate_node_npm, "run_command_safe",
+                mockery::mock(fake_command_output("v22.12.0"), fake_command_output("11.5.0")))
+
+  info <- validate_node_npm()
+  expect_equal(info$node_version, "22.12.0")
+  expect_equal(info$npm_version, "11.5.0")
+})
+
 test_that("assert_safe_to_overwrite refuses protected dirs", {
   expect_error(assert_safe_to_overwrite("/"), "protected")
   expect_error(assert_safe_to_overwrite(normalizePath("~", mustWork = FALSE)), "protected")

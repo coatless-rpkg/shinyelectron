@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   appOrigin, classifyUrl, classifyFrameNavigation, isTrustedSender,
-  allowPermission, shouldShowWindowCrash
+  allowPermission, shouldShowWindowCrash, shortenForLog
 } = require('../../inst/electron/backends/shell-guard');
 
 const app = ['http://127.0.0.1:3838'];
@@ -50,6 +50,19 @@ test('isTrustedSender: only the main frame of a shell page', () => {
   assert.strictEqual(isTrustedSender('file:///opt/app/other.html', true, pages), false);
   assert.strictEqual(isTrustedSender(null, true, pages), false);
   assert.strictEqual(isTrustedSender(undefined, true, pages), false);
+
+  // A folder name with a percent sign, written as %25 in both addresses.
+  const percent = ['file:///opt/Top%2010%25%20Explorer/lifecycle.html'];
+  assert.strictEqual(isTrustedSender('file:///opt/Top%2010%25%20Explorer/lifecycle.html', true, percent), true);
+  assert.strictEqual(isTrustedSender('file:///opt/Top%2010%%20Explorer/lifecycle.html', true, percent), false);
+
+  // Windows writes the drive letter in either case.
+  const drive = ['file:///C:/app/lifecycle.html'];
+  assert.strictEqual(isTrustedSender('file:///c:/app/lifecycle.html', true, drive), false);
+  assert.strictEqual(isTrustedSender('file:///c:/app/lifecycle.html', true, drive, true), true);
+
+  assert.strictEqual(isTrustedSender('file://server/opt/app/lifecycle.html', true, pages), false);
+  assert.strictEqual(isTrustedSender('file://server/opt/app/lifecycle.html', true, pages, true), false);
 });
 
 test('allowPermission: follows the page the window shows', () => {
@@ -72,4 +85,13 @@ test('shouldShowWindowCrash: not on a clean exit, not while quitting, not for it
   assert.strictEqual(shouldShowWindowCrash('crashed', true), false);
   assert.strictEqual(shouldShowWindowCrash('crashed', false, true), false);
   assert.strictEqual(shouldShowWindowCrash('crashed', false, false), true);
+});
+
+test('shortenForLog: an address longer than 200 characters is cut, with a marker', () => {
+  const fits = 'https://example.com/' + 'a'.repeat(180);
+  assert.strictEqual(fits.length, 200);
+  assert.strictEqual(shortenForLog(fits), fits);
+
+  const page = 'data:text/html,' + 'x'.repeat(5000);
+  assert.strictEqual(shortenForLog(page), page.slice(0, 200) + '... (cut from 5015 characters)');
 });

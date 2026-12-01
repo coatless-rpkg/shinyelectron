@@ -30,7 +30,8 @@
   sets a different value. Remove any `log_dir: "/var/log/my-app"` copied from an
   older Configuration Guide, since the app usually cannot write there (#27).
 
-* Node.js 22.12.0 or newer is required to build.
+* Node.js 22.12.0 or newer is required to build. `export()` and
+  `run_electron_app()` now stop with a message on an older Node.js.
 
 * Links to other sites now open in the user's default browser instead of
   replacing the app in its window.
