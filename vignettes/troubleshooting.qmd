@@ -316,7 +316,7 @@ i Docker/Podman: not found (needed for container strategy)
 
 Install one:
 
-- Docker Desktop: <https://docs.docker.com/get-docker/>
+- Docker Desktop: <https://docs.docker.com/get-started/get-docker/>
 - Podman: <https://podman.io/getting-started/installation>
 
 Confirm the engine is running:

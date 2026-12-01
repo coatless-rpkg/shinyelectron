@@ -20,9 +20,9 @@ users double-click to open.
 
 > [!IMPORTANT]
 >
-> This package is currently in the prototype/experimental stage. It is
-> not yet on CRAN and may have rough edges. **Not recommended for
-> production applications at this time.**
+> This package is currently in the prototype/experimental stage. It may
+> have rough edges. **Not recommended for production applications at
+> this time.**
 
 ## Install
 
