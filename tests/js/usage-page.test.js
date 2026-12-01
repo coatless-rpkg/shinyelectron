@@ -81,6 +81,22 @@ test('a server that is not running renders its text and an empty memory cell', (
   assert.strictEqual(page.rows().length, 2);
 });
 
+test('a server that could not be measured renders unavailable and an empty memory cell', () => {
+  const page = loadPage();
+  page.deliver(three);
+  page.deliver({
+    uptime: '1 min',
+    rows: [
+      { key: 'window', label: 'App window', cpu: '2.0 %', memory: '200 MB' },
+      { key: 'server', label: 'Container', cpu: 'unavailable', memory: '' }
+    ]
+  });
+  assert.deepStrictEqual(page.rows(), [
+    { key: 'window', cells: ['App window', '2.0 %', '200 MB'] },
+    { key: 'server', cells: ['Container', 'unavailable', ''] }
+  ]);
+});
+
 test('markup in a value stays text', () => {
   const page = loadPage();
   page.deliver({ uptime: '<i>x</i>', rows: [{ key: 'a', label: '<b>L</b>', cpu: '', memory: '' }] });

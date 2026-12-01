@@ -727,15 +727,23 @@ class ContainerBackend extends EventEmitter {
    * @returns {Promise<?{cpuPercent?: number, cpuSeconds?: Object<string, number>, memoryBytes: number}>}
    *   Null, without calling the engine, unless the container that became
    *   ready is still the current one. Null too when that container is no
-   *   longer serving by the time the engine answers, which takes a second or
-   *   two, and for an answer that is not a reading, such as the one for a
-   *   container that has stopped on its own.
+   *   longer serving by the time the engine answers or fails, which takes a
+   *   second or two, and for an answer that is not a reading, such as the one
+   *   for a container that has stopped on its own. Rejects when the engine
+   *   fails while the container is still serving.
    */
   async readUsage(reader) {
     const id = this.servingContainerId;
     if (!id || id !== this.containerId) return null;
     const engine = this.containerEngine;
-    const stdout = await reader.run(engine, containerStatsArgs(engine, id), { env: this.getContainerEnv() });
+    let stdout;
+    try {
+      stdout = await reader.run(engine, containerStatsArgs(engine, id), { env: this.getContainerEnv() });
+    } catch (err) {
+      // A stats call in flight when stop() removed the container fails too.
+      if (this.servingContainerId !== id) return null;
+      throw err;
+    }
     if (this.servingContainerId !== id) return null;
     return parseContainerStats(stdout);
   }

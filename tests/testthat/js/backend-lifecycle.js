@@ -707,6 +707,33 @@ test('container', 'Container: readUsage reads the engine\'s whole answer, and no
   assertEqual(await reading, null, 'reading answered after stop()');
 });
 
+test('container', 'Container: readUsage reads a stats call that fails once stop() has come as nothing, and one that fails while serving as a failure', async () => {
+  const be = newBackend(Container);
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  // An engine that fails while the container is still serving.
+  const failing = { run: async () => { throw new Error('the engine is down'); } };
+  const failed = await within(be.readUsage(failing), 1000, 'the reading to settle');
+  assert(!failed.ok && failed.error.message === 'the engine is down',
+    `a failure while serving: ${JSON.stringify(failed.ok ? failed.value : failed.error.message)}`);
+  // An engine that fails only once the backend has stopped, as it does when
+  // the container is removed under it.
+  let fail = null;
+  const late = { run: () => new Promise((resolve, reject) => { fail = reject; }) };
+  const reading = within(be.readUsage(late), 10000, 'the reading to settle');
+  await waitFor(() => fail, 1000, 'the engine to be asked');
+  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  assert(rs.ok, 'stop() resolves');
+  fail(new Error('Error response from daemon: No such container'));
+  const stopped = await reading;
+  assert(stopped.ok, `a failure after stop(): ${stopped.ok ? '' : stopped.error.message}`);
+  assertEqual(stopped.value, null, 'reading that failed after stop()');
+});
+
 test('container', 'Container: readUsage reports nothing while the container is starting', async () => {
   const be = newBackend(Container);
   const app = makeApp({ mode: 'hang' });

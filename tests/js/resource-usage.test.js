@@ -190,6 +190,15 @@ test('wording: uptime, CPU, memory and the rows', () => {
   assert.strictEqual(first.rows[2].cpu, '...');
 });
 
+test('wording: a server that could not be measured reads unavailable, with no Total', () => {
+  const shell = { cpuPercent: 1.2, memoryBytes: 310 * MiB };
+  assert.deepStrictEqual(usage.buildView({ uptimeSeconds: 45, shell, server: { label: 'Container', unavailable: true } }), {
+    uptime: '45 s',
+    rows: [{ key: 'window', label: 'App window', cpu: '1.2 %', memory: '310 MB' },
+      { key: 'server', label: 'Container', cpu: 'unavailable', memory: '' }]
+  });
+});
+
 test('wording: bad numbers give blanks, never NaN, Infinity or negatives', () => {
   for (const bad of [NaN, -1, Infinity, undefined, null, '5']) {
     assert.strictEqual(usage.formatCpu(bad), '...', String(bad));
@@ -428,6 +437,41 @@ test('createProcessReader: a Windows helper that cannot be started fails every r
   }
 });
 
+test('createProcessReader: a Windows helper that cannot be started is not started again for 30 s', async (t) => {
+  const HOUR = 3600 * 1000;
+  t.mock.timers.enable({ apis: ['Date'], now: 10 * HOUR });
+  const spawn = t.mock.method(childProcess, 'spawn');
+  const watch = watchUncaught();
+  const missing = path.join(path.dirname(tmpFile()), 'no-such-helper');
+  const reader = usage.createProcessReader({ platform: 'win32', windowsHelper: { command: missing, args: [] } });
+  const fails = async () => assert.strictEqual((await rejection(reader.tree(4242))).code, 'ENOENT');
+  try {
+    await fails();
+    assert.strictEqual(spawn.mock.callCount(), 1);
+    await fails();
+    t.mock.timers.tick(10000);
+    await fails();
+    t.mock.timers.tick(19999);
+    await fails();
+    assert.strictEqual(spawn.mock.callCount(), 1, 'nothing is started for 30 s');
+    t.mock.timers.tick(1);
+    await fails();
+    assert.strictEqual(spawn.mock.callCount(), 2, 'one more start after 30 s');
+    await fails();
+    assert.strictEqual(spawn.mock.callCount(), 2, 'which starts another 30 s');
+    t.mock.timers.setTime(9 * HOUR);
+    await fails();
+    assert.strictEqual(spawn.mock.callCount(), 3, 'a clock set back does not stretch the wait');
+    reader.close();
+    assert.match((await rejection(reader.tree(4242))).message, /closed/);
+    await delay(100);
+    assert.deepStrictEqual(watch.raised, []);
+  } finally {
+    reader.close();
+    watch.stop();
+  }
+});
+
 test('createProcessReader: a Windows helper that dies fails the reading and the next one starts a new helper', async () => {
   const file = tmpFile();
   // Every helper answers once and exits, so the second reading is sent to one that has gone.
@@ -506,14 +550,15 @@ async function stillPending(promise) {
   return (await Promise.race([promise, pending])) === pending;
 }
 
-test('createProcessReader: a new Windows helper that never answers is stopped after 30 s and replaced', async (t) => {
+test('createProcessReader: a new Windows helper that never answers is stopped after 30 s and replaced 30 s later', async (t) => {
   const file = tmpFile();
   // The first helper reads its request and never answers; any later one answers.
   const helper = `${RECORD_PID} const first = require('fs').readFileSync(process.argv[1], 'utf8').trim().split('\\n').length === 1;
     require('readline').createInterface({ input: process.stdin }).on('line', () => { if (!first) process.stdout.write(${REPLY}); });`;
+  const spawn = t.mock.method(childProcess, 'spawn');
   const reader = windowsReader(helper, file);
   try {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     const reading = rejection(reader.tree(4242));
     const [first] = await waitForPids(file);
     t.mock.timers.tick(10000);
@@ -523,7 +568,12 @@ test('createProcessReader: a new Windows helper that never answers is stopped af
     t.mock.timers.tick(1);
     assert.match((await reading).message, /did not answer within 30 s/);
     assert.ok(await gone(first));
+    t.mock.timers.tick(29999);
+    assert.match((await rejection(reader.tree(4242))).message, /did not answer within 30 s/);
+    assert.strictEqual(spawn.mock.callCount(), 1, 'no new helper within 30 s of the last one stopping');
+    t.mock.timers.tick(1);
     near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
+    assert.strictEqual(spawn.mock.callCount(), 2);
     t.mock.timers.tick(30000); // an answered request leaves no time limit running
     near((await soon(reader.tree(4242))).cpuSeconds[4250], 62);
     assert.strictEqual(pidsIn(file).length, 2);
@@ -751,15 +801,20 @@ test('createSampler: readings never overlap, a late one is followed at once, and
   assert.deepStrictEqual([most, s.sent.length, s.closed], [1, 1, 1]);
 });
 
-test('createSampler: no server row without a server or for shinylive; not running while starting or failing', async (t) => {
+test('createSampler: no server row without a server or for shinylive; not running while starting, unavailable when a reading fails', async (t) => {
   t.mock.timers.enable(TIMERS);
   const second = async (current) => { const s = sampled({ current }); await readings(t, s, 2); return s; };
   assert.deepStrictEqual((await second(null)).sent[1].rows.map((r) => r.key), ['window']);
   assert.deepStrictEqual((await second({ usageLabel: null, readUsage: () => assert.fail('read') })).sent[1].rows.map((r) => r.key), ['window']);
   assert.deepStrictEqual((await second({ usageLabel: 'Python server', readUsage: async () => null })).sent[1].rows.slice(1),
     [{ key: 'server', label: 'Python server', cpu: 'not running', memory: '' }]);
-  const failing = await second({ usageLabel: 'Container', readUsage: async () => { throw new Error('engine down'); } });
-  assert.deepStrictEqual([failing.sent[1].rows[1].cpu, failing.logged.length], ['not running', 1]);
+  // One that rejects, and one that throws before it returns a promise.
+  for (const readUsage of [async () => { throw new Error('engine down'); }, () => { throw new Error('engine down'); }]) {
+    const failing = await second({ usageLabel: 'Container', readUsage });
+    assert.deepStrictEqual(failing.sent.map((v) => v.rows.slice(1)), [[{ key: 'server', label: 'Container', cpu: 'unavailable', memory: '' }],
+      [{ key: 'server', label: 'Container', cpu: 'unavailable', memory: '' }]]);
+    assert.deepStrictEqual(failing.logged, ['Could not read resource usage: engine down']);
+  }
 });
 
 test('createSampler: a refresh that throws is logged and the next one runs', async (t) => {
@@ -927,13 +982,16 @@ test('createSampler: a clock moved back during a reading does not hold up the ne
 
 test('createSampler: a server that reads null or fails in between starts its CPU over', async (t) => {
   t.mock.timers.enable(TIMERS);
-  for (const gap of [async () => null, async () => { throw new Error('engine down'); }]) {
+  const gaps = [[async () => null, 'not running'], [async () => { throw new Error('engine down'); }, 'unavailable'],
+    [() => { throw new Error('engine down'); }, 'unavailable']];
+  for (const [gap, text] of gaps) {
     let serverTime = 0, calls = 0;
-    const server = { usageLabel: 'R server', readUsage: async () =>
-      (++calls === 2 ? gap() : { cpuSeconds: { 42: (serverTime += 1) }, memoryBytes: GiB }) };
+    // Not async, so a gap that throws throws out of readUsage itself.
+    const server = { usageLabel: 'R server', readUsage: () =>
+      (++calls === 2 ? gap() : Promise.resolve({ cpuSeconds: { 42: (serverTime += 1) }, memoryBytes: GiB })) };
     const s = sampled({ current: server });
     await readings(t, s, 3);
-    assert.deepStrictEqual(s.sent.map(cpus), [['...', '...', '...'], ['5.0 %', 'not running'], ['5.0 %', '...', '...']]);
+    assert.deepStrictEqual(s.sent.map(cpus), [['...', '...', '...'], ['5.0 %', text], ['5.0 %', '...', '...']], text);
   }
 });
 

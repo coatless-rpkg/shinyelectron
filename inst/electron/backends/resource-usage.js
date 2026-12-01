@@ -275,15 +275,20 @@ function formatMemory(bytes) {
 }
 
 /**
- * Words for the window.
+ * Words for the window. A server that could not be measured reads
+ * `unavailable`, and one with nothing to measure reads `not running`; either
+ * way there is no Total.
  * @param {{uptimeSeconds: number, shell: {cpuPercent: number|null, memoryBytes: number},
- *   server: null|{label: string, running: false}|{label: string, running: true, cpuPercent: number|null, memoryBytes: number}}} input
+ *   server: null|{label: string, unavailable: true}|{label: string, running: false}|
+ *     {label: string, running: true, cpuPercent: number|null, memoryBytes: number}}} input
  * @returns {{uptime: string, rows: Array<{key: string, label: string, cpu: string, memory: string}>}}
  */
 function buildView({ uptimeSeconds, shell, server }) {
   const win = shell || {};
   const rows = [{ key: 'window', label: 'App window', cpu: formatCpu(win.cpuPercent), memory: formatMemory(win.memoryBytes) }];
-  if (server && !server.running) {
+  if (server && server.unavailable) {
+    rows.push({ key: 'server', label: server.label, cpu: 'unavailable', memory: '' });
+  } else if (server && !server.running) {
     rows.push({ key: 'server', label: server.label, cpu: 'not running', memory: '' });
   } else if (server) {
     rows.push({ key: 'server', label: server.label, cpu: formatCpu(server.cpuPercent), memory: formatMemory(server.memoryBytes) });
@@ -329,6 +334,13 @@ const TIMEOUT_MS = 10000;
 // Held to 10 s, each reading would start a new helper and kill it, and none
 // would ever arrive.
 const FIRST_REPLY_TIMEOUT_MS = 30000;
+// A helper that stops before it ever answers most likely cannot run on this
+// machine: PowerShell is blocked or missing, or too slow to start. Starting
+// it again on every reading would start a new powershell.exe every two
+// seconds for as long as the window is open. So for this long after such a
+// stop, Windows readings fail at once with the reason it stopped, and only
+// then is a new helper tried.
+const HELPER_RETRY_MS = 30000;
 const RUN_MAX_BUFFER = 16 * MiB;
 const LINUX_FILES_AT_ONCE = 64;
 
@@ -368,15 +380,20 @@ async function mapInBatches(items, size, fn) {
  *   run: function(string, string[], {env?: Object}=): Promise<string>,
  *   close: function(): void
  * }} `tree(rootPid)` adds up a process and its descendants, null when it is
- *   not running. `run()` resolves with a command's stdout. `close()` stops
- *   every command and the helper; a reading in flight and every later call
- *   reject.
+ *   not running. On Windows, for `HELPER_RETRY_MS` after a helper stops
+ *   without ever having answered, it rejects at once with the reason that
+ *   helper stopped, and starts nothing. `run()` resolves with a command's
+ *   stdout. `close()` stops every command and the helper; a reading in flight
+ *   and every later call reject.
  */
 function createProcessReader({ platform = process.platform, fsp = require('fs').promises, windowsHelper = WINDOWS_HELPER } = {}) {
   const abort = new AbortController();
   let closed = false;
   let helper = null;
   let windowsTurn = Promise.resolve();
+  // When the last helper stopped without ever answering, and why. A time,
+  // not a timer, so the wait keeps nothing running.
+  let unanswered = null;
 
   function run(command, args, { env } = {}) {
     if (closed) return Promise.reject(closedError());
@@ -416,11 +433,12 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
   }
 
   // Fails the waiting request, if any, and makes sure the helper is gone.
-  // The next reading starts a new helper.
+  // The next reading starts a new helper, unless this one never answered.
   function stopHelper(h, err) {
     if (h.stopped) return;
     h.stopped = true;
     if (helper === h) helper = null;
+    if (!h.answered && !closed) unanswered = { at: Date.now(), err };
     clearTimeout(h.timer);
     const waiting = h.waiting;
     h.waiting = null;
@@ -434,7 +452,7 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
   function startHelper() {
     const child = childProcess.spawn(windowsHelper.command, windowsHelper.args,
       { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const h = { child, lines: [], rest: '', waiting: null, timer: null, asked: false, stopped: false };
+    const h = { child, lines: [], rest: '', waiting: null, timer: null, asked: false, answered: false, stopped: false };
     child.on('error', (err) => stopHelper(h, err));
     child.on('close', (code, signal) =>
       stopHelper(h, new Error(`The resource usage helper stopped (${signal || `exit code ${code}`})`)));
@@ -454,6 +472,7 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
           }
           const reply = h.lines.join('\n');
           h.lines = [];
+          h.answered = true;
           clearTimeout(h.timer);
           const waiting = h.waiting;
           h.waiting = null;
@@ -466,9 +485,15 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
 
   // A helper that does not answer in time is stopped, so the next reading
   // starts a new one. Its first request gets longer. The timer alone never
-  // keeps the app running.
+  // keeps the app running. A clock set back ends the wait after a helper
+  // that never answered, rather than stretching it.
   function askHelper() {
     if (closed) throw closedError();
+    if (unanswered) {
+      const since = Date.now() - unanswered.at;
+      if (since >= 0 && since < HELPER_RETRY_MS) throw unanswered.err;
+      unanswered = null;
+    }
     if (!helper) helper = startHelper();
     const h = helper;
     const limit = h.asked ? TIMEOUT_MS : FIRST_REPLY_TIMEOUT_MS;
@@ -541,8 +566,9 @@ async function readChildTree(reader, serving, current) {
  * the previous one started, or at once if that one ran longer, and two never
  * run at a time. The wait is never more than `intervalMs`, even if the clock
  * is set back. CPU needs two readings of the same source, so the first view
- * shows `...` for it. A server that reads null or fails reads `not running`,
- * and its CPU starts over, as it does for a different server object.
+ * shows `...` for it. A server that reads null reads `not running`, and one
+ * whose reading throws or rejects reads `unavailable`. Either way its CPU
+ * starts over, as it does for a different server object.
  *
  * Nothing raises out of the sampler, since the shell quits the app on an
  * uncaught exception. A reading that throws or rejects is logged, once per
@@ -599,6 +625,7 @@ function createSampler({ intervalMs, reader, readShell, currentServer, uptime, s
       next = await server.readUsage(reader);
     } catch (err) {
       readingFailed(err);
+      return { label, unavailable: true };
     }
     if (!next) return { label, running: false };
     const reading = { ...next, at: Date.now() };
