@@ -243,12 +243,19 @@ test_that("the usage window is a shell page that samples only while open", {
                    "['lifecycle.html', 'launcher.html', 'usage.html'].map(shellPageUrl)",
                    ".loadURL(shellPageUrl('usage.html'))", "guardContents(win.webContents)",
                    "once('did-finish-load', () => sampler.start())",
-                   "readShell: () => usage.shellReading(app.getAppMetrics())",
+                   "usage.shellReading(app.getAppMetrics(), own === pagePid(mainWindow) ? null : own)",
                    "currentServer: () => (appsManifest && !lastSelectedAppId ? null : currentBackend)",
                    "win.webContents.send('usage-reading', view)",
                    "win.webContents.on('render-process-gone'")) {
     expect_match(main, wiring, fixed = TRUE, info = wiring)
   }
+  # The App window row leaves out the usage window's own page, and looking up
+  # a page's process cannot throw, even for a window that is gone.
+  expect_match(main, "readShell: \\(\\) => \\{\\s*const own = pagePid\\(win\\);")
+  expect_match(main, paste0("function pagePid\\(w\\) \\{\\s*try \\{\\s*",
+                            "if \\(!w \\|\\| w\\.isDestroyed\\(\\) \\|\\| w\\.webContents\\.isDestroyed\\(\\)\\) return null;\\s*",
+                            "return w\\.webContents\\.getOSProcessId\\(\\);\\s*",
+                            "\\} catch \\{\\s*return null;\\s*\\}"))
   expect_match(main, "win\\.on\\('closed', \\(\\) => \\{[^}]*sampler\\.stop\\(\\)")
   expect_match(main, "mainWindow\\.on\\('closed', \\(\\) => \\{[^}]*usageWindow\\.close\\(\\)")
   # A window whose setup threw part-way is not kept for the next click.

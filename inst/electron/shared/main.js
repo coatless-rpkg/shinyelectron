@@ -40,7 +40,8 @@ function shellPageUrl(page) {
   return pathToFileURL(path.join(app.getAppPath(), page)).href;
 }
 
-// The shell's own pages. Only these may send control actions.
+// The shell's own pages: the lifecycle screens, a suite's launcher and
+// Resource Usage.
 const shellPages = ['lifecycle.html', 'launcher.html', 'usage.html'].map(shellPageUrl);
 
 // File logging -- writes to configured log directory or app userData
@@ -151,6 +152,17 @@ function backToLauncher() {
   if (mainWindow) loadShellPage('launcher.html');
 }
 
+// The operating system's id for the process that shows a window's page, or
+// null once the window or its page is gone. It never throws.
+function pagePid(w) {
+  try {
+    if (!w || w.isDestroyed() || w.webContents.isDestroyed()) return null;
+    return w.webContents.getOSProcessId();
+  } catch {
+    return null;
+  }
+}
+
 // Help > Resource Usage: one small window of the shell's own. It gets readings
 // only while open and closes with the main window. A throw from a menu click
 // would reach the uncaught-exception handler, which quits the app.
@@ -182,7 +194,13 @@ function showUsageWindow() {
     const sampler = usage.createSampler({
       intervalMs: usage.REFRESH_MS,
       reader: usage.createProcessReader(),
-      readShell: () => usage.shellReading(app.getAppMetrics()),
+      // The App window row leaves out this window's own page, which runs
+      // only while it is open, unless the main window's page shares its
+      // process.
+      readShell: () => {
+        const own = pagePid(win);
+        return usage.shellReading(app.getAppMetrics(), own === pagePid(mainWindow) ? null : own);
+      },
       // A suite's launcher has no server row, whatever currentBackend holds.
       currentServer: () => (appsManifest && !lastSelectedAppId ? null : currentBackend),
       uptime: () => process.uptime(),

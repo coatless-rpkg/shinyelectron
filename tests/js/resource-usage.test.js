@@ -164,6 +164,19 @@ test('shellReading: every Electron process, KiB to bytes', () => {
   ]), { cpuSeconds: { 100: 12.5, 101: 3 }, memoryBytes: (204800 + 112640 + 1024) * 1024 });
 });
 
+test('shellReading: a process it is told to leave out counts for neither CPU nor memory', () => {
+  const metrics = [
+    { pid: 100, cpu: { cumulativeCPUUsage: 12.5 }, memory: { workingSetSize: 204800 } },
+    { pid: 101, cpu: { cumulativeCPUUsage: 3 }, memory: { workingSetSize: 81920 } },
+    { pid: 102, cpu: { cumulativeCPUUsage: 1 }, memory: { workingSetSize: 1024 } }
+  ];
+  assert.deepStrictEqual(usage.shellReading(metrics, 101), { cpuSeconds: { 100: 12.5, 102: 1 }, memoryBytes: (204800 + 1024) * 1024 });
+  for (const none of [null, undefined, 999]) {
+    assert.deepStrictEqual(usage.shellReading(metrics, none), usage.shellReading(metrics), String(none));
+  }
+  assert.strictEqual(usage.shellReading(metrics).memoryBytes, (204800 + 81920 + 1024) * 1024);
+});
+
 test('shellReading: missing or odd metrics are left out', () => {
   assert.deepStrictEqual(usage.shellReading([]), { cpuSeconds: {}, memoryBytes: 0 });
   assert.deepStrictEqual(usage.shellReading(undefined), { cpuSeconds: {}, memoryBytes: 0 });
@@ -782,7 +795,7 @@ test('createSampler: the second reading adds CPU on the one-core scale; a new se
   assert.strictEqual(s.closed, 1);
 });
 
-test('createSampler: readings never overlap, a late one is followed at once, and stop() during one sends nothing more', async (t) => {
+test('createSampler: readings never overlap, a late one is followed 500 ms after it ends, and stop() during one sends nothing more', async (t) => {
   t.mock.timers.enable(TIMERS);
   let active = 0, most = 0, calls = 0, release;
   const s = sampled({ current: { usageLabel: 'Container', readUsage: () => {
@@ -794,8 +807,10 @@ test('createSampler: readings never overlap, a late one is followed at once, and
   t.mock.timers.tick(6000); await flush();
   assert.deepStrictEqual([calls, most], [1, 1], 'nothing new starts while a reading runs');
   release(); await flush();
+  t.mock.timers.tick(499); await flush();
+  assert.deepStrictEqual([calls, s.sent.length], [1, 1], 'the reading that ran 6 s is not followed at once');
   t.mock.timers.tick(1); await flush();
-  assert.deepStrictEqual([calls, s.sent.length], [2, 1], 'the reading that ran 6 s is followed at once');
+  assert.deepStrictEqual([calls, s.sent.length], [2, 1], 'but 500 ms after it ended');
   s.sampler.stop();
   release(); await flush();
   assert.deepStrictEqual([most, s.sent.length, s.closed], [1, 1, 1]);
@@ -964,6 +979,27 @@ test('createSampler: a reading that takes 500 ms is followed by the next 2000 ms
   assert.strictEqual(held.calls, 2, 'at 2000 ms, not 2500 ms');
   s.sampler.stop(); held.release(); await flush();
   assert.strictEqual(s.sent.length, 1);
+});
+
+test('createSampler: a reading that takes 1800 ms is followed 500 ms after it ends, and no wait passes the interval', async (t) => {
+  t.mock.timers.enable(TIMERS);
+  const held = heldServer();
+  const s = sampled({ current: held.server });
+  s.sampler.start(); await flush();
+  t.mock.timers.tick(1800); held.release(); await flush();
+  t.mock.timers.tick(499); await flush();
+  assert.strictEqual(held.calls, 1, 'not at 2000 ms');
+  t.mock.timers.tick(1); await flush();
+  assert.strictEqual(held.calls, 2, 'at 2300 ms');
+  s.sampler.stop(); held.release(); await flush();
+  // An interval shorter than the rest is still kept.
+  const quick = heldServer();
+  const q = sampled({ current: quick.server }, { intervalMs: 300 });
+  q.sampler.start(); await flush();
+  quick.release(); await flush();
+  t.mock.timers.tick(300); await flush();
+  assert.strictEqual(quick.calls, 2, 'at 300 ms');
+  q.sampler.stop(); quick.release(); await flush();
 });
 
 test('createSampler: a clock moved back during a reading does not hold up the next one', async (t) => {

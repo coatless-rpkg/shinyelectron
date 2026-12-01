@@ -27,6 +27,11 @@ const isRunning = (pid) => {
 
 const CPU = /^\d+\.\d %$/;
 const MEMORY = /^(\d+ MB|\d+\.\d GB)$/;
+// A memory cell's text in MB, or null while it holds no amount.
+const megabytes = (text) => {
+  const m = /^([\d.]+) (MB|GB)$/.exec(text || '');
+  return m ? Number(m[1]) * (m[2] === 'GB' ? 1024 : 1) : null;
+};
 
 // Help > Resource Usage, as picked from the menu. Playwright cannot click a
 // native menu, so the main process clicks the item.
@@ -109,7 +114,7 @@ test.describe('Resource usage - r-shiny system', () => {
     }
 
     // With all three rows the page still fits the window, which does not
-    // scroll or resize.
+    // resize, so nothing needs scrolling.
     const size = await page.evaluate(() => ({
       viewHeight: window.innerHeight,
       viewWidth: window.innerWidth,
@@ -120,6 +125,36 @@ test.describe('Resource usage - r-shiny system', () => {
     expect(size.contentHeight).toBeLessThanOrEqual(size.viewHeight);
     expect(size.contentWidth).toBeLessThanOrEqual(size.viewWidth);
     expect(size.noteBottom).toBeLessThanOrEqual(size.viewHeight);
+
+    // The App window row leaves out this window's own page, which Electron's
+    // own total of its processes includes. The row can be a refresh old, so
+    // each try compares it with a fresh total; a row with no amount yet, or a
+    // page process not among the metrics, is not an answer yet.
+    await expect.poll(async () => {
+      const shownMb = megabytes(await row(page, 'window').locator('.memory').textContent());
+      const { usagePid, metrics } = await electronApp.evaluate(({ app, BrowserWindow }) => {
+        const usageWindow = BrowserWindow.getAllWindows()
+          .find((w) => w.webContents.getURL().endsWith('/usage.html'));
+        return {
+          usagePid: usageWindow ? usageWindow.webContents.getOSProcessId() : null,
+          metrics: app.getAppMetrics().map((m) => ({ pid: m.pid, mb: m.memory.workingSetSize / 1024 })),
+        };
+      });
+      const own = metrics.find((m) => m.pid === usagePid);
+      if (shownMb === null || !own) return false;
+      const totalMb = metrics.reduce((sum, m) => sum + m.mb, 0);
+      return shownMb < totalMb - own.mb / 2;
+    }, { timeout: 15000 }).toBe(true);
+
+    // Text too large for the window, as with large system fonts, scrolls
+    // to its last line instead of being cut off.
+    await page.evaluate(() => { document.body.style.zoom = '2.5'; });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true);
+    await page.mouse.move(100, 100);
+    await page.mouse.wheel(0, 2000);
+    await expect.poll(() => page.evaluate(() =>
+      document.querySelector('.note').getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   });
 
   test('choosing it again brings the same window forward', async () => {

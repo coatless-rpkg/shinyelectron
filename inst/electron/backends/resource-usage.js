@@ -226,13 +226,14 @@ function parseContainerStats(line) {
 /**
  * Turn `app.getAppMetrics()` into a reading of every Electron process.
  * @param {Array<{pid: number, cpu?: {cumulativeCPUUsage?: number}, memory?: {workingSetSize?: number}}>} metrics
+ * @param {?number} [leaveOut] - The id of a process not to count.
  * @returns {Reading}
  */
-function shellReading(metrics) {
+function shellReading(metrics, leaveOut = null) {
   const cpuSeconds = {};
   let kib = 0;
   for (const m of Array.isArray(metrics) ? metrics : []) {
-    if (!m) continue;
+    if (!m || (leaveOut !== null && m.pid === leaveOut)) continue;
     const used = m.cpu && m.cpu.cumulativeCPUUsage;
     if (m.pid !== undefined && isAmount(used)) cpuSeconds[m.pid] = used;
     const size = m.memory && m.memory.workingSetSize;
@@ -560,15 +561,21 @@ async function readChildTree(reader, serving, current) {
   return reader.tree(serving.pid);
 }
 
+// The least time between one reading ending and the next starting. Without
+// it, on a machine where every reading takes longer than the interval, the
+// readings would run back to back and keep it busier still.
+const MIN_WAIT_MS = 500;
+
 /**
  * Take readings between `start()` and `stop()` and send the window what to
  * show. `start()` reads at once; each next reading starts `intervalMs` after
- * the previous one started, or at once if that one ran longer, and two never
- * run at a time. The wait is never more than `intervalMs`, even if the clock
- * is set back. CPU needs two readings of the same source, so the first view
- * shows `...` for it. A server that reads null reads `not running`, and one
- * whose reading throws or rejects reads `unavailable`. Either way its CPU
- * starts over, as it does for a different server object.
+ * the previous one started, but no sooner than `MIN_WAIT_MS` after it ended,
+ * and two never run at a time. The wait is never more than `intervalMs`,
+ * even if the clock is set back. CPU needs two readings of the same source,
+ * so the first view shows `...` for it. A server that reads null reads
+ * `not running`, and one whose reading throws or rejects reads
+ * `unavailable`. Either way its CPU starts over, as it does for a different
+ * server object.
  *
  * Nothing raises out of the sampler, since the shell quits the app on an
  * uncaught exception. A reading that throws or rejects is logged, once per
@@ -647,7 +654,7 @@ function createSampler({ intervalMs, reader, readShell, currentServer, uptime, s
     readOnce()
       .catch(readingFailed)
       .then(() => {
-        const wait = Math.min(intervalMs, Math.max(0, startedAt + intervalMs - Date.now()));
+        const wait = Math.min(intervalMs, Math.max(MIN_WAIT_MS, startedAt + intervalMs - Date.now()));
         if (!stopped) timer = setTimeout(read, wait);
       });
   }
