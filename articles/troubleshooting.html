@@ -537,7 +537,12 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </ol></section></section><section class="level2"><h2 id="runtime-problems">Runtime problems<a class="anchor" aria-label="anchor" href="#runtime-problems"></a>
 </h2>
 <p>These show up after the app is packaged, when the end user (or you) launches it.</p>
-<section class="level3"><h3 id="a-link-opened-in-my-browser">A link opened in my browser<a class="anchor" aria-label="anchor" href="#a-link-opened-in-my-browser"></a>
+<section class="level3"><h3 id="opening-the-app-again-does-not-open-a-second-window">Opening the app again does not open a second window<a class="anchor" aria-label="anchor" href="#opening-the-app-again-does-not-open-a-second-window"></a>
+</h3>
+<p>Symptom: launching the app while it is already running brings the existing window forward, or does nothing visible if the first copy is still starting.</p>
+<p>Cause: the app allows one copy per user. A second copy would start its own R or Python server against the same profile folder, which breaks browser storage and can corrupt a runtime download. The second launch prints <code>&lt;app name&gt; is already running.</code> and exits, and the first copy shows and focuses its window.</p>
+<p>To see two copies side by side, for example when comparing versions, close the first one and give the second its own profile folder with <code>--user-data-dir=&lt;folder&gt;</code>.</p>
+</section><section class="level3"><h3 id="a-link-opened-in-my-browser">A link opened in my browser<a class="anchor" aria-label="anchor" href="#a-link-opened-in-my-browser"></a>
 </h3>
 <p>Symptom: clicking a link in the app opens your default browser, and the app window stays where it was.</p>
 <p>Cause: this is intended. Links to other sites (<code>http:</code>, <code>https:</code>) and <code>mailto:</code> addresses open outside the app, so the app is never replaced by a page it does not control. Links to the app’s own address stay in the window.</p>

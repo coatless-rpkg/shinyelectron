@@ -58,6 +58,9 @@
 - End users of a macOS app now need macOS 13 or newer, since Electron
   44.
 
+- Launching an app that is already running now focuses its window
+  instead of starting a second copy.
+
 ### New features
 
 - New `app.description`, `app.author`, `app.homepage`, and

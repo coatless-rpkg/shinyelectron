@@ -501,6 +501,22 @@ writes inside `node_modules`, and there are thousands of small files.
 These show up after the app is packaged, when the end user (or you)
 launches it.
 
+### Opening the app again does not open a second window
+
+Symptom: launching the app while it is already running brings the
+existing window forward, or does nothing visible if the first copy is
+still starting.
+
+Cause: the app allows one copy per user. A second copy would start its
+own R or Python server against the same profile folder, which breaks
+browser storage and can corrupt a runtime download. The second launch
+prints `<app name> is already running.` and exits, and the first copy
+shows and focuses its window.
+
+To see two copies side by side, for example when comparing versions,
+close the first one and give the second its own profile folder with
+`--user-data-dir=<folder>`.
+
 ### A link opened in my browser
 
 Symptom: clicking a link in the app opens your default browser, and the

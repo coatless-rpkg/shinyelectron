@@ -154,6 +154,14 @@ not want such content to have. A page that tries to open an address
 through the browser’s own handler is checked against the same three
 schemes as links.
 
+## One copy per user
+
+The app takes Electron’s single-instance lock, so a second launch exits
+at once without starting a server, a window, or a log file, and the
+running copy brings its window forward. Two copies cannot share a
+profile folder, which keeps them from corrupting each other’s browser
+storage or a runtime download.
+
 ## Content-Security-Policy scope
 
 The lifecycle window (`lifecycle.html`) and the multi-app launcher
