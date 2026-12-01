@@ -467,6 +467,22 @@ Cause: Windows Defender real-time scanning inspects every file `npm` writes insi
 
 These show up after the app is packaged, when the end user (or you) launches it.
 
+### A link opened in my browser
+
+Symptom: clicking a link in the app opens your default browser, and the app window stays where it was.
+
+Cause: this is intended. Links to other sites (`http:`, `https:`) and `mailto:` addresses open outside the app, so the app is never replaced by a page it does not control. Links to the app's own address stay in the window.
+
+Fix: to show outside content inside the app, embed it in an `<iframe>` instead of linking to it.
+
+### A `tel:` or app link does nothing
+
+Symptom: clicking a `tel:` link, or a link to a custom scheme such as `myapp://open`, has no effect.
+
+Cause: the shell passes only `http:`, `https:`, and `mailto:` addresses to the operating system, and blocks every other scheme. The log records `Blocked navigation to <address>`.
+
+Fix: show the phone number as text, or link to a `mailto:` or `https:` address instead.
+
 ### macOS version too old
 
 Symptom: a packaged app does not open on an older Mac.
