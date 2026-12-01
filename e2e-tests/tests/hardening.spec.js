@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 const { buildApp, launchApp, createTestApp } = require('./helpers');
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -182,6 +182,88 @@ test.describe('Hardening - r-shiny system', () => {
 
     await expect.poll(() => electronApp.evaluate(() => globalThis.downloads)).toEqual(['hello.txt']);
     expect(await opened(electronApp)).toEqual([]);
+    expect(electronApp.windows().length).toBe(1);
+  });
+});
+
+// Start a second copy of the app on the first one's profile folder and wait
+// for it to exit. It quits before Playwright could attach to it.
+function launchSecondCopy(electronDir, userDataDir) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(require('electron'), [electronDir, `--user-data-dir=${userDataDir}`], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`The second copy did not exit within 15 s: ${output}`));
+    }, 15000);
+    child.on('error', (err) => { clearTimeout(timer); reject(err); });
+    child.on('exit', (code) => { clearTimeout(timer); resolve({ code, output }); });
+  });
+}
+
+test.describe('Hardening - single instance', () => {
+  const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-hardening-single');
+  const APP_DIR = path.join(TMP_DIR, 'app');
+  const BUILD_DIR = path.join(TMP_DIR, 'build');
+
+  /** @type {import('@playwright/test').ElectronApplication} */
+  let electronApp;
+  let electronDir;
+
+  test.beforeAll(async () => {
+    createTestApp(APP_DIR, `
+      library(shiny)
+      shinyApp(
+        ui = fluidPage(tags$p(id = "hello", "hello")),
+        server = function(input, output) {}
+      )
+    `);
+
+    electronDir = buildApp({
+      appdir: APP_DIR,
+      destdir: BUILD_DIR,
+      app_type: 'r-shiny',
+      runtime_strategy: 'system',
+    });
+  });
+
+  test.afterEach(async () => {
+    if (electronApp) await electronApp.close();
+  });
+
+  test.afterAll(() => {
+    if (fs.existsSync(TMP_DIR)) fs.rmSync(TMP_DIR, { recursive: true });
+  });
+
+  function windowState() {
+    return electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((w) => ({ visible: w.isVisible() })));
+  }
+
+  test('a second launch exits and leaves one window', async () => {
+    electronApp = await launchApp(electronDir);
+    const window = await electronApp.firstWindow();
+    await window.waitForURL(/localhost/, { timeout: 30000 });
+
+    const second = await launchSecondCopy(electronDir, electronApp.userDataDir);
+
+    expect(second.output).toContain('is already running');
+    expect(await windowState()).toEqual([{ visible: true }]);
+  });
+
+  test('a second launch during startup does not break the first', async () => {
+    electronApp = await launchApp(electronDir);
+
+    // The first copy may not have a window yet.
+    await launchSecondCopy(electronDir, electronApp.userDataDir);
+
+    const window = await electronApp.firstWindow();
+    await window.waitForURL(/localhost/, { timeout: 30000 });
+    await window.waitForSelector('#hello', { timeout: 15000 });
     expect(electronApp.windows().length).toBe(1);
   });
 });

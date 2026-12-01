@@ -95,6 +95,10 @@ The shell answers every permission request itself, instead of leaving Electron t
 
 The page the window shows decides, not the frame that asks. Content your app embeds from an outside site, such as a video in an `<iframe>`, can therefore use whatever the `allow` attribute of your own frame gives it, because the window is showing your app. Leave out `allow` values you do not want such content to have. A page that tries to open an address through the browser's own handler is checked against the same three schemes as links.
 
+## One copy per user
+
+The app takes Electron's single-instance lock, so a second launch exits at once without starting a server, a window, or a log file, and the running copy brings its window forward. Two copies cannot share a profile folder, which keeps them from corrupting each other's browser storage or a runtime download.
+
 ## Content-Security-Policy scope
 
 The lifecycle window (`lifecycle.html`) and the multi-app launcher (`launcher.html`) each carry a `Content-Security-Policy` meta tag that restricts sources to `'self'` with `'unsafe-inline'` permitted for styles and scripts. This covers the startup, error, and shutdown phases shown before the Shiny app is ready.

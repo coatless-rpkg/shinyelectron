@@ -104,3 +104,20 @@ test_that("the rendered shell grants permissions by the page the window shows", 
     }
   }
 })
+
+test_that("the rendered shell takes the single-instance lock and focuses the first copy", {
+  skip_on_cran()
+  for (tray in c(TRUE, FALSE)) {
+    cfg <- default_config()
+    cfg$tray$enabled <- tray
+    main_js <- render_main_js(cfg)
+    main <- paste(readLines(main_js), collapse = "\n")
+    for (wiring in c("app.requestSingleInstanceLock()", "'second-instance'")) {
+      expect_match(main, wiring, fixed = TRUE, info = paste(wiring, "tray =", tray))
+    }
+    if (nzchar(Sys.which("node"))) {
+      res <- node_check(main_js)
+      expect_equal(res$status, 0, info = res$stderr)
+    }
+  }
+})
