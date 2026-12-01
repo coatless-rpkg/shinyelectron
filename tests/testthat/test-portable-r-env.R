@@ -69,6 +69,53 @@ test_that("embed_r_runtime installs packages from an empty directory without sit
   expect_equal(seen$env[["SHINYELECTRON_TEST_VAR"]], "kept")
 })
 
+test_that("embed_r_runtime installs into the bundled library when the output folder is a relative path", {
+  local_no_electron_lookup()
+  skip_if_not_installed("mockery")
+  # The caller names the output folder relative to its project, as in
+  # export("app", "build").
+  project <- withr::local_tempdir()
+  withr::local_dir(project)
+
+  mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(project, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "bin"), recurse = TRUE)
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(...) fs::path(project, "build", "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  run_rec <- mockery::mock()
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., wd = NULL, env = NULL) {
+    code <- args[[2]]
+    lib <- regmatches(code, regexec("lib = '([^']+)'", code))[[1]][2]
+    lib_paths <- regmatches(code, regexec("\\.libPaths\\('([^']+)'\\)", code))[[1]][2]
+    # The install runs in `wd`, so that is where the library has to be found from.
+    run_rec(lib = lib, lib_paths = lib_paths,
+            found_from_wd = withr::with_dir(wd, dir.exists(lib)))
+    fs::dir_create(fs::path(project, "build", "runtime", "R", "library", "shiny"), recurse = TRUE)
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  embed_r_runtime(
+    output_dir = "build", packages = "shiny", repos = "https://cloud.r-project.org",
+    version = "4.6.1", platform = "mac", arch = "arm64", verbose = FALSE
+  )
+  run_calls <- mockery::mock_args(run_rec)
+  seen <- run_calls[[length(run_calls)]]
+
+  expect_true(seen$found_from_wd)
+  expect_equal(seen$lib_paths, seen$lib)
+  expect_equal(
+    normalizePath(seen$lib),
+    normalizePath(file.path(project, "build", "runtime", "R", "library"))
+  )
+})
+
 # Build a package with compiled code with the R running the tests and publish
 # the binary in a local repository that the portable R `rscript` installs
 # binaries from. Like a CRAN binary, it links the R framework by absolute path.
