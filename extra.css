@@ -1,0 +1,13 @@
+/* Article diagrams come as a light and a dark image. Show the one that matches
+   the light switch, which sets data-bs-theme on <html>. Without it, show light. */
+.only-dark {
+  display: none;
+}
+
+[data-bs-theme="dark"] .only-light {
+  display: none;
+}
+
+[data-bs-theme="dark"] .only-dark {
+  display: inline;
+}

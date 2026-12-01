@@ -8,7 +8,13 @@ an app, and switch whenever they like through the **Apps** menu.
 'pick an app' leads to an active backend window on the right. A return
 arrow labelled 'Apps menu: Back' leads from the backend back to the
 launcher. On the far right, the apps manifest lists dashboard,
-data-explorer, and about.](../reference/figures/multi-app-routing.svg)
+data-explorer, and
+about.](../reference/figures/multi-app-routing.svg)![A launcher panel on
+the left with three app cards. An arrow labelled 'pick an app' leads to
+an active backend window on the right. A return arrow labelled 'Apps
+menu: Back' leads from the backend back to the launcher. On the far
+right, the apps manifest lists dashboard, data-explorer, and
+about.](../reference/figures/multi-app-routing-dark.svg)
 
 The launcher hands off to one backend at a time; picking a different app
 returns through the launcher.

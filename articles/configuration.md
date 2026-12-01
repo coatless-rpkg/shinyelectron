@@ -18,7 +18,20 @@ container strategy). A wider card underneath describes apps, the
 optional multi-app suite, where each entry may override the suite-level
 type or runtime_strategy so shinylive apps can coexist with bundled or
 system apps in the same
-build.](../reference/figures/config-overview.svg)
+build.](../reference/figures/config-overview.svg)![Overview of the
+\_shinyelectron.yml configuration file. A title bar at the top reads
+\_shinyelectron.yml. Below it, eight labeled cards arranged in two rows
+describe the main sections: app (display name and version), build
+(language, runtime strategy, target platforms and architectures), window
+(Electron window size), server (local Shiny port), icon (app icon, one
+PNG fanned out per OS), nodejs (build toolchain version), dependencies
+(r and python version pins for the bundled, auto-download, and container
+strategies; not used by shinylive or system), and container (Docker or
+Podman engine and image for the container strategy). A wider card
+underneath describes apps, the optional multi-app suite, where each
+entry may override the suite-level type or runtime_strategy so shinylive
+apps can coexist with bundled or system apps in the same
+build.](../reference/figures/config-overview-dark.svg)
 
 Every `_shinyelectron.yml` section at a glance: nine knobs that shape a
 different part of the build, from app metadata and target platforms down

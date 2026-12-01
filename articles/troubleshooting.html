@@ -13,7 +13,102 @@
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="troubleshooting_files/libs/quarto-html/popper.min.js"></script><script src="troubleshooting_files/libs/quarto-html/tippy.umd.min.js"></script><link href="troubleshooting_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="troubleshooting_files/libs/quarto-html/light-border.css" rel="stylesheet">
-<!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Troubleshooting Guide">
+<script>
+  (function () {
+    var root = document.documentElement;
+    var KEY = "shinyelectron-vignette-theme";
+    var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+
+    // pkgdown pages keep this script but have their own light switch.
+    function onSite() {
+      return root.hasAttribute("data-bs-theme") ||
+        document.querySelector(
+          'link[href*="bootstrap"], script[src*="bootstrap"], ' +
+          'script[src$="lightswitch.js"], script[src$="pkgdown.js"], .navbar'
+        ) !== null;
+    }
+    if (onSite()) return;
+
+    // localStorage is kept per site. vignette() serves pages on a new port in
+    // each R session, so there a choice lasts for the session and Auto applies
+    // in the next one.
+    function load() {
+      try {
+        var value = window.localStorage.getItem(KEY);
+        return value === "light" || value === "dark" ? value : "auto";
+      } catch (e) {
+        return "auto";
+      }
+    }
+    function save(value) {
+      try {
+        if (value === "auto") window.localStorage.removeItem(KEY);
+        else window.localStorage.setItem(KEY, value);
+      } catch (e) {}
+    }
+    function apply(value) {
+      if (value === "auto") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", value);
+    }
+
+    var current = load();
+    apply(current);
+    root.classList.add("se-has-control");
+
+    function build() {
+      if (onSite() || !document.body) {
+        root.removeAttribute("data-theme");
+        root.classList.remove("se-has-control");
+        return;
+      }
+      var bar = document.createElement("div");
+      bar.className = "se-theme-bar";
+      var group = document.createElement("div");
+      group.className = "se-theme";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "Color theme");
+      var buttons = [];
+      function sync() {
+        for (var i = 0; i < buttons.length; i++) {
+          var pressed = buttons[i].getAttribute("data-choice") === current;
+          buttons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
+        }
+      }
+      ["auto", "light", "dark"].forEach(function (choice) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = LABELS[choice];
+        button.setAttribute("data-choice", choice);
+        if (choice === "auto") button.title = "Match the system setting";
+        button.addEventListener("click", function () {
+          current = choice;
+          save(choice);
+          apply(choice);
+          sync();
+        });
+        buttons.push(button);
+        group.appendChild(button);
+      });
+      sync();
+      bar.appendChild(group);
+      document.body.insertBefore(bar, document.body.firstChild);
+
+      window.addEventListener("storage", function (event) {
+        if (event.key !== KEY && event.key !== null) return;
+        current = load();
+        apply(current);
+        sync();
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", build);
+    } else {
+      build();
+    }
+  })();
+  </script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<script src="../extra.js"></script><meta property="og:title" content="Troubleshooting Guide">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -99,7 +194,7 @@
 
 
     <p>shinyelectron problems break down into three phases: install, build, and runtime. The <code>sitrep_*</code> (situation report) functions check the environment first, so you can narrow the search before reading error messages. This guide covers the diagnostics, then walks through the common failures in each phase.</p>
-<figure><picture><source srcset="../reference/figures/troubleshooting-phases-dark.svg" media="(prefers-color-scheme: dark)"><img src="../reference/figures/troubleshooting-phases.svg" alt="Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column has an amber stripe and the heading Before any build, with the diagnostic functions sitrep_electron_system, sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four error pills: Node.js not found, R package missing, Build tools missing, and Python or shinylive CLI. The BUILD column has a blue stripe and the heading During export(), with the diagnostic function sitrep_electron_project (checks package.json, main.js, node_modules, build scripts) and four error pills: package.json or node_modules, Container pull failure, tar or EBUSY (Windows), and Slow npm install. The RUNTIME column has a green stripe and the heading After packaging, when the app launches, noting that there is no sitrep at this stage and the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to read its own log output, plus four error pills: Gatekeeper (macOS), SmartScreen (Windows), R not on PATH (Windows), and App crashes on launch. A caption at the bottom reads: Run the matching sitrep first. If every check is green, scroll to the phase that contains your error." style="width: 100%;"></picture><figcaption>
+<figure><img class="only-light" src="../reference/figures/troubleshooting-phases.svg" alt="Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column has an amber stripe and the heading Before any build, with the diagnostic functions sitrep_electron_system, sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four error pills: Node.js not found, R package missing, Build tools missing, and Python or shinylive CLI. The BUILD column has a blue stripe and the heading During export(), with the diagnostic function sitrep_electron_project (checks package.json, main.js, node_modules, build scripts) and four error pills: package.json or node_modules, Container pull failure, tar or EBUSY (Windows), and Slow npm install. The RUNTIME column has a green stripe and the heading After packaging, when the app launches, noting that there is no sitrep at this stage and the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to read its own log output, plus four error pills: Gatekeeper (macOS), SmartScreen (Windows), R not on PATH (Windows), and App crashes on launch. A caption at the bottom reads: Run the matching sitrep first. If every check is green, scroll to the phase that contains your error." style="width: 100%;"><img class="only-dark" src="../reference/figures/troubleshooting-phases-dark.svg" alt="Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column has an amber stripe and the heading Before any build, with the diagnostic functions sitrep_electron_system, sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four error pills: Node.js not found, R package missing, Build tools missing, and Python or shinylive CLI. The BUILD column has a blue stripe and the heading During export(), with the diagnostic function sitrep_electron_project (checks package.json, main.js, node_modules, build scripts) and four error pills: package.json or node_modules, Container pull failure, tar or EBUSY (Windows), and Slow npm install. The RUNTIME column has a green stripe and the heading After packaging, when the app launches, noting that there is no sitrep at this stage and the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to read its own log output, plus four error pills: Gatekeeper (macOS), SmartScreen (Windows), R not on PATH (Windows), and App crashes on launch. A caption at the bottom reads: Run the matching sitrep first. If every check is green, scroll to the phase that contains your error." style="width: 100%;"><figcaption>
 Three-phase troubleshooting map. Each phase lists the matching sitrep functions and the common errors users hit there.
 </figcaption></figure><section class="level2"><h2 id="start-with-a-full-report">Start with a full report<a class="anchor" aria-label="anchor" href="#start-with-a-full-report"></a>
 </h2>

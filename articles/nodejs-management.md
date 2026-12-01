@@ -86,7 +86,10 @@ this order:
 
 ![Flow diagram showing export() checking the local shinyelectron cache
 first, falling back to the system PATH, and erroring if neither Node.js
-install is available.](../reference/figures/nodejs-resolution.svg)
+install is available.](../reference/figures/nodejs-resolution.svg)![Flow
+diagram showing export() checking the local shinyelectron cache first,
+falling back to the system PATH, and erroring if neither Node.js install
+is available.](../reference/figures/nodejs-resolution-dark.svg)
 
 Node.js resolution: local cache first, then system PATH, then error.
 

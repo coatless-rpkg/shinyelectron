@@ -34,7 +34,18 @@ window throughout. The user never sees a hand-off. Three smaller pills
 underneath label the optional automatic states: dependency confirmation
 when packages are missing, runtime version picker when several R or
 Python versions are found, and an error state with retry or
-quit.](../reference/figures/lifecycle-phases.svg)
+quit.](../reference/figures/lifecycle-phases.svg)![Three large
+window-shaped cards in a row connected by dashed arrows. Splash on the
+left has a yellow stripe and shows a logo, the app name, a loading
+message, and a pulse bar. Preloader in the middle has a blue stripe and
+shows a headline, a phase detail, and a 40 percent progress bar. Shiny
+app on the right has a green stripe and a sketch of a sidebar layout
+with a chart and table rows. A note below reads: Same Electron window
+throughout. The user never sees a hand-off. Three smaller pills
+underneath label the optional automatic states: dependency confirmation
+when packages are missing, runtime version picker when several R or
+Python versions are found, and an error state with retry or
+quit.](../reference/figures/lifecycle-phases-dark.svg)
 
 The lifecycle window flows through three main phases in the same
 Electron window: a splash card while the app starts, a preloader card
@@ -64,7 +75,16 @@ the relevant part by a thin dashed line: Logo image (splash.image, PNG
 up to 128 px square), App name (app.name in \_shinyelectron.yml),
 Loading text and colour (splash.text and splash.text_color), Background
 colour (splash.background, or from \_brand.yml, whichever is
-set).](../reference/figures/splash-anatomy.svg)
+set).](../reference/figures/splash-anatomy.svg)![A sample splash window
+on the right with three traffic-light dots in the chrome, a yellow logo
+card containing the letter M centered in a circle, the app name My
+Dashboard, the loading text Loading dashboard, and a small pulse bar.
+Four annotations on the left, each connected to the relevant part by a
+thin dashed line: Logo image (splash.image, PNG up to 128 px square),
+App name (app.name in \_shinyelectron.yml), Loading text and colour
+(splash.text and splash.text_color), Background colour
+(splash.background, or from \_brand.yml, whichever is
+set).](../reference/figures/splash-anatomy-dark.svg)
 
 Anatomy of a splash screen with each part labelled. The sample window
 shows a yellow logo card with the letter M, the app name My Dashboard,
@@ -135,7 +155,16 @@ column has no top indicator; only the progress bar signals activity. The
 dots column shows the headline ending in three coloured dots. A caption
 notes that the progress bar fills to a percent when the runtime reports
 one and otherwise animates
-indeterminately.](../reference/figures/preloader-styles.svg)
+indeterminately.](../reference/figures/preloader-styles.svg)![Three
+columns labelled SPINNER, BAR, and DOTS, each showing a stylised
+lifecycle window with the same headline (Starting your dashboard), phase
+detail (Found Rscript), and a 40 percent progress bar. The spinner
+column has a partial circle indicator at the top of the window. The bar
+column has no top indicator; only the progress bar signals activity. The
+dots column shows the headline ending in three coloured dots. A caption
+notes that the progress bar fills to a percent when the runtime reports
+one and otherwise animates
+indeterminately.](../reference/figures/preloader-styles-dark.svg)
 
 Three preloader styles side by side, each in a sample lifecycle window
 with the same headline, phase detail, and a 40 percent progress bar.
@@ -209,7 +238,19 @@ name), Right-click menu (built in: Show window, Quit; opens with
 left-click on macOS). A caption at the bottom reads: The tray icon keeps
 the app reachable when no window is open. minimize_to_tray and
 close_to_tray decide when the window hides
-there.](../reference/figures/tray-anatomy.svg)
+there.](../reference/figures/tray-anatomy.svg)![A stylised macOS-style
+menu bar at the top right shows three faded system icons (battery, wifi,
+bluetooth) followed by a highlighted yellow tray icon labelled M and a
+clock reading 10:42 AM. Below the bar, a dark tooltip reads My
+Dashboard. Underneath the tooltip, a white drop-down menu has two items
+separated by a thin divider: Show window and Quit. Three labels on the
+left, each connected by a thin dashed line to the corresponding visual:
+Tray icon (your app's icon by default; override with tray.icon), Tooltip
+on hover (tray.tooltip, defaults to the app name), Right-click menu
+(built in: Show window, Quit; opens with left-click on macOS). A caption
+at the bottom reads: The tray icon keeps the app reachable when no
+window is open. minimize_to_tray and close_to_tray decide when the
+window hides there.](../reference/figures/tray-anatomy-dark.svg)
 
 Anatomy of a shinyelectron tray icon: a stylised OS bar at the top right
 shows the highlighted app icon next to the system battery, wifi, and
@@ -258,7 +299,16 @@ window. Default routes Minimize to a blue Tray chip and Close to a red
 Quit chip. Hide both routes both Minimize and Close to blue Tray chips.
 Close only routes Minimize to a grey Taskbar chip and Close to a blue
 Tray chip. A caption notes that tray.enabled must be true for any Tray
-routing to work.](../reference/figures/tray-buttons.svg)
+routing to work.](../reference/figures/tray-buttons.svg)![Three columns
+each labelled with a header: DEFAULT, HIDE BOTH, CLOSE ONLY. Under each
+header, a small grey card shows the two config values: minimize_to_tray
+and close_to_tray with their boolean settings. Below each card, two
+coloured rows show where each window button sends the window. Default
+routes Minimize to a blue Tray chip and Close to a red Quit chip. Hide
+both routes both Minimize and Close to blue Tray chips. Close only
+routes Minimize to a grey Taskbar chip and Close to a blue Tray chip. A
+caption notes that tray.enabled must be true for any Tray routing to
+work.](../reference/figures/tray-buttons-dark.svg)
 
 Three tray button configurations side by side: default (minimize hides
 to tray, close quits), hide both (minimize and close both hide to tray),
@@ -349,7 +399,21 @@ View and Window menus are shown as faded dashed-outline cards labelled
 removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select
 All. App, File, and Help are unchanged. A caption notes that DevTools
 adds to View when menu.show_dev_tools is
-true.](../reference/figures/menu-templates.svg)
+true.](../reference/figures/menu-templates.svg)![Two stacked menu
+visualisations. The top half is labelled Default template and shows a
+horizontal menu bar with six entries (App, File, Edit, View, Window,
+Help) above six drop-down panels listing each menu's items: App with
+About, Services, Hide, Hide Others, Quit (macOS only); File with Close
+on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy,
+Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In,
+Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with
+Documentation (when help_url set), View Logs, About. The bottom half is
+labelled Minimal template with the same layout but the View and Window
+menus are shown as faded dashed-outline cards labelled removed, and the
+Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File,
+and Help are unchanged. A caption notes that DevTools adds to View when
+menu.show_dev_tools is
+true.](../reference/figures/menu-templates-dark.svg)
 
 Side-by-side comparison of the default and minimal menu templates, with
 each top-level menu drawn as a drop-down beneath the menu bar.

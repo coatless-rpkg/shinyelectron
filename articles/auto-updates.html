@@ -13,7 +13,102 @@
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="auto-updates_files/libs/quarto-html/popper.min.js"></script><script src="auto-updates_files/libs/quarto-html/tippy.umd.min.js"></script><link href="auto-updates_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="auto-updates_files/libs/quarto-html/light-border.css" rel="stylesheet">
-<!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Automatic Updates">
+<script>
+  (function () {
+    var root = document.documentElement;
+    var KEY = "shinyelectron-vignette-theme";
+    var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+
+    // pkgdown pages keep this script but have their own light switch.
+    function onSite() {
+      return root.hasAttribute("data-bs-theme") ||
+        document.querySelector(
+          'link[href*="bootstrap"], script[src*="bootstrap"], ' +
+          'script[src$="lightswitch.js"], script[src$="pkgdown.js"], .navbar'
+        ) !== null;
+    }
+    if (onSite()) return;
+
+    // localStorage is kept per site. vignette() serves pages on a new port in
+    // each R session, so there a choice lasts for the session and Auto applies
+    // in the next one.
+    function load() {
+      try {
+        var value = window.localStorage.getItem(KEY);
+        return value === "light" || value === "dark" ? value : "auto";
+      } catch (e) {
+        return "auto";
+      }
+    }
+    function save(value) {
+      try {
+        if (value === "auto") window.localStorage.removeItem(KEY);
+        else window.localStorage.setItem(KEY, value);
+      } catch (e) {}
+    }
+    function apply(value) {
+      if (value === "auto") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", value);
+    }
+
+    var current = load();
+    apply(current);
+    root.classList.add("se-has-control");
+
+    function build() {
+      if (onSite() || !document.body) {
+        root.removeAttribute("data-theme");
+        root.classList.remove("se-has-control");
+        return;
+      }
+      var bar = document.createElement("div");
+      bar.className = "se-theme-bar";
+      var group = document.createElement("div");
+      group.className = "se-theme";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "Color theme");
+      var buttons = [];
+      function sync() {
+        for (var i = 0; i < buttons.length; i++) {
+          var pressed = buttons[i].getAttribute("data-choice") === current;
+          buttons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
+        }
+      }
+      ["auto", "light", "dark"].forEach(function (choice) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = LABELS[choice];
+        button.setAttribute("data-choice", choice);
+        if (choice === "auto") button.title = "Match the system setting";
+        button.addEventListener("click", function () {
+          current = choice;
+          save(choice);
+          apply(choice);
+          sync();
+        });
+        buttons.push(button);
+        group.appendChild(button);
+      });
+      sync();
+      bar.appendChild(group);
+      document.body.insertBefore(bar, document.body.firstChild);
+
+      window.addEventListener("storage", function (event) {
+        if (event.key !== KEY && event.key !== null) return;
+        current = load();
+        apply(current);
+        sync();
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", build);
+    } else {
+      build();
+    }
+  })();
+  </script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<script src="../extra.js"></script><meta property="og:title" content="Automatic Updates">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -99,7 +194,7 @@
 
 
     <p>Auto-updates ship by publishing a signed artifact and a matching <code>latest.yml</code> to a place the app knows to check. shinyelectron wires your project up to <a href="https://www.electron.build/docs/features/auto-update/" class="external-link">electron-updater</a>, which does the checking, downloading, and swap-on-quit.</p>
-<figure><picture><source srcset="../reference/figures/update-flow-dark.svg" media="(prefers-color-scheme: dark)"><img src="../reference/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0."></picture><figcaption>
+<figure><img class="only-light" src="../reference/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0."><img class="only-dark" src="../reference/figures/update-flow-dark.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0."><figcaption>
 Update flow: the installed app reads a manifest, fetches a signed artifact, then swaps in on the next quit.
 </figcaption></figure><section class="level2"><h2 id="pick-a-publish-host">Pick a publish host<a class="anchor" aria-label="anchor" href="#pick-a-publish-host"></a>
 </h2>

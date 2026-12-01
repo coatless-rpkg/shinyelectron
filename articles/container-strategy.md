@@ -21,7 +21,24 @@ volumes such as /data and /models attach the same way. Two arrows
 connect the host components to the container: an HTTP arrow labeled
 localhost:3838 from the Electron card to the Image layer, and a bind
 mount arrow from the App files card to the /app
-layer.](../reference/figures/container-anatomy.svg)
+layer.](../reference/figures/container-anatomy.svg)![Diagram showing the
+runtime layout of a shinyelectron container app on the user's machine. A
+dashed outer frame labeled USER'S MACHINE encloses three components. On
+the left, an Electron app card with traffic-light window controls and a
+viewport that says WebView pointing to http://localhost:3838. Below it,
+an App files on disk card showing a folder icon, the path
+path/to/my-app/, and a list of files (app.R, server.R, ui.R,
+dependencies.json). On the right, a sky-blue Container Engine card
+labeled Docker or Podman wraps a Container Instance card containing two
+layers: an Image layer with a purple stripe describing OS base plus R or
+Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your
+Dockerfile, or a registry; and a /app bind mount layer with an amber
+stripe describing your app code mounted from disk, with edits visible
+inside the container live, and noting that extra volumes such as /data
+and /models attach the same way. Two arrows connect the host components
+to the container: an HTTP arrow labeled localhost:3838 from the Electron
+card to the Image layer, and a bind mount arrow from the App files card
+to the /app layer.](../reference/figures/container-anatomy-dark.svg)
 
 Anatomy of a containerized shinyelectron app on the user’s machine.
 Electron talks to a Shiny server inside a container over
@@ -75,7 +92,17 @@ Run, green, covers steps 5 to 7 to start and connect: docker run -d,
 poll Shiny for up to 180 seconds, WebView loads the URL. Phase 4, Quit,
 amber, covers step 8 cleanup: stop the container, remove it; the image
 stays cached for the next
-launch.](../reference/figures/container-launch-flow.svg)
+launch.](../reference/figures/container-launch-flow.svg)![Horizontal
+flow diagram with four phase cards connected by arrows under the title
+What happens when the user opens the app. Phase 1, Engine, blue, covers
+steps 1 to 3 to find and pick: Electron splash starts, locate the engine
+socket, pick Docker or Podman. Phase 2, Image, purple, covers step 4 to
+make available: pull from registry, or build the embedded Dockerfile
+locally; cached after first launch. Phase 3, Run, green, covers steps 5
+to 7 to start and connect: docker run -d, poll Shiny for up to 180
+seconds, WebView loads the URL. Phase 4, Quit, amber, covers step 8
+cleanup: stop the container, remove it; the image stays cached for the
+next launch.](../reference/figures/container-launch-flow-dark.svg)
 
 Four phases of launching a containerized shinyelectron app. Each phase
 groups one or more of the eight low-level steps and is colored
@@ -147,7 +174,19 @@ amber, Registry pull, any image you publish, configured with image set
 to a reference like ghcr.io/org/app and a tag, base is whatever you
 built, dependencies are already inside the image, and shinyelectron does
 no Dockerfile
-generation.](../reference/figures/container-image-sources.svg)
+generation.](../reference/figures/container-image-sources.svg)![Three-card
+horizontal layout under the title Where the image comes from. Card one,
+blue, Built-in R, generated when type is r-shiny, configured with type
+r-shiny and image null, uses rocker/r-ver as base, and installs
+dependencies as P3M binary packages plus apt system requirements baked
+into the image at build. Card two, green, Built-in Python, generated
+when type is py-shiny, configured with type py-shiny and image null,
+uses python:3.14-slim as base, and pip-installs dependencies at first
+launch via the entrypoint script. Card three, amber, Registry pull, any
+image you publish, configured with image set to a reference like
+ghcr.io/org/app and a tag, base is whatever you built, dependencies are
+already inside the image, and shinyelectron does no Dockerfile
+generation.](../reference/figures/container-image-sources-dark.svg)
 
 Three ways an image is sourced for a containerized shinyelectron app.
 Each card shows the configuration, the base image, and when extra

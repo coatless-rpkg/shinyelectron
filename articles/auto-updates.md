@@ -9,7 +9,11 @@ which does the checking, downloading, and swap-on-quit.
 ![Three panels. A version 1.0.0 app on the left requests latest.yml from
 a publish host in the middle, which lists a manifest and signed
 installers. An arrow on the right shows the app updated to version
-1.1.0.](../reference/figures/update-flow.svg)
+1.1.0.](../reference/figures/update-flow.svg)![Three panels. A version
+1.0.0 app on the left requests latest.yml from a publish host in the
+middle, which lists a manifest and signed installers. An arrow on the
+right shows the app updated to version
+1.1.0.](../reference/figures/update-flow-dark.svg)
 
 Update flow: the installed app reads a manifest, fetches a signed
 artifact, then swaps in on the next quit.

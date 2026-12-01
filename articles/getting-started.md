@@ -7,7 +7,11 @@ server, no browser tab, no deployment.
 ![Flow diagram showing three steps: Shiny App containing app.R or app.py
 passes through shinyelectron (convert and package via electron-builder)
 to produce a Desktop App distributed as .app, .exe, or
-AppImage.](../reference/figures/pipeline-overview.svg)
+AppImage.](../reference/figures/pipeline-overview.svg)![Flow diagram
+showing three steps: Shiny App containing app.R or app.py passes through
+shinyelectron (convert and package via electron-builder) to produce a
+Desktop App distributed as .app, .exe, or
+AppImage.](../reference/figures/pipeline-overview-dark.svg)
 
 The shinyelectron export pipeline: a Shiny app (R or Python) is
 converted and packaged into a standalone desktop application.
@@ -134,7 +138,14 @@ child R or Python process runs the Shiny server, runtime sourced from
 bundled, auto-download, or system install. Container: Electron window
 loads localhost, a Docker or Podman container runs the app with full
 isolation and all system
-dependencies.](../reference/figures/app-types.svg)
+dependencies.](../reference/figures/app-types.svg)![Architecture diagram
+comparing three modes. Shinylive: Electron window contains a Chromium
+browser running WebR or Pyodide with the app compiled to WebAssembly.
+Native: Electron window loads localhost, a child R or Python process
+runs the Shiny server, runtime sourced from bundled, auto-download, or
+system install. Container: Electron window loads localhost, a Docker or
+Podman container runs the app with full isolation and all system
+dependencies.](../reference/figures/app-types-dark.svg)
 
 Three execution modes: Shinylive runs entirely in-browser, Native spawns
 a real R or Python process, and Container runs inside Docker or Podman.

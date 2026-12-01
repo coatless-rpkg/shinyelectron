@@ -11,7 +11,11 @@ builds, no hardware juggling.
 (macos-latest, macos-15-intel, windows-latest, ubuntu-latest), each
 producing a platform-specific installer, which fan back in to a Release
 job on the right that runs only on tag
-pushes.](../reference/figures/ci-build-matrix.svg)
+pushes.](../reference/figures/ci-build-matrix.svg)![A git push node on
+the left fans out to four runner rows (macos-latest, macos-15-intel,
+windows-latest, ubuntu-latest), each producing a platform-specific
+installer, which fan back in to a Release job on the right that runs
+only on tag pushes.](../reference/figures/ci-build-matrix-dark.svg)
 
 The build matrix: one push fans out across platform runners, each
 producing an installer; a tag push adds a release job that attaches them

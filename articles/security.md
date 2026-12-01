@@ -50,7 +50,16 @@ exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry,
 and lifecycle.quit. On the right, the trusted main process runs Node.js
 with full OS access and spawns R via shiny runApp, Python via shiny run,
 container backends via docker run, or the Express server for
-Shinylive.](../reference/figures/security-trust-boundary.svg)
+Shinylive.](../reference/figures/security-trust-boundary.svg)![Diagram
+of the Electron trust boundary. On the left, the renderer process hosts
+Chromium with the Shiny UI, treated as an untrusted zone with
+nodeIntegration false, contextIsolation true, sandbox true, and
+webSecurity true. In the middle, a preload script using contextBridge
+exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry,
+and lifecycle.quit. On the right, the trusted main process runs Node.js
+with full OS access and spawns R via shiny runApp, Python via shiny run,
+container backends via docker run, or the Express server for
+Shinylive.](../reference/figures/security-trust-boundary-dark.svg)
 
 Electron’s trust boundary: the renderer runs untrusted web content, the
 preload script exposes a small IPC surface, the main process holds full

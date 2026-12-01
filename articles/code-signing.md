@@ -18,7 +18,19 @@ an embedded cryptographic signature. A verified-by arrow leads to Stage
 launches the app cleanly. A platform strip below repeats the summary for
 macOS, Windows, and Linux, with certificate type, representative cost,
 the CSC_LINK or GPG_KEY environment variable, and what happens without
-signing.](../reference/figures/signing-chain.svg)
+signing.](../reference/figures/signing-chain.svg)![Four-stage horizontal
+flow diagram. Stage 1 is a blue Certificate card noting the certificate
+is issued by a CA such as Apple, DigiCert, Sectigo, GlobalSign, or a GPG
+key. A trusts arrow points to Stage 2, a purple Signing card labeled
+export(sign = TRUE) where electron-builder stamps the app and notarizes
+on macOS. A produces arrow points to Stage 3, a green Signed Build card
+containing a .app, .exe, or AppImage with an embedded cryptographic
+signature. A verified-by arrow leads to Stage 4, an amber User OS card
+noting the operating system verifies and launches the app cleanly. A
+platform strip below repeats the summary for macOS, Windows, and Linux,
+with certificate type, representative cost, the CSC_LINK or GPG_KEY
+environment variable, and what happens without
+signing.](../reference/figures/signing-chain-dark.svg)
 
 The code signing chain of trust: a certificate from a trusted authority
 signs the app during export, the signed build is distributed, and the
@@ -50,7 +62,19 @@ signing the app opens cleanly, with EV certificates trusted immediately
 and OV certificates building reputation over weeks. Linux row: without
 signing the app opens without any OS warning; GPG signing is planned but
 not yet implemented, so no signature is produced
-today.](../reference/figures/signing-outcomes.svg)
+today.](../reference/figures/signing-outcomes.svg)![Three-row comparison
+table showing what happens on launch without and with signing on each
+platform. macOS row: without signing the app is blocked by Gatekeeper
+with an error message that the app can't be opened because Apple cannot
+check it for malicious software; with signing the app opens cleanly
+after Apple verifies the Developer ID and notarization ticket. Windows
+row: without signing SmartScreen warns that Windows protected your PC
+and prevented the unrecognized app from starting; with signing the app
+opens cleanly, with EV certificates trusted immediately and OV
+certificates building reputation over weeks. Linux row: without signing
+the app opens without any OS warning; GPG signing is planned but not yet
+implemented, so no signature is produced
+today.](../reference/figures/signing-outcomes-dark.svg)
 
 Side-by-side comparison of launch behaviour with and without signing on
 macOS, Windows, and Linux. macOS and Windows block or warn on unsigned

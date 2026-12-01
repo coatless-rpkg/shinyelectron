@@ -13,7 +13,102 @@
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="container-strategy_files/libs/quarto-html/popper.min.js"></script><script src="container-strategy_files/libs/quarto-html/tippy.umd.min.js"></script><link href="container-strategy_files/libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="container-strategy_files/libs/quarto-html/light-border.css" rel="stylesheet">
-<!-- pkgdown --><script src="../pkgdown.js"></script><script src="../extra.js"></script><meta property="og:title" content="Container Strategy">
+<script>
+  (function () {
+    var root = document.documentElement;
+    var KEY = "shinyelectron-vignette-theme";
+    var LABELS = { auto: "Auto", light: "Light", dark: "Dark" };
+
+    // pkgdown pages keep this script but have their own light switch.
+    function onSite() {
+      return root.hasAttribute("data-bs-theme") ||
+        document.querySelector(
+          'link[href*="bootstrap"], script[src*="bootstrap"], ' +
+          'script[src$="lightswitch.js"], script[src$="pkgdown.js"], .navbar'
+        ) !== null;
+    }
+    if (onSite()) return;
+
+    // localStorage is kept per site. vignette() serves pages on a new port in
+    // each R session, so there a choice lasts for the session and Auto applies
+    // in the next one.
+    function load() {
+      try {
+        var value = window.localStorage.getItem(KEY);
+        return value === "light" || value === "dark" ? value : "auto";
+      } catch (e) {
+        return "auto";
+      }
+    }
+    function save(value) {
+      try {
+        if (value === "auto") window.localStorage.removeItem(KEY);
+        else window.localStorage.setItem(KEY, value);
+      } catch (e) {}
+    }
+    function apply(value) {
+      if (value === "auto") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", value);
+    }
+
+    var current = load();
+    apply(current);
+    root.classList.add("se-has-control");
+
+    function build() {
+      if (onSite() || !document.body) {
+        root.removeAttribute("data-theme");
+        root.classList.remove("se-has-control");
+        return;
+      }
+      var bar = document.createElement("div");
+      bar.className = "se-theme-bar";
+      var group = document.createElement("div");
+      group.className = "se-theme";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "Color theme");
+      var buttons = [];
+      function sync() {
+        for (var i = 0; i < buttons.length; i++) {
+          var pressed = buttons[i].getAttribute("data-choice") === current;
+          buttons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
+        }
+      }
+      ["auto", "light", "dark"].forEach(function (choice) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = LABELS[choice];
+        button.setAttribute("data-choice", choice);
+        if (choice === "auto") button.title = "Match the system setting";
+        button.addEventListener("click", function () {
+          current = choice;
+          save(choice);
+          apply(choice);
+          sync();
+        });
+        buttons.push(button);
+        group.appendChild(button);
+      });
+      sync();
+      bar.appendChild(group);
+      document.body.insertBefore(bar, document.body.firstChild);
+
+      window.addEventListener("storage", function (event) {
+        if (event.key !== KEY && event.key !== null) return;
+        current = load();
+        apply(current);
+        sync();
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", build);
+    } else {
+      build();
+    }
+  })();
+  </script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
+<script src="../extra.js"></script><meta property="og:title" content="Container Strategy">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -99,7 +194,7 @@
 
 
     <p>A container holds your app, its runtime, and every system library it needs. Electron is the window onto that container. The user installs Docker or Podman; you ship an image.</p>
-<figure><picture><source srcset="../reference/figures/container-anatomy-dark.svg" media="(prefers-color-scheme: dark)"><img src="../reference/figures/container-anatomy.svg" alt="Diagram showing the runtime layout of a shinyelectron container app on the user's machine. A dashed outer frame labeled USER'S MACHINE encloses three components. On the left, an Electron app card with traffic-light window controls and a viewport that says WebView pointing to http://localhost:3838. Below it, an App files on disk card showing a folder icon, the path path/to/my-app/, and a list of files (app.R, server.R, ui.R, dependencies.json). On the right, a sky-blue Container Engine card labeled Docker or Podman wraps a Container Instance card containing two layers: an Image layer with a purple stripe describing OS base plus R or Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your Dockerfile, or a registry; and a /app bind mount layer with an amber stripe describing your app code mounted from disk, with edits visible inside the container live, and noting that extra volumes such as /data and /models attach the same way. Two arrows connect the host components to the container: an HTTP arrow labeled localhost:3838 from the Electron card to the Image layer, and a bind mount arrow from the App files card to the /app layer." style="width: 100%;"></picture><figcaption>
+<figure><img class="only-light" src="../reference/figures/container-anatomy.svg" alt="Diagram showing the runtime layout of a shinyelectron container app on the user's machine. A dashed outer frame labeled USER'S MACHINE encloses three components. On the left, an Electron app card with traffic-light window controls and a viewport that says WebView pointing to http://localhost:3838. Below it, an App files on disk card showing a folder icon, the path path/to/my-app/, and a list of files (app.R, server.R, ui.R, dependencies.json). On the right, a sky-blue Container Engine card labeled Docker or Podman wraps a Container Instance card containing two layers: an Image layer with a purple stripe describing OS base plus R or Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your Dockerfile, or a registry; and a /app bind mount layer with an amber stripe describing your app code mounted from disk, with edits visible inside the container live, and noting that extra volumes such as /data and /models attach the same way. Two arrows connect the host components to the container: an HTTP arrow labeled localhost:3838 from the Electron card to the Image layer, and a bind mount arrow from the App files card to the /app layer." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-anatomy-dark.svg" alt="Diagram showing the runtime layout of a shinyelectron container app on the user's machine. A dashed outer frame labeled USER'S MACHINE encloses three components. On the left, an Electron app card with traffic-light window controls and a viewport that says WebView pointing to http://localhost:3838. Below it, an App files on disk card showing a folder icon, the path path/to/my-app/, and a list of files (app.R, server.R, ui.R, dependencies.json). On the right, a sky-blue Container Engine card labeled Docker or Podman wraps a Container Instance card containing two layers: an Image layer with a purple stripe describing OS base plus R or Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your Dockerfile, or a registry; and a /app bind mount layer with an amber stripe describing your app code mounted from disk, with edits visible inside the container live, and noting that extra volumes such as /data and /models attach the same way. Two arrows connect the host components to the container: an HTTP arrow labeled localhost:3838 from the Electron card to the Image layer, and a bind mount arrow from the App files card to the /app layer." style="width: 100%;"><figcaption>
 Anatomy of a containerized shinyelectron app on the user’s machine. Electron talks to a Shiny server inside a container over <code>http://localhost:3838</code>, and your app code on disk is bind-mounted into the container at <code>/app</code> so the running container reads your files live.
 </figcaption></figure><section class="level2"><h2 id="when-to-reach-for-a-container">When to reach for a container<a class="anchor" aria-label="anchor" href="#when-to-reach-for-a-container"></a>
 </h2>
@@ -130,7 +225,7 @@ Anatomy of a containerized shinyelectron app on the user’s machine. Electron t
 </section><section class="level2"><h2 id="the-launch-flow">The launch flow<a class="anchor" aria-label="anchor" href="#the-launch-flow"></a>
 </h2>
 <p>When a user opens the packaged app, shinyelectron walks four phases:</p>
-<figure><picture><source srcset="../reference/figures/container-launch-flow-dark.svg" media="(prefers-color-scheme: dark)"><img src="../reference/figures/container-launch-flow.svg" alt="Horizontal flow diagram with four phase cards connected by arrows under the title What happens when the user opens the app. Phase 1, Engine, blue, covers steps 1 to 3 to find and pick: Electron splash starts, locate the engine socket, pick Docker or Podman. Phase 2, Image, purple, covers step 4 to make available: pull from registry, or build the embedded Dockerfile locally; cached after first launch. Phase 3, Run, green, covers steps 5 to 7 to start and connect: docker run -d, poll Shiny for up to 180 seconds, WebView loads the URL. Phase 4, Quit, amber, covers step 8 cleanup: stop the container, remove it; the image stays cached for the next launch." style="width: 100%;"></picture><figcaption>
+<figure><img class="only-light" src="../reference/figures/container-launch-flow.svg" alt="Horizontal flow diagram with four phase cards connected by arrows under the title What happens when the user opens the app. Phase 1, Engine, blue, covers steps 1 to 3 to find and pick: Electron splash starts, locate the engine socket, pick Docker or Podman. Phase 2, Image, purple, covers step 4 to make available: pull from registry, or build the embedded Dockerfile locally; cached after first launch. Phase 3, Run, green, covers steps 5 to 7 to start and connect: docker run -d, poll Shiny for up to 180 seconds, WebView loads the URL. Phase 4, Quit, amber, covers step 8 cleanup: stop the container, remove it; the image stays cached for the next launch." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-launch-flow-dark.svg" alt="Horizontal flow diagram with four phase cards connected by arrows under the title What happens when the user opens the app. Phase 1, Engine, blue, covers steps 1 to 3 to find and pick: Electron splash starts, locate the engine socket, pick Docker or Podman. Phase 2, Image, purple, covers step 4 to make available: pull from registry, or build the embedded Dockerfile locally; cached after first launch. Phase 3, Run, green, covers steps 5 to 7 to start and connect: docker run -d, poll Shiny for up to 180 seconds, WebView loads the URL. Phase 4, Quit, amber, covers step 8 cleanup: stop the container, remove it; the image stays cached for the next launch." style="width: 100%;"><figcaption>
 Four phases of launching a containerized shinyelectron app. Each phase groups one or more of the eight low-level steps and is colored consistently with later sections of this guide.
 </figcaption></figure><p>The eight underlying steps:</p>
 <ol type="1">
@@ -170,7 +265,7 @@ Four phases of launching a containerized shinyelectron app. Each phase groups on
 </section><section class="level2"><h2 id="where-the-image-comes-from">Where the image comes from<a class="anchor" aria-label="anchor" href="#where-the-image-comes-from"></a>
 </h2>
 <p>There are three paths. The first two are generated automatically; the third is for when you need more than the built-ins offer.</p>
-<figure><picture><source srcset="../reference/figures/container-image-sources-dark.svg" media="(prefers-color-scheme: dark)"><img src="../reference/figures/container-image-sources.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements baked into the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"></picture><figcaption>
+<figure><img class="only-light" src="../reference/figures/container-image-sources.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements baked into the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-image-sources-dark.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements baked into the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><figcaption>
 Three ways an image is sourced for a containerized shinyelectron app. Each card shows the configuration, the base image, and when extra dependencies install.
 </figcaption></figure><section class="level3"><h3 id="built-in-r-image">Built-in R image<a class="anchor" aria-label="anchor" href="#built-in-r-image"></a>
 </h3>
