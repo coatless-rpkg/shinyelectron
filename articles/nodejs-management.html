@@ -194,7 +194,7 @@
 
 
     <p>Packaging a Shiny app into an installer needs Node.js. Most R and Python users do not have Node.js on their machines and do not want to install it system-wide just to ship one app. shinyelectron solves the awkward middle by downloading a copy of Node into your user cache: no admin rights, no conflict with anything else, and you can pin or remove it cleanly later.</p>
-<p>If you already have a recent Node.js LTS (22 or higher) on your <code>PATH</code>, that works too. shinyelectron uses whichever copy it can find.</p>
+<p>If you already have Node.js 22.12.0 or newer on your <code>PATH</code>, that works too. shinyelectron uses whichever copy it can find.</p>
 <section class="level2"><h2 id="why-a-local-install">Why a local install<a class="anchor" aria-label="anchor" href="#why-a-local-install"></a>
 </h2>
 <p>A local install lives in your user cache rather than under <code>/usr/local</code> or <code>C:\Program Files</code>. Four things follow from that.</p>
@@ -226,7 +226,7 @@
 </tr>
 </tbody>
 </table>
-<p>The minimum supported version is <strong>Node.js 22.12.0</strong> because Electron 45 requires it. shinyelectron’s installer always defaults to the latest LTS, which is well above that floor.</p>
+<p>The minimum supported version is <strong>Node.js 22.12.0</strong> because Electron 45 requires it. <code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> stop with a message when the Node.js they find is older. shinyelectron’s installer always defaults to the latest LTS, which is well above that floor.</p>
 </section><section class="level2"><h2 id="installing">Installing<a class="anchor" aria-label="anchor" href="#installing"></a>
 </h2>
 <p><code><a href="../reference/install_nodejs.html">install_nodejs()</a></code> fetches the latest LTS build from nodejs.org, verifies the checksum, and unpacks it into the cache.</p>
@@ -235,22 +235,22 @@
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <pre><code>i Detecting latest Node.js LTS version...
-v Latest LTS: v22.11.0
--- Installing Node.js v22.11.0 ----------------------------------------------
+v Latest LTS: v26.14.0
+-- Installing Node.js v26.14.0 ----------------------------------------------
 i Platform: mac
 i Architecture: arm64
 i Fetching checksums...
-i Downloading from https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+i Downloading from https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
 v Checksum verified
 i Extracting archive...
-v Node.js v22.11.0 installed successfully
-i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v22.11.0/darwin-arm64
+v Node.js v26.14.0 installed successfully
+i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v26.14.0/darwin-arm64
 i shinyelectron will automatically use this installation</code></pre>
 <p>Two arguments worth knowing:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Pin a specific version for reproducible builds</span></span>
-<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.11.0"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.12.0"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Force a fresh download when a previous one is corrupt</span></span>
 <span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>force <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
@@ -258,8 +258,8 @@ i shinyelectron will automatically use this installation</code></pre>
 <p>You can install several versions side by side; they sit in separate directories in the cache.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.11.0"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"20.18.0"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"26.14.0"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.12.0"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>When more than one is present, <strong>the highest semantic version wins</strong> at resolution time. Install order does not matter.</p>
 </section><section class="level2"><h2 id="which-node-js-shinyelectron-uses">Which Node.js shinyelectron uses<a class="anchor" aria-label="anchor" href="#which-node-js-shinyelectron-uses"></a>
@@ -282,9 +282,9 @@ Node.js resolution: local cache first, then system PATH, then error.
 <pre><code>-- System Requirements Report ------------------------------------------------
 v Platform: mac
 v Architecture: arm64
-v Local Node.js (shinyelectron): v22.11.0
-  Other versions: 20.18.0
-v Active Node.js: v22.11.0 (local)
+v Local Node.js (shinyelectron): v26.14.0
+  Other versions: 22.12.0
+v Active Node.js: v26.14.0 (local)
 v npm: v11.5.0</code></pre>
 </section><section class="level2"><h2 id="auto-install-from-_shinyelectron-yml-planned">Auto-install from <code>_shinyelectron.yml</code> (planned)<a class="anchor" aria-label="anchor" href="#auto-install-from-_shinyelectron-yml-planned"></a>
 </h2>
@@ -324,7 +324,7 @@ v npm: v11.5.0</code></pre>
 </table>
 <p>Call <code><a href="../reference/cache_dir.html">cache_dir()</a></code> to get the actual path on your machine. Inside it, the Node.js layout looks like this:</p>
 <pre><code>{cache_dir()}/nodejs/
-|-- v22.11.0/
+|-- v26.14.0/
 |   `-- darwin-arm64/      # macOS Apple Silicon
 |       |-- bin/
 |       |   |-- node
@@ -332,7 +332,7 @@ v npm: v11.5.0</code></pre>
 |       |   `-- npx
 |       |-- include/
 |       `-- lib/
-|-- v20.18.0/
+|-- v22.12.0/
 |   `-- win-x64/           # Windows 64-bit
 |       |-- node.exe
 |       |-- npm.cmd
@@ -449,7 +449,7 @@ v npm: v11.5.0</code></pre>
 <section class="level3"><h3 id="network-error-during-download">Network error during download<a class="anchor" aria-label="anchor" href="#network-error-during-download"></a>
 </h3>
 <pre><code>x Failed to download Node.js
-x URL: https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+x URL: https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
 x Error: could not resolve host</code></pre>
 <p>Check your connection. If you are behind a corporate proxy, make sure R sees it (set <code>HTTPS_PROXY</code> in your <code>.Renviron</code>). If nodejs.org itself is unreachable, retry later.</p>
 </section><section class="level3"><h3 id="checksum-mismatch">Checksum mismatch<a class="anchor" aria-label="anchor" href="#checksum-mismatch"></a>

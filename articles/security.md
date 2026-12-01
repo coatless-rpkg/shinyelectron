@@ -118,9 +118,10 @@ value the app holds.
 A link in your app that leads to another site does not replace the app
 in its window. Links to `http:` and `https:` addresses, and `mailto:`
 addresses, open in the user’s default browser or mail client, and the
-app stays where it was. This holds for plain links, for links that ask
-for a new window, and for redirects, in the main window and in the frame
-a Shinylive app runs in.
+app stays where it was. This holds for plain links and for links that
+ask for a new window, in the main window and in the app’s own frames,
+such as the one a Shinylive app runs in. Redirects are covered in the
+main window.
 
 Links to any other scheme are blocked, so a `tel:` link, a custom
 `myapp:` address, or a `file:` address goes nowhere and the shell writes
@@ -172,6 +173,12 @@ that matter:
 Fuses apply to packaged builds only.
 [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
 runs the unpackaged app and is not affected.
+
+Playwright cannot drive a packaged build, because it attaches to the app
+through `--inspect`, which `enableNodeCliInspectArguments` turns off. It
+still works on the unpackaged app in the `electron-app` folder that
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+writes.
 
 ## Staying on a supported Electron
 

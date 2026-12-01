@@ -181,15 +181,25 @@ Pick one:
 
     ! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)
 
+[`sitrep_electron_system()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_electron_system.md)
+shows the warning above.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+and
+[`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+stop with `Node.js 18.20.0 is too old; 22.12.0 or newer is required`
+before they run npm, and
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+reports the same error.
+
 shinyelectron requires Node.js 22.12.0 or newer because Electron 45
-requires it. Older LTS lines (18.x, 20.x) miss features the bundled
-Electron version needs.
+requires it. Every older release is rejected: the 18.x and 20.x lines,
+and 22.0 to 22.11 as well.
 
 Install a newer local copy:
 
 ``` r
 
-# Latest LTS (currently 22.x)
+# Latest LTS (currently 26.x)
 install_nodejs()
 
 # Or pin a specific version
@@ -559,7 +569,9 @@ Symptom: clicking a `tel:` link, or a link to a custom scheme such as
 
 Cause: the shell passes only `http:`, `https:`, and `mailto:` addresses
 to the operating system, and blocks every other scheme. The log records
-`Blocked navigation to <address>`.
+`Blocked navigation to <address>`, or
+`Blocked a new window for <address>` when the link asks for a new
+window.
 
 Fix: show the phone number as text, or link to a `mailto:` or `https:`
 address instead.

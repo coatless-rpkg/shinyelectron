@@ -280,7 +280,7 @@ Electron’s trust boundary: the renderer runs untrusted web content, the preloa
 <p><strong>DevTools default to off.</strong> The DevTools menu item only appears when <code>menu.show_dev_tools</code> is <code>true</code> in <code>_shinyelectron.yml</code> (the default is <code>false</code>). Leave it that way for production. DevTools lets the user, or anything injected into the page, execute JavaScript and inspect any value the app holds.</p>
 </section><section class="level2"><h2 id="outside-links">Outside links<a class="anchor" aria-label="anchor" href="#outside-links"></a>
 </h2>
-<p>A link in your app that leads to another site does not replace the app in its window. Links to <code>http:</code> and <code>https:</code> addresses, and <code>mailto:</code> addresses, open in the user’s default browser or mail client, and the app stays where it was. This holds for plain links, for links that ask for a new window, and for redirects, in the main window and in the frame a Shinylive app runs in.</p>
+<p>A link in your app that leads to another site does not replace the app in its window. Links to <code>http:</code> and <code>https:</code> addresses, and <code>mailto:</code> addresses, open in the user’s default browser or mail client, and the app stays where it was. This holds for plain links and for links that ask for a new window, in the main window and in the app’s own frames, such as the one a Shinylive app runs in. Redirects are covered in the main window.</p>
 <p>Links to any other scheme are blocked, so a <code>tel:</code> link, a custom <code>myapp:</code> address, or a <code>file:</code> address goes nowhere and the shell writes a warning to its log. Only the three schemes above are ever handed to the operating system. Links to the app’s own address, and Shiny downloads, work as before.</p>
 </section><section class="level2"><h2 id="the-control-bridge">The control bridge<a class="anchor" aria-label="anchor" href="#the-control-bridge"></a>
 </h2>
@@ -301,6 +301,7 @@ Electron’s trust boundary: the renderer runs untrusted web content, the preloa
 <code>enableNodeCliInspectArguments</code> stops <code>--inspect</code> and related flags from attaching a debugger to the main process.</li>
 </ul>
 <p>Fuses apply to packaged builds only. <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> runs the unpackaged app and is not affected.</p>
+<p>Playwright cannot drive a packaged build, because it attaches to the app through <code>--inspect</code>, which <code>enableNodeCliInspectArguments</code> turns off. It still works on the unpackaged app in the <code>electron-app</code> folder that <code><a href="../reference/export.html">export()</a></code> writes.</p>
 </section><section class="level2"><h2 id="staying-on-a-supported-electron">Staying on a supported Electron<a class="anchor" aria-label="anchor" href="#staying-on-a-supported-electron"></a>
 </h2>
 <p>Electron releases a new major version every eight weeks and fixes security problems only in the newest three. An app built with an older one ships a browser engine that no longer gets those fixes. shinyelectron pins a recent Electron, but a pin goes out of date, and so does a version you set with <code>dependencies.electron.version</code>.</p>

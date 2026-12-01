@@ -59,7 +59,7 @@ if (FALSE) { # interactive()
 install_nodejs()
 
 # Install specific version
-install_nodejs(version = "20.0.0")
+install_nodejs(version = "22.12.0")
 
 # Force reinstall
 install_nodejs(force = TRUE)

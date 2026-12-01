@@ -946,7 +946,7 @@ window:
 icon: "branding/icon.png"
 
 nodejs:
-  version: "22.11.0"
+  version: "22.12.0"
 ```
 
 Run this recipe on a Mac: macOS apps build only on macOS, and

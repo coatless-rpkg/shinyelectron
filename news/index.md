@@ -47,6 +47,10 @@
   ([\#27](https://github.com/coatless-rpkg/shinyelectron/issues/27)).
 
 - Node.js 22.12.0 or newer is required to build.
+  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+  and
+  [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+  now stop with a message on an older Node.js.
 
 - Links to other sites now open in the user’s default browser instead of
   replacing the app in its window.

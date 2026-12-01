@@ -7,8 +7,8 @@ middle by downloading a copy of Node into your user cache: no admin
 rights, no conflict with anything else, and you can pin or remove it
 cleanly later.
 
-If you already have a recent Node.js LTS (22 or higher) on your `PATH`,
-that works too. shinyelectron uses whichever copy it can find.
+If you already have Node.js 22.12.0 or newer on your `PATH`, that works
+too. shinyelectron uses whichever copy it can find.
 
 ## Why a local install
 
@@ -23,8 +23,13 @@ or `C:\Program Files`. Four things follow from that.
 | **Portability** | Works on locked-down machines where a system install is not allowed |
 
 The minimum supported version is **Node.js 22.12.0** because Electron 45
-requires it. shinyelectron’s installer always defaults to the latest
-LTS, which is well above that floor.
+requires it.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+and
+[`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+stop with a message when the Node.js they find is older. shinyelectron’s
+installer always defaults to the latest LTS, which is well above that
+floor.
 
 ## Installing
 
@@ -38,16 +43,16 @@ install_nodejs()
 ```
 
     i Detecting latest Node.js LTS version...
-    v Latest LTS: v22.11.0
-    -- Installing Node.js v22.11.0 ----------------------------------------------
+    v Latest LTS: v26.14.0
+    -- Installing Node.js v26.14.0 ----------------------------------------------
     i Platform: mac
     i Architecture: arm64
     i Fetching checksums...
-    i Downloading from https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+    i Downloading from https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
     v Checksum verified
     i Extracting archive...
-    v Node.js v22.11.0 installed successfully
-    i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v22.11.0/darwin-arm64
+    v Node.js v26.14.0 installed successfully
+    i Location: /Users/you/Library/Caches/shinyelectron/assets/nodejs/v26.14.0/darwin-arm64
     i shinyelectron will automatically use this installation
 
 Two arguments worth knowing:
@@ -55,7 +60,7 @@ Two arguments worth knowing:
 ``` r
 
 # Pin a specific version for reproducible builds
-install_nodejs(version = "22.11.0")
+install_nodejs(version = "22.12.0")
 
 # Force a fresh download when a previous one is corrupt
 install_nodejs(force = TRUE)
@@ -66,8 +71,8 @@ directories in the cache.
 
 ``` r
 
-install_nodejs(version = "22.11.0")
-install_nodejs(version = "20.18.0")
+install_nodejs(version = "26.14.0")
+install_nodejs(version = "22.12.0")
 ```
 
 When more than one is present, **the highest semantic version wins** at
@@ -104,9 +109,9 @@ sitrep_electron_system()
     -- System Requirements Report ------------------------------------------------
     v Platform: mac
     v Architecture: arm64
-    v Local Node.js (shinyelectron): v22.11.0
-      Other versions: 20.18.0
-    v Active Node.js: v22.11.0 (local)
+    v Local Node.js (shinyelectron): v26.14.0
+      Other versions: 22.12.0
+    v Active Node.js: v26.14.0 (local)
     v npm: v11.5.0
 
 ## Auto-install from `_shinyelectron.yml` (planned)
@@ -152,7 +157,7 @@ to get the actual path on your machine. Inside it, the Node.js layout
 looks like this:
 
     {cache_dir()}/nodejs/
-    |-- v22.11.0/
+    |-- v26.14.0/
     |   `-- darwin-arm64/      # macOS Apple Silicon
     |       |-- bin/
     |       |   |-- node
@@ -160,7 +165,7 @@ looks like this:
     |       |   `-- npx
     |       |-- include/
     |       `-- lib/
-    |-- v20.18.0/
+    |-- v22.12.0/
     |   `-- win-x64/           # Windows 64-bit
     |       |-- node.exe
     |       |-- npm.cmd
@@ -240,7 +245,7 @@ everywhere.
 ### Network error during download
 
     x Failed to download Node.js
-    x URL: https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz
+    x URL: https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz
     x Error: could not resolve host
 
 Check your connection. If you are behind a corporate proxy, make sure R

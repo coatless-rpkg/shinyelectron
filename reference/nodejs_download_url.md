@@ -12,7 +12,7 @@ nodejs_download_url(version, platform, arch)
 
 - version:
 
-  Character Node.js version (e.g., "22.0.0")
+  Character Node.js version (e.g., "22.12.0")
 
 - platform:
 

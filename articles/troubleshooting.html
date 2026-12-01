@@ -332,11 +332,12 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </ol></section><section class="level3"><h3 id="node-js-version-too-old">Node.js version too old<a class="anchor" aria-label="anchor" href="#node-js-version-too-old"></a>
 </h3>
 <pre><code>! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)</code></pre>
-<p>shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Older LTS lines (18.x, 20.x) miss features the bundled Electron version needs.</p>
+<p><code><a href="../reference/sitrep_electron_system.html">sitrep_electron_system()</a></code> shows the warning above. <code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> stop with <code>Node.js 18.20.0 is too old; 22.12.0 or newer is required</code> before they run npm, and <code><a href="../reference/app_check.html">app_check()</a></code> reports the same error.</p>
+<p>shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Every older release is rejected: the 18.x and 20.x lines, and 22.0 to 22.11 as well.</p>
 <p>Install a newer local copy:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Latest LTS (currently 22.x)</span></span>
+<code class="sourceCode R"><span><span class="co"># Latest LTS (currently 26.x)</span></span>
 <span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Or pin a specific version</span></span>
@@ -555,7 +556,7 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 </section><section class="level3"><h3 id="a-tel-or-app-link-does-nothing">A <code>tel:</code> or app link does nothing<a class="anchor" aria-label="anchor" href="#a-tel-or-app-link-does-nothing"></a>
 </h3>
 <p>Symptom: clicking a <code>tel:</code> link, or a link to a custom scheme such as <code>myapp://open</code>, has no effect.</p>
-<p>Cause: the shell passes only <code>http:</code>, <code>https:</code>, and <code>mailto:</code> addresses to the operating system, and blocks every other scheme. The log records <code>Blocked navigation to &lt;address&gt;</code>.</p>
+<p>Cause: the shell passes only <code>http:</code>, <code>https:</code>, and <code>mailto:</code> addresses to the operating system, and blocks every other scheme. The log records <code>Blocked navigation to &lt;address&gt;</code>, or <code>Blocked a new window for &lt;address&gt;</code> when the link asks for a new window.</p>
 <p>Fix: show the phone number as text, or link to a <code>mailto:</code> or <code>https:</code> address instead.</p>
 </section><section class="level3"><h3 id="inspect-does-nothing-on-the-packaged-app">
 <code>--inspect</code> does nothing on the packaged app<a class="anchor" aria-label="anchor" href="#inspect-does-nothing-on-the-packaged-app"></a>
