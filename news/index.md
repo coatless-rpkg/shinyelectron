@@ -110,6 +110,10 @@
   one minute for R and Python apps and two for containers
   ([\#29](https://github.com/coatless-rpkg/shinyelectron/issues/29)).
 
+- Help \> Resource Usage opens a window with the app’s uptime and the
+  CPU and memory used by its window and by its R or Python server or
+  container.
+
 ### Minor improvements and fixes
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)

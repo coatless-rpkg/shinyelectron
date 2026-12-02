@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Comparison of the default and minimal menu templates. Default ships six top-level menus: an App menu (macOS only) with About, Services, Hide, Hide Others, and Quit; File with Close on Mac and Quit elsewhere; Edit with Undo, Redo, Cut, Copy, Paste, and Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, and Fullscreen; Window with Minimize and Zoom; and Help with Documentation, View Logs, and About. Minimal drops the View and Window menus entirely and trims Edit down to Cut, Copy, Paste, and Select All. The App, File, and Help menus are unchanged between templates.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Comparison of the default and minimal menu templates. Default ships six top-level menus: an App menu (macOS only) with About, Services, Hide, Hide Others, and Quit; File with Close on Mac and Quit elsewhere; Edit with Undo, Redo, Cut, Copy, Paste, and Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, and Fullscreen; Window with Minimize and Zoom; and Help with Documentation, View Logs, Resource Usage, and About. Minimal drops the View and Window menus entirely and trims Edit down to Cut, Copy, Paste, and Select All. The App, File, and Help menus are unchanged between templates.">
   <defs>
     <filter id="mn-shadow">
       <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.06"/>
@@ -82,8 +82,9 @@
     <text x="10" y="16" font-size="9" fill="#1e293b">Documentation</text>
     <text x="10" y="28" font-size="7" fill="#94a3b8">when help_url set</text>
     <text x="10" y="46" font-size="9" fill="#1e293b">View Logs</text>
-    <line x1="6" y1="52" x2="94" y2="52" stroke="#f1f5f9"/>
-    <text x="10" y="64" font-size="9" fill="#1e293b">About</text>
+    <text x="10" y="60" font-size="9" fill="#1e293b">Resource Usage</text>
+    <line x1="6" y1="66" x2="94" y2="66" stroke="#f1f5f9"/>
+    <text x="10" y="78" font-size="9" fill="#1e293b">About</text>
   </g>
 
   <!-- Divider -->
@@ -150,8 +151,9 @@
     <text x="10" y="16" font-size="9" fill="#1e293b">Documentation</text>
     <text x="10" y="28" font-size="7" fill="#94a3b8">when help_url set</text>
     <text x="10" y="46" font-size="9" fill="#1e293b">View Logs</text>
-    <line x1="6" y1="52" x2="94" y2="52" stroke="#f1f5f9"/>
-    <text x="10" y="64" font-size="9" fill="#1e293b">About</text>
+    <text x="10" y="60" font-size="9" fill="#1e293b">Resource Usage</text>
+    <line x1="6" y1="66" x2="94" y2="66" stroke="#f1f5f9"/>
+    <text x="10" y="78" font-size="9" fill="#1e293b">About</text>
   </g>
 
   <!-- Caption -->

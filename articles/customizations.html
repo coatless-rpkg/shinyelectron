@@ -618,9 +618,10 @@ Three tray button configurations side by side: default (minimize hides to tray, 
 </tr>
 </tbody>
 </table>
+<p>Turning the menu off with <code>menu.enabled: false</code> also removes Help &gt; Resource Usage, which is the only way to open that window.</p>
 <section class="level3"><h3 id="what-each-template-ships">What each template ships<a class="anchor" aria-label="anchor" href="#what-each-template-ships"></a>
 </h3>
-<figure><img class="only-light" src="../reference/figures/menu-templates.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><img class="only-dark" src="../reference/figures/menu-templates-dark.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><figcaption>
+<figure><img class="only-light" src="../reference/figures/menu-templates.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><img class="only-dark" src="../reference/figures/menu-templates-dark.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><figcaption>
 Side-by-side comparison of the default and minimal menu templates, with each top-level menu drawn as a drop-down beneath the menu bar.
 </figcaption></figure><p><strong><code>default</code></strong> is the full application menu:</p>
 <ul>
@@ -635,7 +636,7 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 <li>
 <strong>Window</strong> Minimize, Zoom</li>
 <li>
-<strong>Help</strong> Documentation (when <code>help_url</code> is set), View Logs, About</li>
+<strong>Help</strong> Documentation (when <code>help_url</code> is set), View Logs, Resource Usage, About</li>
 </ul>
 <p><strong><code>minimal</code></strong> drops View and Window, and trims Edit to clipboard verbs:</p>
 <ul>
@@ -646,7 +647,7 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 <li>
 <strong>Edit</strong> Cut, Copy, Paste, Select All</li>
 <li>
-<strong>Help</strong> Documentation (when <code>help_url</code> is set), View Logs, About</li>
+<strong>Help</strong> Documentation (when <code>help_url</code> is set), View Logs, Resource Usage, About</li>
 </ul></section><section class="level3"><h3 id="platform-conventions">Platform conventions<a class="anchor" aria-label="anchor" href="#platform-conventions"></a>
 </h3>
 <p>macOS, Windows, and Linux disagree about where Quit lives. The generated menu honors each one rather than picking a single layout and forcing it everywhere.</p>

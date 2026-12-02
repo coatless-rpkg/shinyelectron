@@ -212,11 +212,13 @@ storage or a runtime download.
 
 ## Content-Security-Policy scope
 
-The lifecycle window (`lifecycle.html`) and the multi-app launcher
-(`launcher.html`) each carry a `Content-Security-Policy` meta tag that
-restricts sources to `'self'` with `'unsafe-inline'` permitted for
-styles and scripts. This covers the startup, error, and shutdown phases
-shown before the Shiny app is ready.
+The lifecycle window (`lifecycle.html`), the multi-app launcher
+(`launcher.html`), and the Resource Usage window (`usage.html`) each
+carry a `Content-Security-Policy` meta tag that restricts sources to
+`'self'` with `'unsafe-inline'` permitted for styles and scripts. That
+covers every page the shell itself shows: the startup, error, and
+shutdown screens, the list of apps in a suite, and the CPU and memory
+readings.
 
 The Shiny application itself is loaded by navigating to a localhost URL
 (`http://localhost:<port>`). No CSP is injected for that content by the

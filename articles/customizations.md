@@ -384,6 +384,9 @@ menu:
 | `show_dev_tools` | Add a DevTools toggle to the View menu | `false` |
 | `help_url` | URL opened by Help → Documentation | none |
 
+Turning the menu off with `menu.enabled: false` also removes Help \>
+Resource Usage, which is the only way to open that window.
+
 ### What each template ships
 
 ![Two stacked menu visualisations. The top half is labelled Default
@@ -393,12 +396,12 @@ items: App with About, Services, Hide, Hide Others, Quit (macOS only);
 File with Close on macOS or Quit on Windows or Linux; Edit with Undo,
 Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload,
 Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and
-Zoom; Help with Documentation (when help_url set), View Logs, About. The
-bottom half is labelled Minimal template with the same layout but the
-View and Window menus are shown as faded dashed-outline cards labelled
-removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select
-All. App, File, and Help are unchanged. A caption notes that DevTools
-adds to View when menu.show_dev_tools is
+Zoom; Help with Documentation (when help_url set), View Logs, Resource
+Usage, About. The bottom half is labelled Minimal template with the same
+layout but the View and Window menus are shown as faded dashed-outline
+cards labelled removed, and the Edit menu is trimmed to only Cut, Copy,
+Paste, Select All. App, File, and Help are unchanged. A caption notes
+that DevTools adds to View when menu.show_dev_tools is
 true.](../reference/figures/menu-templates.svg)![Two stacked menu
 visualisations. The top half is labelled Default template and shows a
 horizontal menu bar with six entries (App, File, Edit, View, Window,
@@ -407,12 +410,12 @@ About, Services, Hide, Hide Others, Quit (macOS only); File with Close
 on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy,
 Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In,
 Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with
-Documentation (when help_url set), View Logs, About. The bottom half is
-labelled Minimal template with the same layout but the View and Window
-menus are shown as faded dashed-outline cards labelled removed, and the
-Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File,
-and Help are unchanged. A caption notes that DevTools adds to View when
-menu.show_dev_tools is
+Documentation (when help_url set), View Logs, Resource Usage, About. The
+bottom half is labelled Minimal template with the same layout but the
+View and Window menus are shown as faded dashed-outline cards labelled
+removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select
+All. App, File, and Help are unchanged. A caption notes that DevTools
+adds to View when menu.show_dev_tools is
 true.](../reference/figures/menu-templates-dark.svg)
 
 Side-by-side comparison of the default and minimal menu templates, with
@@ -426,14 +429,16 @@ each top-level menu drawn as a drop-down beneath the menu bar.
 - **View** Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out,
   Fullscreen
 - **Window** Minimize, Zoom
-- **Help** Documentation (when `help_url` is set), View Logs, About
+- **Help** Documentation (when `help_url` is set), View Logs, Resource
+  Usage, About
 
 **`minimal`** drops View and Window, and trims Edit to clipboard verbs:
 
 - **App** (macOS only) About, Quit
 - **File** Close (macOS) / Quit (Windows, Linux)
 - **Edit** Cut, Copy, Paste, Select All
-- **Help** Documentation (when `help_url` is set), View Logs, About
+- **Help** Documentation (when `help_url` is set), View Logs, Resource
+  Usage, About
 
 ### Platform conventions
 

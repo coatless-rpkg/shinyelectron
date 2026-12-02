@@ -1,7 +1,7 @@
-# Render shared Electron templates (main.js, lifecycle.html, preload.js, launcher.html)
+# Render shared Electron templates (main.js, lifecycle.html, usage.html, preload.js, launcher.html)
 
-Render shared Electron templates (main.js, lifecycle.html, preload.js,
-launcher.html)
+Render shared Electron templates (main.js, lifecycle.html, usage.html,
+preload.js, launcher.html)
 
 ## Usage
 
