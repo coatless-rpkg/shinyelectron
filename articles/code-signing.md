@@ -45,9 +45,9 @@ to sign anyway:
 - **Trust.** Non-technical users read “unidentified developer” as
   “malware” and leave.
 - **Enterprise.** Many IT policies block anything unsigned outright.
-- **Auto-updates.** `electron-updater` verifies signatures on macOS and
-  Windows before applying an update, so unsigned builds lose the update
-  path entirely.
+- **Auto-updates.** A signed Windows app installs only updates signed by
+  the same publisher. An unsigned one installs whatever its update
+  address serves.
 
 The concrete outcomes differ per platform:
 
@@ -350,7 +350,7 @@ One canonical table for every variable the signing pipeline reads.
   automate signed builds across platform runners.
 - **[Auto
   Updates](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/auto-updates.md)**:
-  electron-updater requires signed builds on macOS and Windows.
+  signing lets an app check who published an update.
 - **[Configuration
   Guide](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/configuration.md)**:
   the full `_shinyelectron.yml` reference, signing included.

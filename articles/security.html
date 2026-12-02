@@ -203,7 +203,7 @@
 <li>
 <strong>How the app reaches your users.</strong> Unsigned downloads, plain-HTTP update channels, and passwords baked into the bundle are the classic ways a release goes wrong.</li>
 </ol>
-<p>Two related topics live in their own guides: <a href="code-signing.html">code signing</a> and <a href="auto-updates.html">auto-updates</a>, which rely on signed builds to work.</p>
+<p>Two related topics live in their own guides: <a href="code-signing.html">code signing</a> and <a href="auto-updates.html">auto-updates</a>, where signing is what lets an app check who published an update.</p>
 <section class="level2"><h2 id="two-processes-one-trust-boundary">Two processes, one trust boundary<a class="anchor" aria-label="anchor" href="#two-processes-one-trust-boundary"></a>
 </h2>
 <p>An Electron app has two process types:</p>
@@ -446,8 +446,8 @@ Electron’s trust boundary: the renderer runs untrusted web content, the preloa
 </section></section><section class="level2"><h2 id="distribution">Distribution<a class="anchor" aria-label="anchor" href="#distribution"></a>
 </h2>
 <p>Two release-time concerns. Each has its own vignette; the rules of thumb live here.</p>
-<p><strong>Sign your production builds.</strong> Unsigned macOS apps trip Gatekeeper, unsigned Windows installers trip SmartScreen, and unsigned anything cannot use <code>electron-updater</code>. See <a href="code-signing.html">Code Signing and Distribution</a>.</p>
-<p><strong>Serve update manifests over HTTPS.</strong> <code>electron-updater</code> verifies the signature on each downloaded artifact, but the manifest that points it at the artifact must reach the user untampered. Plain HTTP lets an attacker swap that manifest. See <a href="auto-updates.html">Auto Updates</a>.</p>
+<p><strong>Sign your production builds.</strong> Unsigned macOS apps trip Gatekeeper, unsigned Windows installers trip SmartScreen, and an unsigned Windows app installs whatever its update address serves, without checking who published it. See <a href="code-signing.html">Code Signing and Distribution</a>.</p>
+<p><strong>Serve update manifests over HTTPS.</strong> <code>electron-updater</code> checks each download against the checksum in the manifest that names it, so the manifest must reach the user untampered. Plain HTTP lets an attacker swap that manifest. See <a href="auto-updates.html">Auto Updates</a>.</p>
 </section><section class="level2"><h2 id="what-not-to-do">What not to do<a class="anchor" aria-label="anchor" href="#what-not-to-do"></a>
 </h2>
 <p>shinyelectron’s defaults block every common Electron footgun. You can re-enable any of them by editing the generated files. Do not.</p>

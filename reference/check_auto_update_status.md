@@ -22,8 +22,9 @@ present because
 deep-merges defaults. Elements include `enabled` (logical, `FALSE` by
 default when auto-updates have never been enabled), `provider`
 (character), `check_on_startup`, `auto_download`, `auto_install`
-(logical), and, for the GitHub provider, `github` (a list with `owner`,
-`repo`, `private`).
+(logical), `github` (a list with `owner`, `repo`, `private`), used by
+the GitHub provider, and `generic` (a list with `url`), used by the
+generic HTTP provider.
 
 ## Examples
 

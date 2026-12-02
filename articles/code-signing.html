@@ -205,7 +205,7 @@ The code signing chain of trust: a certificate from a trusted authority signs th
 <li>
 <strong>Enterprise.</strong> Many IT policies block anything unsigned outright.</li>
 <li>
-<strong>Auto-updates.</strong> <code>electron-updater</code> verifies signatures on macOS and Windows before applying an update, so unsigned builds lose the update path entirely.</li>
+<strong>Auto-updates.</strong> A signed Windows app installs only updates signed by the same publisher. An unsigned one installs whatever its update address serves.</li>
 </ul>
 <p>The concrete outcomes differ per platform:</p>
 <figure><img class="only-light" src="../reference/figures/signing-outcomes.svg" alt="Three-row comparison table showing what happens on launch without and with signing on each platform. macOS row: without signing the app is blocked by Gatekeeper with an error message that the app can't be opened because Apple cannot check it for malicious software; with signing the app opens cleanly after Apple verifies the Developer ID and notarization ticket. Windows row: without signing SmartScreen warns that Windows protected your PC and prevented the unrecognized app from starting; with signing the app opens cleanly, with EV certificates trusted immediately and OV certificates building reputation over weeks. Linux row: without signing the app opens without any OS warning; GPG signing is planned but not yet implemented, so no signature is produced today." style="width: 100%;"><img class="only-dark" src="../reference/figures/signing-outcomes-dark.svg" alt="Three-row comparison table showing what happens on launch without and with signing on each platform. macOS row: without signing the app is blocked by Gatekeeper with an error message that the app can't be opened because Apple cannot check it for malicious software; with signing the app opens cleanly after Apple verifies the Developer ID and notarization ticket. Windows row: without signing SmartScreen warns that Windows protected your PC and prevented the unrecognized app from starting; with signing the app opens cleanly, with EV certificates trusted immediately and OV certificates building reputation over weeks. Linux row: without signing the app opens without any OS warning; GPG signing is planned but not yet implemented, so no signature is produced today." style="width: 100%;"><figcaption>
@@ -470,7 +470,7 @@ Side-by-side comparison of launch behaviour with and without signing on macOS, W
 <li>
 <strong><a href="github-actions.html">GitHub Actions</a></strong>: automate signed builds across platform runners.</li>
 <li>
-<strong><a href="auto-updates.html">Auto Updates</a></strong>: electron-updater requires signed builds on macOS and Windows.</li>
+<strong><a href="auto-updates.html">Auto Updates</a></strong>: signing lets an app check who published an update.</li>
 <li>
 <strong><a href="configuration.html">Configuration Guide</a></strong>: the full <code>_shinyelectron.yml</code> reference, signing included.</li>
 </ul></section><script id="quarto-html-after-body" type="application/javascript">

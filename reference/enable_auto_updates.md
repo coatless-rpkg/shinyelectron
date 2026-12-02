@@ -1,8 +1,8 @@
 # Enable Auto-Updates
 
 Configures automatic update checking for your Electron application.
-GitHub Releases is the only provider supported today. S3 and Generic
-HTTP providers are planned and will be added in a future release.
+GitHub Releases and generic HTTP servers are supported. An S3 provider
+is planned and will be added in a future release.
 
 ## Usage
 
@@ -12,6 +12,7 @@ enable_auto_updates(
   provider = "github",
   owner = NULL,
   repo = NULL,
+  url = NULL,
   check_on_startup = TRUE,
   auto_download = FALSE,
   auto_install = FALSE,
@@ -27,9 +28,9 @@ enable_auto_updates(
 
 - provider:
 
-  Character update provider. Currently only `"github"` is supported;
-  `"s3"` and `"generic"` are not yet wired into the build and will be
-  added in a future release.
+  Character update provider: `"github"` (the default) or `"generic"`.
+  `"s3"` is not yet wired into the build and will be added in a future
+  release.
 
 - owner:
 
@@ -39,6 +40,13 @@ enable_auto_updates(
 - repo:
 
   Character GitHub repository name (required for github provider)
+
+- url:
+
+  Character address of the folder that holds the update files (required
+  for the generic provider). It must start with `http://` or `https://`
+  and hold no backslash or space. `http://` warns unless the host is
+  `localhost` or `127.0.0.1`.
 
 - check_on_startup:
 
@@ -95,17 +103,19 @@ Auto-updates require:
 - Note: `enable_auto_updates()` currently rejects `"s3"` as a provider;
   S3 support will be added in a future release.
 
-**Generic HTTP Server** (planned, not yet supported):
+**Generic HTTP Server**:
 
-- For any HTTP server hosting update files
+- For any static web server hosting the update files
 
-- Configure base URL in `_shinyelectron.yml`
+- Requires the `url` parameter: the folder that holds the files, saved
+  as `updates.generic.url` in `_shinyelectron.yml`
 
-- Server must host `latest-mac.yml`, `latest-linux.yml`, `latest.yml` at
-  the URL root
+- Upload the `latest*.yml` files from `destdir/electron-app/dist/`, the
+  installers they name, and any `.blockmap` files beside them, side by
+  side in that folder
 
-- Note: `enable_auto_updates()` currently rejects `"generic"` as a
-  provider; Generic HTTP support will be added in a future release.
+- Use `https://`; an `http://` address warns unless the host is
+  `localhost` or `127.0.0.1`
 
 ### Publishing Updates (GitHub Releases)
 
@@ -130,12 +140,14 @@ After enabling auto-updates, follow this workflow to publish updates:
 4.  The app checks for updates on startup (if `check_on_startup = TRUE`)
     and notifies the user when a new version is available
 
-### Code Signing Requirement
+### Code Signing
 
-macOS and Windows require code-signed builds for auto-updates to work.
-Unsigned apps will fail the update verification step. Set
-`signing: sign: true` in your config and provide credentials via
-environment variables (see
+Signing is what lets an app check who published an update. A signed
+Windows app installs only an update signed by the same publisher; an
+unsigned one, like a Linux AppImage, installs whatever the update
+address serves, so it trusts that server (and, over `http://`, the
+network) completely. Set `signing: sign: true` in your config and
+provide credentials via environment variables (see
 [`?validate_signing_config`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/validate_signing_config.md)).
 
 ## See also

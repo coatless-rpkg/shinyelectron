@@ -114,6 +114,16 @@
   CPU and memory used by its window and by its R or Python server or
   container.
 
+- [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+  gains `update_version`, which runs the app against a local update feed
+  offering that version, so the update check can be tried without
+  publishing a release.
+
+- [`enable_auto_updates()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/enable_auto_updates.md)
+  now accepts `provider = "generic"` with a `url`, so an app can update
+  from any static HTTP server. An `http://` address warns unless it is
+  `localhost` or `127.0.0.1`.
+
 ### Minor improvements and fixes
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
@@ -158,6 +168,12 @@
 - The update notice logs a warning when the system cannot show it, which
   on macOS happens when the app is not signed
   ([\#52](https://github.com/coatless-rpkg/shinyelectron/issues/52)).
+
+- [`read_config()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/read_config.md)
+  and
+  [`build_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/build_electron_app.md)
+  now stop when updates are enabled with `provider: s3`, which is not
+  supported yet, instead of failing later in the build.
 
 - [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
   now stops early, and

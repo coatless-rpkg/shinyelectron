@@ -87,8 +87,9 @@
 present because <code><a href="read_config.html">read_config()</a></code> deep-merges defaults. Elements include
 <code>enabled</code> (logical, <code>FALSE</code> by default when auto-updates have never been
 enabled), <code>provider</code> (character), <code>check_on_startup</code>, <code>auto_download</code>,
-<code>auto_install</code> (logical), and, for the GitHub provider, <code>github</code> (a list
-with <code>owner</code>, <code>repo</code>, <code>private</code>).</p>
+<code>auto_install</code> (logical), <code>github</code> (a list with <code>owner</code>, <code>repo</code>,
+<code>private</code>), used by the GitHub provider, and <code>generic</code> (a list with
+<code>url</code>), used by the generic HTTP provider.</p>
     </div>
 
     <div class="section level2">

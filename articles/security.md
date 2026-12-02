@@ -24,7 +24,7 @@ Two related topics live in their own guides: [code
 signing](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/code-signing.md)
 and
 [auto-updates](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/auto-updates.md),
-which rely on signed builds to work.
+where signing is what lets an app check who published an update.
 
 ## Two processes, one trust boundary
 
@@ -486,14 +486,15 @@ Two release-time concerns. Each has its own vignette; the rules of thumb
 live here.
 
 **Sign your production builds.** Unsigned macOS apps trip Gatekeeper,
-unsigned Windows installers trip SmartScreen, and unsigned anything
-cannot use `electron-updater`. See [Code Signing and
+unsigned Windows installers trip SmartScreen, and an unsigned Windows
+app installs whatever its update address serves, without checking who
+published it. See [Code Signing and
 Distribution](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/code-signing.md).
 
-**Serve update manifests over HTTPS.** `electron-updater` verifies the
-signature on each downloaded artifact, but the manifest that points it
-at the artifact must reach the user untampered. Plain HTTP lets an
-attacker swap that manifest. See [Auto
+**Serve update manifests over HTTPS.** `electron-updater` checks each
+download against the checksum in the manifest that names it, so the
+manifest must reach the user untampered. Plain HTTP lets an attacker
+swap that manifest. See [Auto
 Updates](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/auto-updates.md).
 
 ## What not to do

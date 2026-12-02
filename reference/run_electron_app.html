@@ -76,7 +76,13 @@ from a prior <code><a href="export.html">export()</a></code> call.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">run_electron_app</span><span class="op">(</span><span class="va">app_dir</span>, port <span class="op">=</span> <span class="fl">3000</span>, open_devtools <span class="op">=</span> <span class="cn">TRUE</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">run_electron_app</span><span class="op">(</span></span>
+<span>  <span class="va">app_dir</span>,</span>
+<span>  port <span class="op">=</span> <span class="fl">3000</span>,</span>
+<span>  open_devtools <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  update_version <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -99,6 +105,18 @@ from a prior <code><a href="export.html">export()</a></code> call.</p>
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Logical. Whether to display detailed progress information. Default is TRUE.</p></dd>
 
+
+<dt id="arg-update-version">update_version<a class="anchor" aria-label="anchor" href="#arg-update-version"></a></dt>
+<dd><p>Character string or <code>NULL</code>. A version such as
+<code>"2.0.0"</code> runs the app against a local update feed offering that version,
+so the update check can be tried without publishing a release. The app
+must have been exported with auto-updates on (see <code><a href="enable_auto_updates.html">enable_auto_updates()</a></code>)
+by this version of shinyelectron. Download is expected to fail, because
+the feed holds no installer. On macOS only the startup notice shows the
+result, so the app must check on startup (<code>check_on_startup</code>, the
+default), since Help &gt; About has no Check for Updates there. Default is
+<code>NULL</code>, a normal run.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -114,6 +132,10 @@ window is closed.</p>
 <p>This function starts the Electron application for testing, which:</p><ul><li><p>Opens the application in an Electron window</p></li>
 <li><p>Optionally opens Chromium DevTools for debugging</p></li>
 <li><p>Does NOT build distributable packages (use <code>export(build = TRUE)</code> for that)</p></li>
+<li><p>With <code>update_version</code>, serves a local update feed on <code>127.0.0.1</code> and
+writes <code>dev-app-update.yml</code> into <code>app_dir</code> for the run, then stops the
+feed and removes the file when the run ends, even after an error or
+Ctrl+C</p></li>
 </ul></div>
 
     <div class="section level2">
@@ -128,6 +150,9 @@ window is closed.</p>
 <span class="r-in"><span>  port <span class="op">=</span> <span class="fl">8080</span>,</span></span>
 <span class="r-in"><span>  open_devtools <span class="op">=</span> <span class="cn">FALSE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Try the update check against a local feed offering version 2.0.0</span></span></span>
+<span class="r-in"><span><span class="fu">run_electron_app</span><span class="op">(</span><span class="st">"path/to/electron/app"</span>, update_version <span class="op">=</span> <span class="st">"2.0.0"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 </code></pre></div>
     </div>
