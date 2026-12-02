@@ -8,8 +8,10 @@ installers, and local R packages, and now requires R 4.5.0 or newer.
 
 ## Test environments
 
-* local: macOS Golden Gate 27.0.1, R version 4.6.1 (2026-06-24)
+* local: macOS Golden Gate 27.2.1, R version 4.6.2 (2026-10-29)
 * win-builder: R-devel and R-release
+* GitHub Actions: macOS, Windows, and Ubuntu with R-release and the previous
+  release (R 4.5.3), and Windows and Ubuntu with R-devel
 
 ## Reverse dependencies
 
