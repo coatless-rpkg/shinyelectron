@@ -110,11 +110,17 @@ generate_package_json <- function(app_slug, app_version, backend, config,
   # Publish config for auto-updates
   if (updates_enabled) {
     publish <- list(provider = config$updates$provider %||% "github")
-    if (!is.null(config$updates$github$owner)) {
-      publish$owner <- config$updates$github$owner
-    }
-    if (!is.null(config$updates$github$repo)) {
-      publish$repo <- config$updates$github$repo
+    if (identical(publish$provider, "generic")) {
+      if (!is.null(config$updates$generic$url)) {
+        publish$url <- config$updates$generic$url
+      }
+    } else if (identical(publish$provider, "github")) {
+      if (!is.null(config$updates$github$owner)) {
+        publish$owner <- config$updates$github$owner
+      }
+      if (!is.null(config$updates$github$repo)) {
+        publish$repo <- config$updates$github$repo
+      }
     }
     build_config$publish <- publish
   }
