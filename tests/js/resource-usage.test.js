@@ -506,7 +506,12 @@ test('createProcessReader: a Windows helper that dies fails the reading and the 
   }
 });
 
-test('createProcessReader: a Windows helper that stops reading its stdin is stopped and replaced', async () => {
+// On Windows a write to a pipe whose reader has closed its end does not fail,
+// so this cannot be provoked there; the reply time limit covers that case, as
+// the tests with a helper that goes silent show.
+const closedPipeFails = { skip: process.platform === 'win32' ? 'a write to a closed pipe does not fail on Windows' : false };
+
+test('createProcessReader: a Windows helper that stops reading its stdin is stopped and replaced', closedPipeFails, async () => {
   const file = tmpFile();
   // Reads one request, closes its stdin, then answers and keeps running, so by the
   // time its reply arrives the next request cannot be written.
