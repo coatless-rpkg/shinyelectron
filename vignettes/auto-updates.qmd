@@ -205,7 +205,7 @@ Apps opened from Finder, the Dock, or the Start menu do not see a variable set t
 ## S3
 
 ::: {.callout-important}
-S3 is planned but not yet supported. `enable_auto_updates()` accepts `"github"` and `"generic"` as the provider, and S3 configuration in `_shinyelectron.yml` is not consumed by the build. This section documents the intended design for when S3 support is added.
+S3 is planned but not yet supported. `enable_auto_updates()` accepts `"github"` and `"generic"` as the provider, and with updates on, `provider: "s3"` in `_shinyelectron.yml` stops the build with a message. This section documents the intended design for when S3 support is added.
 :::
 
 Point at a bucket for enterprise distribution.
@@ -253,7 +253,7 @@ enable_auto_updates(
 )
 ```
 
-Export as usual, then upload to that folder, side by side, the `latest*.yml` files from `electron-app/dist/`, the installers they name, and any `.blockmap` files beside them. On each check the app reads one manifest from the address: `latest.yml` on Windows, `latest-mac.yml` on macOS, `latest-linux.yml` on Linux, or `latest-linux-arm64.yml` on 64-bit ARM Linux. It downloads the installer that manifest names from the same folder. The `.blockmap` files are optional: with them the app can download only the parts of an installer that changed, and without them it downloads the whole installer.
+Export as usual, then upload to that folder, side by side, the `latest*.yml` files from `electron-app/dist/`, the installers they name, and the `.blockmap` files when the build produced them. On each check the app reads one manifest from the address: `latest.yml` on Windows, `latest-mac.yml` on macOS, `latest-linux.yml` on Linux, or `latest-linux-arm64.yml` on 64-bit ARM Linux. On Windows and Linux it then downloads the installer that manifest names from the same folder; a Mac shows the notice but cannot install from a disk image (see [What the user sees](#what-the-user-sees)).
 
 Use an `https://` address. An `http://` address warns unless the host is `localhost` or `127.0.0.1`, because anyone on the network could change what the app downloads; see [Security](security.html#distribution). The address must also hold no backslash or space, as [Configuration](configuration.html#what-happens-when-a-value-is-invalid) explains.
 
@@ -271,22 +271,24 @@ enable_auto_updates("path/to/app", provider = "generic", url = "http://127.0.0.1
 export("path/to/app", destdir = "build-1.0.0")
 ```
 
-Install it from `build-1.0.0/electron-app/dist/`. On Linux, start the AppImage file itself, since the updater works only in an app started from its AppImage. Then set `app.version` to `"1.1.0"` in `_shinyelectron.yml` and export into another folder.
+Install it from `build-1.0.0/electron-app/dist/`. On Linux, start the AppImage file itself, since the updater works only in an app started from its AppImage. Then set `app.version` to `"1.1.0"` in `_shinyelectron.yml` and export into another folder. Build both versions the same way, signed or not, since on Windows a signed 1.0.0 accepts only an update signed by the same publisher.
 
 ```{r}
 #| eval: false
 export("path/to/app", destdir = "build-1.1.0")
 ```
 
-Serve that build's `electron-app/dist/` folder on `127.0.0.1` at port 8080 with any static file server you already have. For example, with `npx` from Node.js, run this from the folder that holds `build-1.1.0`; the command is the same in PowerShell and in a Unix shell. `-a` keeps the server to your own machine, `-p` sets the port, and `-c-1` turns off caching.
+Serve that build's `electron-app/dist/` folder on `127.0.0.1` at port 8080 with a static file server. On a machine with Node.js, one way is `npx`, run from the folder that holds `build-1.1.0`; the command is the same in PowerShell and in a Unix shell. `-a` keeps the server to your own machine, `-p` sets the port, and `-c-1` turns off caching.
 
 ```bash
 npx --yes http-server build-1.1.0/electron-app/dist -a 127.0.0.1 -p 8080 -c-1
 ```
 
+If PowerShell refuses to run `npx` because running scripts is disabled, type `npx.cmd` in its place.
+
 In the installed 1.0.0 app, choose Help > About > Check for Updates. It answers "Version 1.1.0 is available"; choose Download. When the download finishes, the app asks to restart; choose Restart to install 1.1.0. Then stop the server with Ctrl+C.
 
-Before shipping, set the real `https://` address with `enable_auto_updates()` and export again.
+Uninstall the rehearsal build afterwards (on Linux, delete its AppImage). It keeps asking `http://127.0.0.1:8080/` for updates at every launch, and any program on that machine that listens on port 8080 could offer it one. Before shipping, set the real `https://` address with `enable_auto_updates()` and export again.
 
 ## Code signing
 
@@ -337,7 +339,7 @@ Symptom: "Error checking for updates."
 1. Confirm the machine is online.
 2. GitHub Releases: confirm the repo exists and is reachable.
 3. Generic HTTP: open the manifest at the `url` address in a browser, such as `https://updates.example.com/my-app/latest.yml`.
-4. For private repos, confirm `GH_TOKEN` is set.
+4. GitHub Releases: for private repos, confirm `GH_TOKEN` is set.
 5. Check firewall rules.
 
 ### Downloads, never installs

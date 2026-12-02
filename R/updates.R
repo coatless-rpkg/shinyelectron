@@ -67,12 +67,14 @@
 #' 4. The app checks for updates on startup (if `check_on_startup = TRUE`)
 #'    and notifies the user when a new version is available
 #'
-#' ## Code Signing Requirement
+#' ## Code Signing
 #'
-#' macOS and Windows require code-signed builds for auto-updates to work.
-#' Unsigned apps will fail the update verification step. Set
-#' `signing: sign: true` in your config and provide credentials via
-#' environment variables (see `?validate_signing_config`).
+#' Signing is what lets an app check who published an update. A signed
+#' Windows app installs only an update signed by the same publisher; an
+#' unsigned one, like a Linux AppImage, installs whatever the update address
+#' serves, so it trusts that server (and, over `http://`, the network)
+#' completely. Set `signing: sign: true` in your config and provide
+#' credentials via environment variables (see `?validate_signing_config`).
 #'
 #' @examples
 #' # Enable GitHub-based updates on a temporary app
