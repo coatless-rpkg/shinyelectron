@@ -1,15 +1,19 @@
 #' Enable Auto-Updates
 #'
 #' Configures automatic update checking for your Electron application.
-#' GitHub Releases is the only provider supported today. S3 and Generic HTTP
-#' providers are planned and will be added in a future release.
+#' GitHub Releases and generic HTTP servers are supported. An S3 provider is
+#' planned and will be added in a future release.
 #'
 #' @param appdir Character path to app directory containing `_shinyelectron.yml`
-#' @param provider Character update provider. Currently only `"github"` is
-#'   supported; `"s3"` and `"generic"` are not yet wired into the build and
-#'   will be added in a future release.
+#' @param provider Character update provider: `"github"` (the default) or
+#'   `"generic"`. `"s3"` is not yet wired into the build and will be added in a
+#'   future release.
 #' @param owner Character GitHub username or organization (required for github provider)
 #' @param repo Character GitHub repository name (required for github provider)
+#' @param url Character address of the folder that holds the update files
+#'   (required for the generic provider). It must start with `http://` or
+#'   `https://` and hold no backslash or space. `http://` warns unless the
+#'   host is `localhost` or `127.0.0.1`.
 #' @param check_on_startup Logical whether to check for updates when app starts. Default `TRUE`.
 #' @param auto_download Logical whether to download updates automatically. Default `FALSE`.
 #' @param auto_install Logical whether to install updates automatically on quit. Default `FALSE`.
@@ -38,12 +42,15 @@
 #' - Note: `enable_auto_updates()` currently rejects `"s3"` as a provider;
 #'   S3 support will be added in a future release.
 #'
-#' **Generic HTTP Server** (planned, not yet supported):
-#' - For any HTTP server hosting update files
-#' - Configure base URL in `_shinyelectron.yml`
-#' - Server must host `latest-mac.yml`, `latest-linux.yml`, `latest.yml` at the URL root
-#' - Note: `enable_auto_updates()` currently rejects `"generic"` as a provider;
-#'   Generic HTTP support will be added in a future release.
+#' **Generic HTTP Server**:
+#' - For any static web server hosting the update files
+#' - Requires the `url` parameter: the folder that holds the files, saved as
+#'   `updates.generic.url` in `_shinyelectron.yml`
+#' - Upload the `latest*.yml` files from `destdir/electron-app/dist/`, the
+#'   installers they name, and any `.blockmap` files beside them, side by
+#'   side in that folder
+#' - Use `https://`; an `http://` address warns unless the host is
+#'   `localhost` or `127.0.0.1`
 #'
 #' ## Publishing Updates (GitHub Releases)
 #'
@@ -84,18 +91,19 @@ enable_auto_updates <- function(appdir,
                                  provider = "github",
                                  owner = NULL,
                                  repo = NULL,
+                                 url = NULL,
                                  check_on_startup = TRUE,
                                  auto_download = FALSE,
                                  auto_install = FALSE,
                                  verbose = TRUE) {
   # Validate inputs
   validate_directory_exists(appdir, "Application directory")
-  supported_providers <- c("github")
+  supported_providers <- c("github", "generic")
   if (!provider %in% supported_providers) {
     cli::cli_abort(c(
       "Provider {.val {provider}} is not yet supported.",
-      "i" = "S3 and generic HTTP providers are planned but not yet implemented.",
-      "i" = 'Use {.code provider = "github"} instead.'
+      "i" = "The S3 provider is planned but not yet implemented.",
+      "i" = 'Use {.code provider = "github"} or {.code provider = "generic"} instead.'
     ))
   }
 
@@ -107,6 +115,9 @@ enable_auto_updates <- function(appdir,
         "i" = "Example: {.code enable_auto_updates(appdir, owner = 'myuser', repo = 'myapp')}"
       ))
     }
+  }
+  if (provider == "generic") {
+    check_generic_update_url(url, arg = "url")
   }
 
   # Read existing config
@@ -140,6 +151,9 @@ enable_auto_updates <- function(appdir,
       private = FALSE
     )
   }
+  if (provider == "generic") {
+    config$updates$generic <- list(url = url)
+  }
 
   # Write updated config
   yaml::write_yaml(config, config_path)
@@ -149,6 +163,9 @@ enable_auto_updates <- function(appdir,
 
     if (provider == "github") {
       cli::cli_alert_info("Updates will be published to: {.url https://github.com/{owner}/{repo}/releases}")
+    }
+    if (provider == "generic") {
+      cli::cli_alert_info("Updates will be read from: {.url {url}}")
     }
 
     cli::cli_alert_info("Settings:")
@@ -218,8 +235,9 @@ disable_auto_updates <- function(appdir, verbose = TRUE) {
 #'   present because `read_config()` deep-merges defaults. Elements include
 #'   `enabled` (logical, `FALSE` by default when auto-updates have never been
 #'   enabled), `provider` (character), `check_on_startup`, `auto_download`,
-#'   `auto_install` (logical), and, for the GitHub provider, `github` (a list
-#'   with `owner`, `repo`, `private`).
+#'   `auto_install` (logical), `github` (a list with `owner`, `repo`,
+#'   `private`), used by the GitHub provider, and `generic` (a list with
+#'   `url`), used by the generic HTTP provider.
 #'
 #' @examples
 #' # Check update configuration on a temporary app
@@ -255,6 +273,10 @@ check_auto_update_status <- function(appdir) {
     if (!is.null(owner) && !is.null(repo)) {
       cli::cli_alert_info("Repository: {.url https://github.com/{owner}/{repo}}")
     }
+  }
+  if (provider == "generic") {
+    url <- config$updates$generic$url
+    cli::cli_alert_info("Address: {.url {url}}")
   }
 
   cli::cli_alert_info("Settings:")

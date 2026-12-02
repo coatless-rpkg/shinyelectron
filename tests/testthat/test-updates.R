@@ -131,16 +131,100 @@ test_that("check_auto_update_status reports disabled status", {
   expect_false(result$enabled)
 })
 
-test_that("enable_auto_updates aborts for unsupported providers s3 and generic", {
+test_that("check_auto_update_status reports the generic address", {
+  tmp <- withr::local_tempdir()
+  enable_auto_updates(tmp, provider = "generic",
+                      url = "https://updates.example.com/app/", verbose = FALSE)
+  # The other status lines are not under test.
+  suppressMessages(expect_message(res <- check_auto_update_status(tmp),
+                                  "https://updates.example.com/app/", fixed = TRUE))
+  expect_equal(res$generic$url, "https://updates.example.com/app/")
+})
+
+test_that("enable_auto_updates still rejects s3", {
   tmp <- withr::local_tempdir()
   expect_error(
     enable_auto_updates(tmp, provider = "s3"),
     "not yet supported"
   )
-  expect_error(
-    enable_auto_updates(tmp, provider = "generic"),
-    "not yet supported"
+})
+
+test_that("enable_auto_updates writes the generic provider and its address", {
+  tmp <- withr::local_tempdir()
+  result <- enable_auto_updates(tmp, provider = "generic",
+                                url = "https://updates.example.com/app/", verbose = FALSE)
+  config <- yaml::read_yaml(result)
+  expect_equal(config$updates$provider, "generic")
+  expect_equal(config$updates$generic, list(url = "https://updates.example.com/app/"))
+  expect_null(config$updates$github)
+})
+
+test_that("enable_auto_updates names the generic address it set", {
+  tmp <- withr::local_tempdir()
+  # The other progress lines are not under test.
+  suppressMessages(expect_message(
+    enable_auto_updates(tmp, provider = "generic", url = "https://updates.example.com/app/"),
+    "https://updates.example.com/app/", fixed = TRUE
+  ))
+})
+
+test_that("enable_auto_updates needs a web address for the generic provider", {
+  for (u in list(NULL, "updates.example.com")) {
+    tmp <- withr::local_tempdir()
+    err <- expect_error(
+      enable_auto_updates(tmp, provider = "generic", url = u, verbose = FALSE),
+      class = "shinyelectron_invalid_update_url"
+    )
+    expect_match(conditionMessage(err), "^url ")
+    expect_no_match(conditionMessage(err), "updates.generic", fixed = TRUE)
+    expect_false(file.exists(file.path(tmp, "_shinyelectron.yml")))
+  }
+})
+
+test_that("enable_auto_updates warns for http outside the local machine and still writes it", {
+  tmp <- withr::local_tempdir()
+  w <- expect_warning(
+    result <- enable_auto_updates(tmp, provider = "generic",
+                                  url = "http://updates.example.com/", verbose = FALSE),
+    class = "shinyelectron_insecure_update_url"
   )
+  expect_match(conditionMessage(w), "^url ")
+  expect_no_match(conditionMessage(w), "updates.generic", fixed = TRUE)
+  expect_equal(yaml::read_yaml(result)$updates$generic$url, "http://updates.example.com/")
+})
+
+test_that("enable_auto_updates drops the github block when switching to generic", {
+  tmp <- withr::local_tempdir()
+  writeLines(
+    c("app:", "  name: test", "updates:", "  enabled: true", "  provider: github",
+      "  github:", "    owner: me", "    repo: app", "    private: true"),
+    file.path(tmp, "_shinyelectron.yml")
+  )
+  result <- enable_auto_updates(tmp, provider = "generic",
+                                url = "https://updates.example.com/app/", verbose = FALSE)
+  config <- yaml::read_yaml(result)
+  expect_equal(config$app$name, "test")
+  expect_setequal(names(config$updates),
+                  c("enabled", "provider", "check_on_startup", "auto_download",
+                    "auto_install", "generic"))
+  expect_equal(config$updates$generic, list(url = "https://updates.example.com/app/"))
+})
+
+test_that("enable_auto_updates drops the generic block when switching to github", {
+  tmp <- withr::local_tempdir()
+  writeLines(
+    c("app:", "  name: test", "updates:", "  enabled: true", "  provider: generic",
+      "  generic:", "    url: https://updates.example.com/app/"),
+    file.path(tmp, "_shinyelectron.yml")
+  )
+  result <- enable_auto_updates(tmp, provider = "github", owner = "me", repo = "app",
+                                verbose = FALSE)
+  config <- yaml::read_yaml(result)
+  expect_equal(config$app$name, "test")
+  expect_setequal(names(config$updates),
+                  c("enabled", "provider", "check_on_startup", "auto_download",
+                    "auto_install", "github"))
+  expect_equal(config$updates$github, list(owner = "me", repo = "app", private = FALSE))
 })
 
 test_that("enable_auto_updates preserves existing config values", {

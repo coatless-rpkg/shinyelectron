@@ -83,6 +83,10 @@
   local update feed offering that version, so the update check can be tried
   without publishing a release.
 
+* `enable_auto_updates()` now accepts `provider = "generic"` with a `url`, so
+  an app can update from any static HTTP server. An `http://` address warns
+  unless it is `localhost` or `127.0.0.1`.
+
 ## Minor improvements and fixes
 
 * `export()` and `app_check()` now warn when the Electron version an app will

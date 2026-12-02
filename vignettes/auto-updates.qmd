@@ -24,13 +24,13 @@ Auto-updates ship by publishing a signed artifact and a matching `latest.yml` to
 
 ## Pick a publish host
 
-GitHub Releases is the only provider currently supported. S3 and Generic HTTP are planned for a future release and are not yet wired into the build.
+GitHub Releases and Generic HTTP are supported. S3 is planned and not yet wired into the build.
 
 | Provider | Status | Best for | Requirements |
 |----------|--------|----------|--------------|
 | GitHub Releases | Supported | Open source projects | Public or private GitHub repo |
 | S3 | Planned | Enterprise deployments | AWS S3 bucket |
-| Generic HTTP | Planned | Custom infrastructure | Any HTTP server |
+| Generic HTTP | Supported | Custom infrastructure | Any HTTP server |
 
 ## Quick start
 
@@ -125,7 +125,7 @@ Any provider works. For this run the app checks a feed served on `127.0.0.1` ins
 
 With a version above the app's, the startup notice appears (with `check_on_startup = TRUE`, the default), and on Windows and Linux Help > About > Check for Updates answers "Version 2.0.0 is available" (with `auto_download = TRUE`, both say the version "is downloading" instead). With a version at or below the app's, Check for Updates answers "You are up to date". macOS shows only the startup notice, since the button is left out there.
 
-Download in the Check for Updates dialog fails with "Could not download the update", and a download started from the startup notice fails without a message and is only written to the log. That is expected: the feed offers a version but holds no installer.
+Download in the Check for Updates dialog fails with "Could not download the update", and a download started from the startup notice fails without a message and is only written to the log. That is expected: the feed offers a version but holds no installer. To try the download and the install as well, [rehearse an update locally](#rehearse-an-update-locally).
 
 The run writes `dev-app-update.yml` into the app folder and removes it when the run ends, even after an error or Ctrl+C. If the folder already holds a `dev-app-update.yml` of your own, the run stops and leaves that file as it is.
 
@@ -136,15 +136,18 @@ The full `updates` block in `_shinyelectron.yml`:
 ```yaml
 updates:
   enabled: true
-  provider: "github"
+  provider: "github"        # or "generic"
   check_on_startup: true    # Check when app starts
   auto_download: false      # Download without prompting
   auto_install: false       # Install on app quit
 
-  github:
+  github:                   # Read with provider: "github"
     owner: "your-username"
     repo: "your-repo"
     private: false          # Set true for private repos
+
+  generic:                  # Read with provider: "generic"
+    url: "https://updates.example.com/my-app/"
 ```
 
 ### Three knobs, one pipeline
@@ -202,7 +205,7 @@ Apps opened from Finder, the Dock, or the Start menu do not see a variable set t
 ## S3
 
 ::: {.callout-important}
-S3 is planned but not yet supported. `enable_auto_updates()` currently accepts only `"github"` as the provider, and S3 configuration in `_shinyelectron.yml` is not consumed by the build. This section documents the intended design for when S3 support is added.
+S3 is planned but not yet supported. `enable_auto_updates()` accepts `"github"` and `"generic"` as the provider, and S3 configuration in `_shinyelectron.yml` is not consumed by the build. This section documents the intended design for when S3 support is added.
 :::
 
 Point at a bucket for enterprise distribution.
@@ -239,38 +242,51 @@ export AWS_SECRET_ACCESS_KEY=xxx
 
 ## Generic HTTP
 
-::: {.callout-important}
-Generic HTTP is planned but not yet supported. `enable_auto_updates()` currently accepts only `"github"` as the provider, and generic HTTP configuration in `_shinyelectron.yml` is not consumed by the build. This section documents the intended design for when Generic HTTP support is added.
-:::
+Anything that can serve static files works. Point the app at the folder that will hold the update files.
 
-Anything that can serve static files works.
-
-```yaml
-updates:
-  enabled: true
-  provider: "generic"
-  generic:
-    url: "https://updates.example.com/releases"
+```{r}
+#| eval: false
+enable_auto_updates(
+  "path/to/app",
+  provider = "generic",
+  url = "https://updates.example.com/my-app/"
+)
 ```
 
-Your server must deliver:
+Export as usual, then upload to that folder, side by side, the `latest*.yml` files from `electron-app/dist/`, the installers they name, and any `.blockmap` files beside them. On each check the app reads one manifest from the address: `latest.yml` on Windows, `latest-mac.yml` on macOS, `latest-linux.yml` on Linux, or `latest-linux-arm64.yml` on 64-bit ARM Linux. It downloads the installer that manifest names from the same folder. The `.blockmap` files are optional: with them the app can download only the parts of an installer that changed, and without them it downloads the whole installer.
 
-1. Update manifests (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`).
-2. The matching binaries.
-3. CORS headers if the assets are cross-origin.
+Use an `https://` address. An `http://` address warns unless the host is `localhost` or `127.0.0.1`, because anyone on the network could change what the app downloads; see [Security](security.html#distribution). The address must also hold no backslash or space, as [Configuration](configuration.html#what-happens-when-a-value-is-invalid) explains.
 
-A minimal `latest.yml` looks like this:
+The address is written into the app when you export, so export again after changing it.
 
-```yaml
-version: 1.1.0
-files:
-  - url: my-app-Setup-1.1.0-x64.exe
-    sha512: abc123...
-    size: 75000000
-path: my-app-Setup-1.1.0-x64.exe
-sha512: abc123...
-releaseDate: '2024-01-15T12:00:00.000Z'
+### Rehearse an update locally
+
+On Windows and Linux you can try a whole update, download and install included, against a newer build served from your own machine. macOS is left out because a build ships only a disk image, as [What the user sees](#what-the-user-sees) explains. The rehearsal does not use the feed from [Try the update check locally](#try-the-update-check-locally), which holds no installer.
+
+Point the app at your machine and export it with `app.version` at `"1.0.0"`, the default.
+
+```{r}
+#| eval: false
+enable_auto_updates("path/to/app", provider = "generic", url = "http://127.0.0.1:8080/")
+export("path/to/app", destdir = "build-1.0.0")
 ```
+
+Install it from `build-1.0.0/electron-app/dist/`. On Linux, start the AppImage file itself, since the updater works only in an app started from its AppImage. Then set `app.version` to `"1.1.0"` in `_shinyelectron.yml` and export into another folder.
+
+```{r}
+#| eval: false
+export("path/to/app", destdir = "build-1.1.0")
+```
+
+Serve that build's `electron-app/dist/` folder on `127.0.0.1` at port 8080 with any static file server you already have. For example, with `npx` from Node.js, run this from the folder that holds `build-1.1.0`; the command is the same in PowerShell and in a Unix shell. `-a` keeps the server to your own machine, `-p` sets the port, and `-c-1` turns off caching.
+
+```bash
+npx --yes http-server build-1.1.0/electron-app/dist -a 127.0.0.1 -p 8080 -c-1
+```
+
+In the installed 1.0.0 app, choose Help > About > Check for Updates. It answers "Version 1.1.0 is available"; choose Download. When the download finishes, the app asks to restart; choose Restart to install 1.1.0. Then stop the server with Ctrl+C.
+
+Before shipping, set the real `https://` address with `enable_auto_updates()` and export again.
 
 ## Code signing
 
@@ -319,9 +335,10 @@ updates:
 Symptom: "Error checking for updates."
 
 1. Confirm the machine is online.
-2. Confirm the GitHub repo exists and is reachable.
-3. For private repos, confirm `GH_TOKEN` is set.
-4. Check firewall rules.
+2. GitHub Releases: confirm the repo exists and is reachable.
+3. Generic HTTP: open the manifest at the `url` address in a browser, such as `https://updates.example.com/my-app/latest.yml`.
+4. For private repos, confirm `GH_TOKEN` is set.
+5. Check firewall rules.
 
 ### Downloads, never installs
 
@@ -335,9 +352,10 @@ Symptom: the update arrives but the app does not swap in on restart.
 
 Symptom: the app never sees a newer version.
 
-1. `package.json` version must match the release tag.
+1. GitHub Releases: `package.json` version must match the release tag.
 2. The uploaded files must keep the names electron-builder gave them, which the `latest*.yml` manifests list.
-3. The release must be published, not saved as a draft.
+3. GitHub Releases: the release must be published, not saved as a draft.
+4. Generic HTTP: the `latest*.yml` files at the `url` address must be the new build's.
 
 ### Debug logging
 
