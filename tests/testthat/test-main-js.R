@@ -264,3 +264,19 @@ test_that("the usage window is a shell page that samples only while open", {
                             "if \\(win && !win\\.isDestroyed\\(\\)\\) win\\.destroy\\(\\);\\s*",
                             "if \\(usageWindow === win\\) usageWindow = null;\\s*\\}"))
 })
+
+test_that("the shell reads a development update feed only when unpackaged", {
+  skip_on_cran()
+  cfg <- default_config()
+  cfg$updates$enabled <- TRUE
+  main <- paste(readLines(render_main_js(cfg)), collapse = "\n")
+  expect_match(main, paste0(
+    "if (!app.isPackaged && fs.existsSync(path.join(app.getAppPath(), 'dev-app-update.yml'))) {\n",
+    "    autoUpdater.forceDevUpdateConfig = true;\n",
+    "  }"), fixed = TRUE)
+  expect_length(gregexpr("forceDevUpdateConfig", main, fixed = TRUE)[[1]], 1L)
+
+  cfg$updates$enabled <- FALSE
+  expect_no_match(paste(readLines(render_main_js(cfg)), collapse = "\n"),
+                  "dev-app-update.yml", fixed = TRUE)
+})
