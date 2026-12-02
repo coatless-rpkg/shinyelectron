@@ -270,6 +270,12 @@
   ([\#30](https://github.com/coatless-rpkg/shinyelectron/issues/30),
   [\#31](https://github.com/coatless-rpkg/shinyelectron/issues/31)).
 
+- [`read_config()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/read_config.md)
+  now stops when any other true/false setting, such as
+  `updates.enabled`, holds anything else. Before, a quoted `"yes"` could
+  turn on only part of a feature, and a quoted `"false"` could turn one
+  on.
+
 - `lifecycle.startup_timeout` and `lifecycle.shutdown_timeout` now fall
   back to the default with a warning unless they are whole numbers from
   1000 to 2147483647
@@ -403,6 +409,9 @@
 - A suite’s launcher no longer breaks when an app name or description
   contains `<!--` followed by `<script>`
   ([\#28](https://github.com/coatless-rpkg/shinyelectron/issues/28)).
+
+- Closing a suite from its launcher no longer asks to confirm after an
+  app has been opened and left.
 
 - Help \> Documentation now appears only when `menu.help_url` is set,
   and opens URLs with query strings correctly

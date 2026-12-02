@@ -1052,6 +1052,12 @@ read as the matching value with a warning, but any other value stops the
 build with an error before anything is downloaded, because falling back
 to the default could remove files you meant to keep.
 
+Every other setting that takes `true` or `false`, such as
+`updates.enabled` or `tray.enabled`, stops the build with an error that
+names the setting when it holds anything else. That includes a quoted
+`"yes"` or `"false"`, which could otherwise turn on only part of a
+feature, so write these values without quotes.
+
 `app.homepage` is stricter: a value that is not an `http://` or
 `https://` URL stops the build, because the About dialog opens it in the
 browser. So is a `$` in the app name, `app.description`, `app.author`,

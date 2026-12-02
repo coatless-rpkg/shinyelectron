@@ -4,12 +4,16 @@ installer flags are read with config_flag(): a quoted &quot;true&quot; or
 &quot;false&quot; is used with a warning, but any other invalid value aborts, as
 does installer.allow_to_change_installation_directory: true without
 installer.one_click: false, because falling back to a default would
-build a different installer than the one requested."><meta property="og:description" content="Checks configuration values and warns about invalid entries. The Windows
+build a different installer than the one requested. The other settings
+that take only true or false abort on anything else, a quoted value
+included (see check_logical_settings())."><meta property="og:description" content="Checks configuration values and warns about invalid entries. The Windows
 installer flags are read with config_flag(): a quoted &quot;true&quot; or
 &quot;false&quot; is used with a warning, but any other invalid value aborts, as
 does installer.allow_to_change_installation_directory: true without
 installer.one_click: false, because falling back to a default would
-build a different installer than the one requested."></head><body>
+build a different installer than the one requested. The other settings
+that take only true or false abort on anything else, a quoted value
+included (see check_logical_settings())."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -80,7 +84,9 @@ installer flags are read with <code><a href="config_flag.html">config_flag()</a>
 <code>"false"</code> is used with a warning, but any other invalid value aborts, as
 does <code>installer.allow_to_change_installation_directory: true</code> without
 <code>installer.one_click: false</code>, because falling back to a default would
-build a different installer than the one requested.</p>
+build a different installer than the one requested. The other settings
+that take only true or false abort on anything else, a quoted value
+included (see <code><a href="check_logical_settings.html">check_logical_settings()</a></code>).</p>
     </div>
 
     <div class="section level2">
