@@ -46,7 +46,7 @@
 
 * The default R is no longer a fixed version. Exports now use the newest
   portable R unless `dependencies.r.version` is set, and fall back to the
-  built-in version when offline.
+  built-in version when offline (#62).
 
 ## New features
 
@@ -77,15 +77,15 @@
   and Python apps and two for containers (#29).
 
 * Help > Resource Usage opens a window with the app's uptime and the CPU and
-  memory used by its window and by its R or Python server or container.
+  memory used by its window and by its R or Python server or container (#63).
 
 * `run_electron_app()` gains `update_version`, which runs the app against a
   local update feed offering that version, so the update check can be tried
-  without publishing a release.
+  without publishing a release (#64).
 
 * `enable_auto_updates()` now accepts `provider = "generic"` with a `url`, so
   an app can update from any static HTTP server. An `http://` address warns
-  unless it is `localhost` or `127.0.0.1`.
+  unless it is `localhost` or `127.0.0.1` (#64).
 
 ## Minor improvements and fixes
 
@@ -120,7 +120,7 @@
 
 * `read_config()` and `build_electron_app()` now stop when updates are enabled
   with `provider: s3`, which is not supported yet, instead of failing later in
-  the build.
+  the build (#64).
 
 * `export()` now stops early, and `app_check()` fails, when an R app uses a
   package that is not on `dependencies.r.repos`, such as one installed from
