@@ -69,7 +69,7 @@ jobs:
       - name: Run the end-to-end specs
         if: ${{ !cancelled() }}
         working-directory: e2e-tests
-        run: npx playwright test hardening error-recovery multi-app-launcher single-app resource-usage --workers=1
+        run: npx playwright test hardening error-recovery multi-app-launcher single-app resource-usage update-check --workers=1
 
       - name: Keep the failure reports
         if: failure()

@@ -174,5 +174,5 @@ function createPythonTestApp(tmpDir, appCode) {
 }
 
 module.exports = {
-  buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject, runR, shinyliveAvailable,
+  buildApp, launchApp, createTestApp, createPythonTestApp, createMultiAppProject, runR, rPath, shinyliveAvailable,
 };
