@@ -272,6 +272,9 @@
 * A suite's launcher no longer breaks when an app name or description contains
   `<!--` followed by `<script>` (#28).
 
+* Closing a suite from its launcher no longer asks to confirm after an app has
+  been opened and left.
+
 * Help > Documentation now appears only when `menu.help_url` is set, and opens
   URLs with query strings correctly (#28).
 

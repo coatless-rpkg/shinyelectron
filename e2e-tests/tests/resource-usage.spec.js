@@ -342,12 +342,6 @@ test.describe('Resource usage - suite', () => {
 
   test('the launcher has no server row; the open app has one', async () => {
     electronApp = await launchApp(electronDir);
-    // After Back to Launcher the shell still counts the app's server as
-    // running, so closing the window asks whether to quit. Answer Quit, or
-    // closing the app at the end of the test would wait on that question.
-    await electronApp.evaluate(({ dialog }) => {
-      dialog.showMessageBoxSync = () => 0;
-    });
     const window = await electronApp.firstWindow();
     await window.waitForSelector('.app-card', { timeout: 10000 });
     const page = await openUsage(electronApp);
