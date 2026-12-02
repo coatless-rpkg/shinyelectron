@@ -9,7 +9,9 @@ write_update_feed(dir, version, app_slug)
 \arguments{
 \item{dir}{Folder to write into, created if needed.}
 
-\item{version}{Version to offer, as \code{"x.y.z"}.}
+\item{version}{Version to offer: three numbers separated by dots, optionally
+followed by a hyphen and a pre-release part of letters, digits, dots and
+hyphens, such as \code{"1.2.3"} or \code{"1.2.3-beta.1"}.}
 
 \item{app_slug}{App name used in the installer file names. Lowercase
 letters, numbers and inner hyphens.}

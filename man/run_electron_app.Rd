@@ -25,11 +25,12 @@ run_electron_app(
 \item{update_version}{Character string or \code{NULL}. A version such as
 \code{"2.0.0"} runs the app against a local update feed offering that version,
 so the update check can be tried without publishing a release. The app
-must have been exported with auto-updates on (see \code{\link[=enable_auto_updates]{enable_auto_updates()}}).
-Download is expected to fail, because the feed holds no installer. On
-macOS only the startup notice shows the result, so the app must check on
-startup (\code{check_on_startup}, the default), since Help > About has no
-Check for Updates there. Default is \code{NULL}, a normal run.}
+must have been exported with auto-updates on (see \code{\link[=enable_auto_updates]{enable_auto_updates()}})
+by this version of shinyelectron. Download is expected to fail, because
+the feed holds no installer. On macOS only the startup notice shows the
+result, so the app must check on startup (\code{check_on_startup}, the
+default), since Help > About has no Check for Updates there. Default is
+\code{NULL}, a normal run.}
 }
 \value{
 Invisibly returns the completed \code{processx::run()} result list

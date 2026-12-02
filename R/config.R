@@ -459,11 +459,9 @@ validate_config <- function(config) {
     }
   }
 
-  # A generic update server is only used when updates are on, so only then
-  # does its address have to be usable.
-  if (isTRUE(config$updates$enabled) && identical(config$updates$provider, "generic")) {
-    check_generic_update_url(config$updates$generic$url)
-  }
+  # The generic address and the unsupported S3 provider matter only while
+  # updates are on.
+  check_update_settings(config)
 
   # Validate menu template
   if (!is.null(config$menu) && !is.null(config$menu$template)) {

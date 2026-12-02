@@ -55,16 +55,16 @@ test_that("write_dev_update_config points the generic provider at the feed and m
   path <- write_dev_update_config(app, "http://127.0.0.1:43210/", "update-check")
   expect_identical(readLines(path, n = 1), DEV_UPDATE_CONFIG_MARKER)
   expect_equal(yaml::read_yaml(path), list(provider = "generic",
-    url = "http://127.0.0.1:43210/", updaterCacheDirName = "update-check-updater"))
+    url = "http://127.0.0.1:43210/", updaterCacheDirName = "update-check-dev-updater"))
   expect_identical(basename(path), "dev-app-update.yml")
 })
 
 test_that("write_dev_update_config keeps names that look like other YAML types as strings", {
   app <- withr::local_tempdir()
   path <- write_dev_update_config(app, "http://127.0.0.1:1/", "true")
-  expect_identical(yaml::read_yaml(path)$updaterCacheDirName, "true-updater")
+  expect_identical(yaml::read_yaml(path)$updaterCacheDirName, "true-dev-updater")
   path <- write_dev_update_config(app, "http://127.0.0.1:1/", "123")
-  expect_identical(yaml::read_yaml(path)$updaterCacheDirName, "123-updater")
+  expect_identical(yaml::read_yaml(path)$updaterCacheDirName, "123-dev-updater")
 })
 
 test_that("write_dev_update_config replaces its own file but never an author's", {

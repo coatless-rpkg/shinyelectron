@@ -1,10 +1,14 @@
-local_electron_app <- function(updates = TRUE, env = parent.frame()) {
+# An exported app folder. `main_js` is the text of its main.js; this version's
+# main.js turns on electron-updater's forceDevUpdateConfig.
+local_electron_app <- function(updates = TRUE,
+                               main_js = "autoUpdater.forceDevUpdateConfig = true;",
+                               env = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = env)
   pkg <- list(name = "update-check", version = "1.0.0", main = "main.js",
               scripts = list(electron = "electron ."))
   if (updates) pkg$dependencies <- list(`electron-updater` = "^6.8.11")
   jsonlite::write_json(pkg, file.path(dir, "package.json"), auto_unbox = TRUE)
-  writeLines("", file.path(dir, "main.js"))
+  writeLines(main_js, file.path(dir, "main.js"))
   dir
 }
 feed_server <- list(process = NULL, url = "http://127.0.0.1:43210/")
@@ -34,7 +38,7 @@ test_that("update_version serves a feed for the run and cleans up after it", {
   res <- run_electron_app(app, update_version = "2.0.0", verbose = FALSE)
 
   expect_equal(res$dev, list(provider = "generic", url = feed_server$url,
-                             updaterCacheDirName = "update-check-updater"))
+                             updaterCacheDirName = "update-check-dev-updater"))
   expect_identical(res$feed$version, "2.0.0")
   expect_false(file.exists(file.path(app, "dev-app-update.yml")))
   expect_false(dir.exists(mockery::mock_args(start_server)[[1]][[1]]))
@@ -166,6 +170,28 @@ test_that("update_version needs an app exported with auto-updates", {
 
   expect_match(conditionMessage(err), "enable_auto_updates()", fixed = TRUE)
   expect_match(conditionMessage(err), "export()", fixed = TRUE)
+  mockery::expect_called(start_server, 0)
+  mockery::expect_called(run, 0)
+  expect_false(file.exists(dev_config(app)))
+  expect_setequal(feed_folders(), folders)
+})
+
+test_that("update_version needs an app exported by this version of shinyelectron", {
+  # An earlier main.js checks for updates but never reads dev-app-update.yml.
+  app <- local_electron_app(main_js = "autoUpdater.checkForUpdatesAndNotify();")
+  folders <- feed_folders()
+  start_server <- mockery::mock(feed_server)
+  run <- mockery::mock(list(status = 0L, stdout = "", stderr = ""))
+  local_mocked_bindings(validate_node_npm = function() invisible(TRUE),
+                        start_update_feed_server = start_server)
+  mockery::stub(run_electron_app, "processx::run", run)
+
+  err <- expect_error(run_electron_app(app, update_version = "2.0.0", verbose = FALSE),
+                      class = "shinyelectron_updates_not_exported")
+
+  expect_match(conditionMessage(err), "earlier version of shinyelectron", fixed = TRUE)
+  expect_match(conditionMessage(err), "export()", fixed = TRUE)
+  expect_no_match(conditionMessage(err), "enable_auto_updates", fixed = TRUE)
   mockery::expect_called(start_server, 0)
   mockery::expect_called(run, 0)
   expect_false(file.exists(dev_config(app)))

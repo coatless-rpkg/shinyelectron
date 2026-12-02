@@ -94,6 +94,8 @@ build_electron_app <- function(app_dir, output_dir, app_name = NULL, app_type = 
   # Resolve the R pruning flag now: a config built in R skips read_config(),
   # and a bad value must fail before any output is deleted or runtime fetched.
   prune <- resolve_r_prune(config)
+  # The update settings likewise, since a bad one would reach the publish block.
+  check_update_settings(config)
 
   if (verbose) {
     cli::cli_h1("Building Electron application")

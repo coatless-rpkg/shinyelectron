@@ -24,4 +24,8 @@ it warns unless the host is \code{localhost} or \verb{127.0.0.1}. An address wit
 backslash, whitespace or a control character is refused, because the
 updater would read it differently from how it looks.
 }
+\details{
+\code{\link[=enable_auto_updates]{enable_auto_updates()}} calls it for its \code{url} argument, and
+\code{\link[=check_update_settings]{check_update_settings()}} for \code{updates.generic.url}.
+}
 \keyword{internal}

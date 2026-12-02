@@ -12,11 +12,12 @@
 #' @param update_version Character string or `NULL`. A version such as
 #'   `"2.0.0"` runs the app against a local update feed offering that version,
 #'   so the update check can be tried without publishing a release. The app
-#'   must have been exported with auto-updates on (see [enable_auto_updates()]).
-#'   Download is expected to fail, because the feed holds no installer. On
-#'   macOS only the startup notice shows the result, so the app must check on
-#'   startup (`check_on_startup`, the default), since Help > About has no
-#'   Check for Updates there. Default is `NULL`, a normal run.
+#'   must have been exported with auto-updates on (see [enable_auto_updates()])
+#'   by this version of shinyelectron. Download is expected to fail, because
+#'   the feed holds no installer. On macOS only the startup notice shows the
+#'   result, so the app must check on startup (`check_on_startup`, the
+#'   default), since Help > About has no Check for Updates there. Default is
+#'   `NULL`, a normal run.
 #'
 #' @return Invisibly returns the completed `processx::run()` result list
 #'   (with `status`, `stdout`, and `stderr`) after Electron exits, or `NULL`

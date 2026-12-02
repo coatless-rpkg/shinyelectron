@@ -480,8 +480,8 @@ test('answers 404, not 500, when the folder disappears while serving', async () 
 
 test('a file that cannot be read answers 404 and does not start a 200 response', async (t) => {
   const { root, feed } = makeFixture();
+  const file = path.join(feed, 'locked.yml');
   try {
-    const file = path.join(feed, 'locked.yml');
     fs.writeFileSync(file, 'x\n');
     fs.chmodSync(file, 0o000);
     let readable = true;
@@ -491,7 +491,11 @@ test('a file that cannot be read answers 404 and does not start a 200 response',
       assert.strictEqual((await rawGet(port, '/locked.yml')).status, 404);
       assert.strictEqual((await rawGet(port, '/latest.yml')).status, 200);
     });
-  } finally { cleanup(root); }
+  } finally {
+    // On Windows mode 000 makes the file read-only, which can stop its removal.
+    if (fs.existsSync(file)) fs.chmodSync(file, 0o644);
+    cleanup(root);
+  }
 });
 
 test('a named pipe in the folder answers 404 and does not hang', async (t) => {

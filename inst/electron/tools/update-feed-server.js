@@ -11,9 +11,10 @@
 // one development run so the app's update check has a feed to read. Nothing is
 // downloaded from it, so it has no Range handling.
 //
-// How it stops: the command exits with status 0 when its standard input
-// reaches end of file. R closes that input to stop it, and the operating
-// system closes it if R dies, so the server never outlives the run.
+// How it stops: R kills it when the run ends. The command also exits with
+// status 0 when its standard input reaches end of file, which happens when R
+// itself goes away and the operating system closes that input, so the server
+// never outlives R.
 //
 // Usage: node update-feed-server.js <folder>
 // It prints one line, http://127.0.0.1:<port>/, once it is listening.

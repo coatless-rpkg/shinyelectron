@@ -359,7 +359,7 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
 
       electron_dir <- fs::path(destdir, "electron-app")
 
-      built_app_dir <- build_electron_app(
+      built_app_dir <- without_repeated_update_url_warning(build_electron_app(
         app_dir = converted_app_dir,
         output_dir = electron_dir,
         app_name = app_name,
@@ -372,7 +372,7 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
         config = config,
         overwrite = TRUE,
         verbose = verbose
-      )
+      ))
 
       result$electron_app <- built_app_dir
     }

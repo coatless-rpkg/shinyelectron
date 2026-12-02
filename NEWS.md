@@ -118,6 +118,10 @@
 * The update notice logs a warning when the system cannot show it, which on
   macOS happens when the app is not signed (#52).
 
+* `read_config()` and `build_electron_app()` now stop when updates are enabled
+  with `provider: s3`, which is not supported yet, instead of failing later in
+  the build.
+
 * `export()` now stops early, and `app_check()` fails, when an R app uses a
   package that is not on `dependencies.r.repos`, such as one installed from
   GitHub. Add the package's repository, such as an r-universe, to

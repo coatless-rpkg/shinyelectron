@@ -96,7 +96,9 @@ write_lf_lines <- function(lines, path) {
 #' not served, so a check finds the update and a download fails.
 #'
 #' @param dir Folder to write into, created if needed.
-#' @param version Version to offer, as `"x.y.z"`.
+#' @param version Version to offer: three numbers separated by dots, optionally
+#'   followed by a hyphen and a pre-release part of letters, digits, dots and
+#'   hyphens, such as `"1.2.3"` or `"1.2.3-beta.1"`.
 #' @param app_slug App name used in the installer file names. Lowercase
 #'   letters, numbers and inner hyphens.
 #' @return `dir`, invisibly.
@@ -198,7 +200,10 @@ check_dev_update_config_free <- function(app_dir) {
 
 #' Write `dev-app-update.yml`, pointing an unpackaged app at a local feed
 #'
-#' Replaces a file the package wrote earlier; stops on any other.
+#' Replaces a file the package wrote earlier; stops on any other. The updater
+#' cache folder is `<app_slug>-dev-updater`, not the `<app_slug>-updater` that
+#' an installed copy of the app uses, so a download tried in a development run
+#' never touches an update the installed copy has already downloaded.
 #'
 #' @param app_dir App folder.
 #' @param url Address of the feed, such as `"http://127.0.0.1:43210/"`.
@@ -215,7 +220,7 @@ write_dev_update_config <- function(app_dir, url, app_slug) {
     DEV_UPDATE_CONFIG_MARKER,
     "provider: generic",
     paste0("url: ", yaml_quote(url)),
-    paste0("updaterCacheDirName: ", yaml_quote(paste0(app_slug, "-updater")))
+    paste0("updaterCacheDirName: ", yaml_quote(paste0(app_slug, "-dev-updater")))
   ), path)
   invisible(path)
 }
@@ -541,10 +546,12 @@ check_update_version <- function(version) {
     "Use three numbers separated by dots, such as {.val 2.0.0}, with no {.val v} in front and no pre-release part.")
 }
 
-#' Abort unless an app was exported with auto-updates on
+#' Abort unless an app was exported with auto-updates on, by this version
 #'
 #' An app exported without them does not depend on electron-updater and has no
-#' update check to try.
+#' update check to try. An app exported with them by an earlier shinyelectron
+#' has a `main.js` that never turns on electron-updater's
+#' `forceDevUpdateConfig`, so it would not read the local feed.
 #'
 #' @param package_json The app's `package.json`, as a list.
 #' @param app_dir App folder, named in the message.
@@ -557,6 +564,21 @@ check_updates_exported <- function(package_json, app_dir) {
       c(
         "{.path {app_dir}} was exported without auto-updates, so it has no update check to try.",
         "i" = "Turn them on with {.fn enable_auto_updates}, then run {.fn export} again."
+      ),
+      class = "shinyelectron_updates_not_exported"
+    )
+  }
+  main_js <- file.path(app_dir, "main.js")
+  reads_dev_feed <- file.exists(main_js) && !dir.exists(main_js) && any(grepl(
+    "forceDevUpdateConfig",
+    tryCatch(readLines(main_js, warn = FALSE), error = function(e) character(0)),
+    fixed = TRUE, useBytes = TRUE
+  ))
+  if (!reads_dev_feed) {
+    cli::cli_abort(
+      c(
+        "{.path {app_dir}} was exported by an earlier version of shinyelectron, so it cannot read a local update feed.",
+        "i" = "Run {.fn export} again with this version."
       ),
       class = "shinyelectron_updates_not_exported"
     )

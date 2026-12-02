@@ -2,7 +2,7 @@
 % Please edit documentation in R/update-feed.R
 \name{check_updates_exported}
 \alias{check_updates_exported}
-\title{Abort unless an app was exported with auto-updates on}
+\title{Abort unless an app was exported with auto-updates on, by this version}
 \usage{
 check_updates_exported(package_json, app_dir)
 }
@@ -16,6 +16,8 @@ check_updates_exported(package_json, app_dir)
 }
 \description{
 An app exported without them does not depend on electron-updater and has no
-update check to try.
+update check to try. An app exported with them by an earlier shinyelectron
+has a \code{main.js} that never turns on electron-updater's
+\code{forceDevUpdateConfig}, so it would not read the local feed.
 }
 \keyword{internal}

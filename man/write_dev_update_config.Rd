@@ -17,6 +17,9 @@ write_dev_update_config(app_dir, url, app_slug)
 The path written, invisibly.
 }
 \description{
-Replaces a file the package wrote earlier; stops on any other.
+Replaces a file the package wrote earlier; stops on any other. The updater
+cache folder is \verb{<app_slug>-dev-updater}, not the \verb{<app_slug>-updater} that
+an installed copy of the app uses, so a download tried in a development run
+never touches an update the installed copy has already downloaded.
 }
 \keyword{internal}
