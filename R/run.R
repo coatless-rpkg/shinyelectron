@@ -9,6 +9,14 @@
 #' @param port Integer. Port number for the development server. Default is 3000.
 #' @param open_devtools Logical. Whether to open Chromium DevTools automatically. Default is TRUE.
 #' @param verbose Logical. Whether to display detailed progress information. Default is TRUE.
+#' @param update_version Character string or `NULL`. A version such as
+#'   `"2.0.0"` runs the app against a local update feed offering that version,
+#'   so the update check can be tried without publishing a release. The app
+#'   must have been exported with auto-updates on (see [enable_auto_updates()]).
+#'   Download is expected to fail, because the feed holds no installer. On
+#'   macOS only the startup notice shows the result, so the app must check on
+#'   startup (`check_on_startup`, the default), since Help > About has no
+#'   Check for Updates there. Default is `NULL`, a normal run.
 #'
 #' @return Invisibly returns the completed `processx::run()` result list
 #'   (with `status`, `stdout`, and `stderr`) after Electron exits, or `NULL`
@@ -21,6 +29,10 @@
 #'   \item Opens the application in an Electron window
 #'   \item Optionally opens Chromium DevTools for debugging
 #'   \item Does NOT build distributable packages (use `export(build = TRUE)` for that)
+#'   \item With `update_version`, serves a local update feed on `127.0.0.1` and
+#'     writes `dev-app-update.yml` into `app_dir` for the run, then stops the
+#'     feed and removes the file when the run ends, even after an error or
+#'     Ctrl+C
 #' }
 #'
 #' @examplesIf interactive()
@@ -34,13 +46,20 @@
 #'   open_devtools = FALSE
 #' )
 #'
+#' # Try the update check against a local feed offering version 2.0.0
+#' run_electron_app("path/to/electron/app", update_version = "2.0.0")
+#'
 #' @export
-run_electron_app <- function(app_dir, port = 3000, open_devtools = TRUE, verbose = TRUE) {
+run_electron_app <- function(app_dir, port = 3000, open_devtools = TRUE, verbose = TRUE,
+                             update_version = NULL) {
 
   # Validate inputs
   validate_directory_exists(app_dir, "Electron application directory")
   validate_electron_project(app_dir)
   validate_port(port)
+  if (!is.null(update_version)) {
+    check_update_version(update_version)
+  }
 
   if (verbose) {
     cli::cli_h1("Running Electron application in development mode")
@@ -69,10 +88,28 @@ run_electron_app <- function(app_dir, port = 3000, open_devtools = TRUE, verbose
       "i" = "Or re-run {.code export()} to regenerate {.file package.json}"
     ))
   }
+  if (!is.null(update_version)) {
+    check_updates_exported(package_json, app_dir)
+  }
 
   # Set environment variables
   old_env <- set_dev_environment(port, open_devtools)
-  on.exit(restore_environment(old_env))
+  on.exit(restore_environment(old_env), add = TRUE)
+
+  if (is.null(update_version)) {
+    # A run that could not clean up may have left its feed config behind.
+    remove_dev_update_config(app_dir)
+  } else {
+    # The teardown is registered first, so an error or Ctrl+C while the feed
+    # starts still undoes what was set up. `feed` holds the server's process,
+    # which ends the server if collected, so it stays here until the run ends.
+    feed <- NULL
+    on.exit(stop_update_feed(feed), add = TRUE)
+    feed <- start_update_feed(app_dir, update_version, package_json$name)
+    if (verbose) {
+      cli::cli_alert_info("Offering version {.val {update_version}} from a local update feed at {.url {feed$server$url}}")
+    }
+  }
 
   if (verbose) {
     cli::cli_alert_info("Starting Electron application...")

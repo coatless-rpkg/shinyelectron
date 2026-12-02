@@ -111,6 +111,24 @@ On the next launch, a version higher than the installed one triggers the update 
 
 Users can also check at any time from Help > About > Check for Updates on Windows and Linux, which reports the result in a dialog. The button is left out on macOS, where a build ships only a disk image and electron-updater needs a zip archive to update the app.
 
+## Try the update check locally
+
+See what the app says when an update exists, without publishing a release. Export with updates on, then run the app against a local feed that offers a higher version.
+
+```{r}
+#| eval: false
+export("path/to/app", destdir = "build")
+run_electron_app("build/electron-app", update_version = "2.0.0")
+```
+
+Any provider works. For this run the app checks a feed served on `127.0.0.1` instead of the host in its configuration.
+
+With a version above the app's, the startup notice appears (with `check_on_startup = TRUE`, the default), and on Windows and Linux Help > About > Check for Updates answers "Version 2.0.0 is available" (with `auto_download = TRUE`, both say the version "is downloading" instead). With a version at or below the app's, Check for Updates answers "You are up to date". macOS shows only the startup notice, since the button is left out there.
+
+Download in the Check for Updates dialog fails with "Could not download the update", and a download started from the startup notice fails without a message and is only written to the log. That is expected: the feed offers a version but holds no installer.
+
+The run writes `dev-app-update.yml` into the app folder and removes it when the run ends, even after an error or Ctrl+C. If the folder already holds a `dev-app-update.yml` of your own, the run stops and leaves that file as it is.
+
 ## Configuration
 
 The full `updates` block in `_shinyelectron.yml`:

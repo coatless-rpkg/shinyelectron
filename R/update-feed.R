@@ -526,3 +526,40 @@ stop_update_feed <- function(feed) {
   })
   invisible(NULL)
 }
+
+#' Abort unless a version can be offered by a development update feed
+#'
+#' Accepts one string of three numbers separated by dots, such as `"2.0.0"`,
+#' and nothing else: no leading `v`, no pre-release part, no `NA`.
+#'
+#' @param version Value given as `update_version` to [run_electron_app()].
+#' @return `version`, invisibly.
+#' @keywords internal
+check_update_version <- function(version) {
+  check_feed_value(version, "^[0-9]+\\.[0-9]+\\.[0-9]+\\z",
+    "update_version", "shinyelectron_invalid_update_version",
+    "Use three numbers separated by dots, such as {.val 2.0.0}, with no {.val v} in front and no pre-release part.")
+}
+
+#' Abort unless an app was exported with auto-updates on
+#'
+#' An app exported without them does not depend on electron-updater and has no
+#' update check to try.
+#'
+#' @param package_json The app's `package.json`, as a list.
+#' @param app_dir App folder, named in the message.
+#' @return `package_json`, invisibly.
+#' @keywords internal
+check_updates_exported <- function(package_json, app_dir) {
+  dependencies <- package_json$dependencies
+  if (!is.list(dependencies) || is.null(dependencies[["electron-updater"]])) {
+    cli::cli_abort(
+      c(
+        "{.path {app_dir}} was exported without auto-updates, so it has no update check to try.",
+        "i" = "Turn them on with {.fn enable_auto_updates}, then run {.fn export} again."
+      ),
+      class = "shinyelectron_updates_not_exported"
+    )
+  }
+  invisible(package_json)
+}
