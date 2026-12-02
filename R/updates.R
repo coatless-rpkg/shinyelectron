@@ -266,3 +266,55 @@ check_auto_update_status <- function(appdir) {
 
   invisible(config$updates)
 }
+
+#' Check the address of a generic update server
+#'
+#' The generic provider reads `latest.yml` and the installers from a folder on
+#' a static web server. The address must be an `http://` or `https://` URL.
+#' Plain `http://` lets anyone on the network change what the app downloads, so
+#' it warns unless the host is `localhost` or `127.0.0.1`. An address with a
+#' backslash, whitespace or a control character is refused, because the
+#' updater would read it differently from how it looks.
+#'
+#' @param url Value of `updates.generic.url`.
+#' @param arg Name of the setting, used in messages.
+#' @return `url`, invisibly. Aborts with class `shinyelectron_invalid_update_url`
+#'   when `url` is not a single `http://` or `https://` address, and warns with
+#'   class `shinyelectron_insecure_update_url` for `http://` to any other host.
+#' @keywords internal
+check_generic_update_url <- function(url, arg = "updates.generic.url") {
+  if (!is_http_url(url)) {
+    cli::cli_abort(c(
+      "{.field {arg}} must be an {.val http://} or {.val https://} address.",
+      "x" = if (is_nonempty_string(url)) {
+        "Found {.val {url}}"
+      } else {
+        "It is missing or is not a single string."
+      },
+      "i" = "Set it to the folder that holds {.file latest.yml} and the installers."
+    ), class = "shinyelectron_invalid_update_url")
+  }
+
+  if (grepl("[\\\\[:space:][:cntrl:]]", url)) {
+    cli::cli_abort(c(
+      "{.field {arg}} must not contain a backslash, a space or a control character.",
+      "x" = "Found {.val {url}}",
+      "i" = "A browser-style URL parser reads a backslash as a slash, so the host can differ from the one you see. Write a space as {.code %20}."
+    ), class = "shinyelectron_invalid_update_url")
+  }
+
+  if (grepl("^http://", url, ignore.case = TRUE)) {
+    authority <- sub("^[^:]+://", "", url)
+    authority <- sub("[/?#].*$", "", authority)
+    host <- sub(".*@", "", authority)
+    host <- tolower(sub(":[0-9]*$", "", host))
+    if (!host %in% c("localhost", "127.0.0.1")) {
+      cli::cli_warn(c(
+        "{.field {arg}} uses {.val http://} to reach {.val {host}}.",
+        "i" = "Use {.val https://} so nobody on the network can change what the app downloads."
+      ), class = "shinyelectron_insecure_update_url")
+    }
+  }
+
+  invisible(url)
+}

@@ -163,3 +163,100 @@ test_that("enable_auto_updates preserves existing config values", {
   expect_equal(config$window$width, 1400)
   expect_true(config$updates$enabled)
 })
+
+test_that("check_generic_update_url accepts https and local http quietly", {
+  for (u in c("https://updates.example.com/app/", "http://localhost:8080/",
+              "http://127.0.0.1:8080/feed/", "HTTP://LOCALHOST:8080/")) {
+    expect_no_warning(expect_identical(check_generic_update_url(u), u))
+  }
+})
+
+test_that("check_generic_update_url warns for http to any other host, look-alikes included", {
+  for (u in c("http://updates.example.com/", "http://localhost.example.com/",
+              "http://127.0.0.1.nip.io/", "http://localhost@evil.example/",
+              "http://[::1]:8080/")) {
+    expect_warning(check_generic_update_url(u),
+                   class = "shinyelectron_insecure_update_url")
+  }
+})
+
+test_that("check_generic_update_url stops for a missing or non-web address", {
+  for (u in list(NULL, "", NA, NA_character_, 8080, TRUE,
+                 "ftp://updates.example.com/", "updates.example.com",
+                 c("https://a.example/", "https://b.example/"))) {
+    expect_error(check_generic_update_url(u),
+                 class = "shinyelectron_invalid_update_url")
+  }
+})
+
+test_that("check_generic_update_url names the setting it was given", {
+  expect_error(check_generic_update_url("ftp://x.example/", arg = "my_setting"),
+               "my_setting", class = "shinyelectron_invalid_update_url")
+  expect_warning(check_generic_update_url("http://x.example/", arg = "my_setting"),
+                 "my_setting", class = "shinyelectron_insecure_update_url")
+})
+
+test_that("check_generic_update_url refuses backslashes, spaces and control characters", {
+  for (u in c("http://evil.example\\@localhost/", "http://evil.example\\@127.0.0.1/",
+              "HTTP://EVIL.EXAMPLE\\@LOCALHOST:8080/", "http://evil.example:80\\@localhost/",
+              "https://updates.example.com/my app/", "http://localhost/\n@evil.example",
+              "http://local\thost/")) {
+    expect_error(check_generic_update_url(u), class = "shinyelectron_invalid_update_url")
+  }
+})
+
+.generic_config_dir <- function(...) {
+  dir <- withr::local_tempdir(.local_envir = parent.frame())
+  writeLines(c(...), file.path(dir, "_shinyelectron.yml"))
+  dir
+}
+
+test_that("read_config accepts the generic provider with an https address", {
+  dir <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic",
+                             "  generic:", "    url: https://updates.example.com/app/")
+  expect_no_warning(config <- read_config(dir))
+  expect_identical(config$updates$generic$url, "https://updates.example.com/app/")
+})
+
+test_that("read_config stops when generic updates have no usable address", {
+  no_block <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic")
+  expect_error(read_config(no_block), class = "shinyelectron_invalid_update_url")
+
+  ftp <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic",
+                             "  generic:", "    url: ftp://updates.example.com/")
+  expect_error(read_config(ftp), class = "shinyelectron_invalid_update_url")
+})
+
+test_that("read_config stops for an address with a backslash", {
+  dir <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic",
+                             "  generic:", "    url: http://evil.example\\@localhost/")
+  expect_error(read_config(dir), class = "shinyelectron_invalid_update_url")
+})
+
+test_that("read_config skips the address check while updates are off", {
+  dir <- .generic_config_dir("updates:", "  enabled: false", "  provider: generic")
+  expect_no_error(read_config(dir))
+})
+
+test_that("read_config skips the address check for the github provider", {
+  dir <- .generic_config_dir("updates:", "  enabled: true", "  provider: github")
+  expect_no_error(read_config(dir))
+})
+
+test_that("read_config warns for an http address outside the local machine", {
+  remote <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic",
+                                "  generic:", "    url: http://updates.example.com/")
+  expect_warning(read_config(remote), class = "shinyelectron_insecure_update_url")
+
+  local <- .generic_config_dir("updates:", "  enabled: true", "  provider: generic",
+                               "  generic:", "    url: http://localhost:8080/")
+  expect_no_warning(read_config(local))
+})
+
+test_that("init_config documents the generic provider", {
+  dir <- withr::local_tempdir()
+  init_config(dir, app_name = "Demo", verbose = FALSE)
+  lines <- readLines(file.path(dir, "_shinyelectron.yml"))
+  expect_contains(lines, "#   generic:")
+  expect_true(any(grepl("^#     url: null", lines)))
+})
