@@ -185,6 +185,10 @@
   `false`. A quoted `"true"`, `"false"`, `"yes"`, or `"no"` is read with a
   warning, and anything else stops the build (#30, #31).
 
+* `read_config()` now stops when any other true/false setting, such as
+  `updates.enabled`, holds anything else. Before, a quoted `"yes"` could turn
+  on only part of a feature, and a quoted `"false"` could turn one on.
+
 * `lifecycle.startup_timeout` and `lifecycle.shutdown_timeout` now fall back to
   the default with a warning unless they are whole numbers from 1000 to
   2147483647 (#29).

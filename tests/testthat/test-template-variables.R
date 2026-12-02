@@ -170,6 +170,30 @@ test_that("Help > Documentation renders only when help_url is set", {
   expect_true(has_docs_item(list(menu = list(help_url = "https://docs.example.com"))))
 })
 
+# --- Auto-updates ---
+
+test_that("main.js loads the updater exactly when package.json lists it", {
+  # A plain list handed to the build has not been through validate_config(),
+  # so updates.enabled can hold anything.
+  for (enabled in list("yes", "false", 1, TRUE, FALSE, NULL)) {
+    out <- withr::local_tempdir()
+    fs::dir_create(fs::path(out, "assets"))
+    process_templates(
+      out, "Test App", "r-shiny", runtime_strategy = "system",
+      config = list(updates = list(enabled = enabled)), verbose = FALSE
+    )
+    main <- read_text(file.path(out, "main.js"))
+    pkg <- jsonlite::fromJSON(file.path(out, "package.json"),
+                              simplifyVector = FALSE)
+    loads_updater <- grepl("require('electron-updater')", main, fixed = TRUE)
+    lists_updater <- "electron-updater" %in% names(pkg$dependencies)
+
+    label <- paste("updates.enabled =", deparse(enabled))
+    expect_identical(loads_updater, lists_updater, info = label)
+    expect_identical(loads_updater, isTRUE(enabled), info = label)
+  }
+})
+
 test_that("is_nonempty_string accepts only a single non-empty string", {
   expect_true(is_nonempty_string("x"))
   expect_false(is_nonempty_string(NULL))
