@@ -232,3 +232,297 @@ remove_dev_update_config <- function(app_dir) {
   }
   invisible(file.remove(path))
 }
+
+#' Path of the local update feed server script
+#'
+#' @return Path to `update-feed-server.js`, or `""` if it cannot be found.
+#' @keywords internal
+update_feed_server_script <- function() {
+  system.file("electron", "tools", "update-feed-server.js", package = "shinyelectron")
+}
+
+#' Start the local update feed server
+#'
+#' Runs `update-feed-server.js` with Node.js to serve `dir` on `127.0.0.1` at
+#' a free port, and waits for the address it prints.
+#'
+#' The server does not outlive the R session that started it. It is started
+#' and held with interrupts suspended, so from then on an error or an
+#' interrupt before its address arrives kills it here, and
+#' [stop_update_feed_server()] kills it later. Supervision is set up after
+#' that, since it can take a moment the first time and can fail; a failure
+#' ends the server and is reported as such. If the returned list is garbage
+#' collected, processx kills the server, so keep the list for as long as the
+#' feed is in use. If R exits or dies without running exit handlers,
+#' processx's supervisor kills the server, and the server also exits by itself
+#' once R's end of its standard input closes. Only R holds that end: processx
+#' keeps it from being inherited by any other child process.
+#'
+#' @param dir Folder to serve.
+#' @param timeout Seconds to wait for the address.
+#' @return A list with `process`, the [processx::process] running the server,
+#'   and `url`, its address, such as `"http://127.0.0.1:43210/"`.
+#' @keywords internal
+start_update_feed_server <- function(dir, timeout = 10) {
+  frame <- rlang::current_env()
+  script <- update_feed_server_script()
+  # Node.js reads its program from standard input when given an empty path,
+  # and would wait there until the timeout.
+  if (!nzchar(script)) {
+    cli::cli_abort(
+      "Could not find {.file update-feed-server.js} in the shinyelectron installation.",
+      class = "shinyelectron_update_feed_failed"
+    )
+  }
+  server <- list(process = NULL, url = NULL)
+  started <- FALSE
+  on.exit(if (!started) stop_update_feed_server(server), add = TRUE)
+  suspendInterrupts(
+    server$process <- tryCatch(
+      processx::process$new(
+        get_node_command(),
+        c(script, dir),
+        stdin = "|", stdout = "|", stderr = "|",
+        cleanup = TRUE, supervise = FALSE
+      ),
+      error = function(e) {
+        cli::cli_abort(
+          "Could not run Node.js to serve the local update feed.",
+          parent = e, class = "shinyelectron_update_feed_failed", call = frame
+        )
+      }
+    )
+  )
+  tryCatch(
+    supervise_update_feed_server(server$process),
+    error = function(e) {
+      cli::cli_abort(
+        "Could not register the local update feed server with the processx supervisor.",
+        parent = e, class = "shinyelectron_update_feed_failed", call = frame
+      )
+    }
+  )
+  server$url <- read_update_feed_address(server$process, timeout)
+  started <- TRUE
+  server
+}
+
+#' Register the update feed server with the processx supervisor
+#'
+#' The supervisor kills the server if R exits or dies without running exit
+#' handlers. Registering can fail, for example when antivirus software blocks
+#' the supervisor on Windows; [start_update_feed_server()] then ends the
+#' server and reports it.
+#'
+#' @param process The [processx::process] running the server.
+#' @keywords internal
+supervise_update_feed_server <- function(process) {
+  process$supervise(TRUE)
+}
+
+#' Wait for the update feed server's address
+#'
+#' Reads the server's standard output until a whole line arrives, the output
+#' ends, or `timeout` seconds pass, and returns as soon as one of these
+#' happens. The line is the address only if it is exactly
+#' `http://127.0.0.1:<port>/` once a carriage return before its line feed is
+#' dropped. Anything else aborts, quoting the server's standard error.
+#'
+#' @param process The [processx::process] running the server.
+#' @param timeout Seconds to wait.
+#' @return The address.
+#' @keywords internal
+read_update_feed_address <- function(process, timeout) {
+  call <- rlang::caller_env()
+  out <- ""
+  err <- ""
+  deadline <- Sys.time() + timeout
+  repeat {
+    out <- paste0(out, process$read_output())
+    err <- paste0(err, process$read_error())
+    newline <- regexpr("\n", out, fixed = TRUE)
+    if (newline > 0) {
+      line <- sub("\r$", "", substr(out, 1, newline - 1))
+      if (grepl("^http://127\\.0\\.0\\.1:[0-9]+/$", line)) {
+        return(line)
+      }
+      abort_update_feed_failed(
+        cli::format_inline("It printed {.val {line}} instead of its address."),
+        err, call
+      )
+    }
+    if (!process$is_incomplete_output()) {
+      err <- read_update_feed_error(process, err)
+      process$wait(1000)
+      status <- process$get_exit_status()
+      problem <- if (is.null(status)) {
+        "It closed its output without printing its address."
+      } else {
+        cli::format_inline("It exited with status {status} before printing its address.")
+      }
+      abort_update_feed_failed(problem, err, call)
+    }
+    left <- as.numeric(difftime(deadline, Sys.time(), units = "secs"))
+    if (left <= 0) {
+      abort_update_feed_failed(
+        cli::format_inline("It printed no address within {timeout} second{?s}."),
+        err, call
+      )
+    }
+    pipes <- list(process$get_output_connection(), process$get_error_connection())
+    processx::poll(
+      Filter(processx::processx_conn_is_incomplete, pipes),
+      as.integer(ceiling(left * 1000))
+    )
+  }
+}
+
+#' Read what is left of the update feed server's standard error
+#'
+#' @param process The [processx::process] running the server.
+#' @param err Standard error read so far.
+#' @param wait Seconds to wait for the end of the output.
+#' @return `err` with the rest appended.
+#' @keywords internal
+read_update_feed_error <- function(process, err, wait = 2) {
+  deadline <- Sys.time() + wait
+  while (process$is_incomplete_error() && Sys.time() < deadline) {
+    processx::poll(list(process$get_error_connection()), 100L)
+    err <- paste0(err, process$read_error())
+  }
+  err
+}
+
+#' Abort because the update feed server did not start
+#'
+#' @param problem What went wrong, as text already formatted.
+#' @param stderr What the server wrote to standard error.
+#' @param call Call to name in the error.
+#' @keywords internal
+abort_update_feed_failed <- function(problem, stderr, call) {
+  lines <- strsplit(stderr, "\r?\n")[[1]]
+  lines <- lines[nzchar(trimws(lines))]
+  shown <- utils::head(lines, 20)
+  hidden <- length(lines) - length(shown)
+  # Each line is inserted as a value, so braces in it are not read as markup.
+  details <- if (length(shown) == 0) {
+    c("i" = "It wrote nothing to standard error.")
+  } else {
+    c(
+      "i" = "Its standard error:",
+      stats::setNames(sprintf("{shown[[%d]]}", seq_along(shown)), rep(" ", length(shown))),
+      if (hidden > 0) c(" " = "and {hidden} more line{?s}")
+    )
+  }
+  cli::cli_abort(
+    c("The local update feed server did not start.", "x" = "{problem}", details),
+    class = "shinyelectron_update_feed_failed",
+    stderr = stderr,
+    call = call
+  )
+}
+
+#' Run one step of tearing down a development update feed
+#'
+#' A failure is reported as a message instead of an error, so the other steps
+#' still run and an exit handler never hides the error that ended the run.
+#'
+#' @param expr The step.
+#' @param what What the step does, as plain text.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+try_update_feed_cleanup <- function(expr, what) {
+  report <- function(cnd) {
+    cli::cli_alert_warning("Could not {what}: {conditionMessage(cnd)}")
+  }
+  tryCatch(expr, error = report, warning = report)
+  invisible(NULL)
+}
+
+#' Stop the local update feed server
+#'
+#' Kills the server if it is still running and closes R's ends of its pipes.
+#' A server that already exited, for whatever reason, is only let go of. Safe
+#' to call more than once and on `NULL`, and never throws, since it runs from
+#' exit handlers. An interrupt that arrives meanwhile is held until it is done.
+#'
+#' @param server A list from [start_update_feed_server()], or `NULL`.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+stop_update_feed_server <- function(server) {
+  process <- if (is.list(server)) server$process
+  if (inherits(process, "process")) {
+    suspendInterrupts(
+      try_update_feed_cleanup(process$kill(), "stop the local update feed server")
+    )
+  }
+  invisible(NULL)
+}
+
+#' Set up a development update feed for an app
+#'
+#' Checks that the app folder holds no `dev-app-update.yml` of the author's
+#' before anything is written or started, then writes the feed files to a new
+#' temporary folder, starts the server on it, and writes `dev-app-update.yml`
+#' pointing at the server. If a later step fails or is interrupted, the earlier
+#' ones are undone.
+#'
+#' The result holds the server's process object, and a collected process
+#' object ends the server, so keep the result referenced until
+#' [stop_update_feed()] is called on it. Register that call with `on.exit()`
+#' before starting the feed, with the variable set to `NULL` first, which
+#' [stop_update_feed()] accepts:
+#'
+#' ```r
+#' feed <- NULL
+#' on.exit(stop_update_feed(feed), add = TRUE)
+#' feed <- start_update_feed(app_dir, version, app_slug)
+#' ```
+#'
+#' @param app_dir App folder.
+#' @param version Version the feed offers, such as `"2.0.0"`.
+#' @param app_slug Name of the app's `package.json`, as a slug.
+#' @return A list with `app_dir`, `dir` (the feed folder) and `server` (from
+#'   [start_update_feed_server()]).
+#' @keywords internal
+start_update_feed <- function(app_dir, version, app_slug) {
+  check_dev_update_config_free(app_dir)
+  feed <- list(app_dir = app_dir, dir = tempfile("shinyelectron-update-feed-"), server = NULL)
+  ready <- FALSE
+  on.exit(if (!ready) stop_update_feed(feed), add = TRUE)
+  write_update_feed(feed$dir, version, app_slug)
+  feed$server <- start_update_feed_server(feed$dir)
+  write_dev_update_config(app_dir, feed$server$url, app_slug)
+  ready <- TRUE
+  feed
+}
+
+#' Tear down a development update feed
+#'
+#' Removes `dev-app-update.yml` if the package wrote it, stops the server and
+#' removes the feed folder. An author's own `dev-app-update.yml`, including one
+#' put in place during the run, is left alone. Safe in any state: twice, on
+#' `NULL`, on a feed whose server never started or already exited, and with
+#' the folder already gone. A step that fails is reported as a message and the
+#' others still run, so it never throws from an exit handler. The steps run
+#' with interrupts suspended, so a second Ctrl+C during teardown is held until
+#' every step has run.
+#'
+#' @param feed A list from [start_update_feed()], or `NULL`.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+stop_update_feed <- function(feed) {
+  if (!is.list(feed)) {
+    return(invisible(NULL))
+  }
+  suspendInterrupts({
+    if (!is.null(feed$app_dir)) {
+      try_update_feed_cleanup(remove_dev_update_config(feed$app_dir), "remove dev-app-update.yml")
+    }
+    stop_update_feed_server(feed$server)
+    if (!is.null(feed$dir)) {
+      try_update_feed_cleanup(unlink(feed$dir, recursive = TRUE), "remove the update feed folder")
+    }
+  })
+  invisible(NULL)
+}
