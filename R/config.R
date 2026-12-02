@@ -459,6 +459,10 @@ validate_config <- function(config) {
     }
   }
 
+  # The generic address and the unsupported S3 provider matter only while
+  # updates are on.
+  check_update_settings(config)
+
   # Validate menu template
   if (!is.null(config$menu) && !is.null(config$menu$template)) {
     valid_templates <- c("default", "minimal")
@@ -835,10 +839,10 @@ nodejs:
 #   help_url: null
 
 # Auto-update configuration
-# Enables automatic app updates via GitHub Releases, S3, or HTTP
+# Enables automatic app updates via GitHub Releases or any static HTTP server
 # updates:
 #   enabled: false
-#   provider: "github"      # "github", "s3", or "generic"
+#   provider: "github"      # "github" or "generic" (S3 is planned)
 #   check_on_startup: true
 #   auto_download: false
 #   auto_install: false
@@ -846,6 +850,8 @@ nodejs:
 #     owner: null           # GitHub username/organization
 #     repo: null            # Repository name
 #     private: false
+#   generic:
+#     url: null             # https:// folder holding latest.yml and the installers
 
 # Preloader configuration
 # Shown after the splash, while the runtime emits status events

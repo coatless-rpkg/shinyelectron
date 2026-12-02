@@ -144,7 +144,8 @@ wizard <- function(appdir) {
     cli::cli_h2("Auto-Updates")
     updates_input <- readline("Enable auto-updates? [y/N]: ")
     if (tolower(updates_input) %in% c("y", "yes")) {
-      # Only GitHub Releases is supported; S3 and generic HTTP are planned.
+      # The wizard sets up GitHub Releases; enable_auto_updates() also takes
+      # the generic HTTP provider.
       provider <- "github"
       updates_config <- list(enabled = TRUE, provider = provider)
       owner <- readline("  GitHub owner/org: ")

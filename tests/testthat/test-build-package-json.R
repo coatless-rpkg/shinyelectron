@@ -494,3 +494,37 @@ test_that("generate_package_json turns off the Node and debugger fuses", {
     ))
   }
 })
+
+test_that("generate_package_json writes the generic publish block and nothing else", {
+  result <- generate_package_json(
+    app_slug = "my-app", app_version = "1.0.0", backend = "native-r",
+    config = list(updates = list(enabled = TRUE, provider = "generic",
+                                 generic = list(url = "https://updates.example.com/app/"),
+                                 github = list(owner = "me", repo = "app")))
+  )
+  parsed <- jsonlite::fromJSON(result, simplifyVector = FALSE)
+  expect_equal(parsed$build$publish,
+               list(provider = "generic", url = "https://updates.example.com/app/"))
+})
+
+test_that("generate_package_json keeps the github publish block", {
+  result <- generate_package_json(
+    app_slug = "my-app", app_version = "1.0.0", backend = "native-r",
+    config = list(updates = list(enabled = TRUE, provider = "github",
+                                 github = list(owner = "me", repo = "app"),
+                                 generic = list(url = "https://updates.example.com/app/")))
+  )
+  parsed <- jsonlite::fromJSON(result, simplifyVector = FALSE)
+  expect_equal(parsed$build$publish,
+               list(provider = "github", owner = "me", repo = "app"))
+})
+
+test_that("generate_package_json gives another provider none of GitHub's keys", {
+  result <- generate_package_json(
+    app_slug = "my-app", app_version = "1.0.0", backend = "native-r",
+    config = list(updates = list(enabled = TRUE, provider = "s3",
+                                 github = list(owner = "me", repo = "app")))
+  )
+  parsed <- jsonlite::fromJSON(result, simplifyVector = FALSE)
+  expect_equal(parsed$build$publish, list(provider = "s3"))
+})

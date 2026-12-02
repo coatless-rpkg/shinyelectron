@@ -115,18 +115,6 @@ test_that("enable_auto_updates rejects s3 provider with clear error", {
   )
 })
 
-test_that("enable_auto_updates rejects generic provider with clear error", {
-  tmp <- withr::local_tempdir()
-  writeLines(
-    "app:\n  name: test\nbuild:\n  type: r-shiny\n  runtime_strategy: shinylive\n",
-    file.path(tmp, "_shinyelectron.yml")
-  )
-  expect_error(
-    enable_auto_updates(tmp, provider = "generic", owner = "x", repo = "y"),
-    "not yet supported"
-  )
-})
-
 # 4D-3: scalar guards in validate_config
 test_that("validate_config warns clearly for a length-2 window width", {
   cfg <- list(window = list(width = c(1200, 800)))

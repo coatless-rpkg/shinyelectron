@@ -4,7 +4,13 @@
 \alias{run_electron_app}
 \title{Run Electron Application for Testing}
 \usage{
-run_electron_app(app_dir, port = 3000, open_devtools = TRUE, verbose = TRUE)
+run_electron_app(
+  app_dir,
+  port = 3000,
+  open_devtools = TRUE,
+  verbose = TRUE,
+  update_version = NULL
+)
 }
 \arguments{
 \item{app_dir}{Character string. Path to the Electron application directory
@@ -15,6 +21,16 @@ run_electron_app(app_dir, port = 3000, open_devtools = TRUE, verbose = TRUE)
 \item{open_devtools}{Logical. Whether to open Chromium DevTools automatically. Default is TRUE.}
 
 \item{verbose}{Logical. Whether to display detailed progress information. Default is TRUE.}
+
+\item{update_version}{Character string or \code{NULL}. A version such as
+\code{"2.0.0"} runs the app against a local update feed offering that version,
+so the update check can be tried without publishing a release. The app
+must have been exported with auto-updates on (see \code{\link[=enable_auto_updates]{enable_auto_updates()}})
+by this version of shinyelectron. Download is expected to fail, because
+the feed holds no installer. On macOS only the startup notice shows the
+result, so the app must check on startup (\code{check_on_startup}, the
+default), since Help > About has no Check for Updates there. Default is
+\code{NULL}, a normal run.}
 }
 \value{
 Invisibly returns the completed \code{processx::run()} result list
@@ -34,6 +50,10 @@ This function starts the Electron application for testing, which:
 \item Opens the application in an Electron window
 \item Optionally opens Chromium DevTools for debugging
 \item Does NOT build distributable packages (use \code{export(build = TRUE)} for that)
+\item With \code{update_version}, serves a local update feed on \verb{127.0.0.1} and
+writes \code{dev-app-update.yml} into \code{app_dir} for the run, then stops the
+feed and removes the file when the run ends, even after an error or
+Ctrl+C
 }
 }
 
@@ -48,5 +68,8 @@ run_electron_app(
   port = 8080,
   open_devtools = FALSE
 )
+
+# Try the update check against a local feed offering version 2.0.0
+run_electron_app("path/to/electron/app", update_version = "2.0.0")
 \dontshow{\}) # examplesIf}
 }

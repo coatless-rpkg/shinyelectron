@@ -652,6 +652,14 @@ function createMenu() {
 
 {{#updates_enabled}}
 function setupAutoUpdater() {
+  // run_electron_app(update_version = ) leaves dev-app-update.yml in the app
+  // folder for one development run; electron-updater then checks the local feed
+  // it names. An installed app never takes this path: it is packaged, and its
+  // app path is inside the archive.
+  if (!app.isPackaged && fs.existsSync(path.join(app.getAppPath(), 'dev-app-update.yml'))) {
+    autoUpdater.forceDevUpdateConfig = true;
+  }
+
   autoUpdater.logger = updaterLog;
   autoUpdater.logger.transports.file.level = 'info';
 

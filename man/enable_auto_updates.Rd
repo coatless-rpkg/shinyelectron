@@ -9,6 +9,7 @@ enable_auto_updates(
   provider = "github",
   owner = NULL,
   repo = NULL,
+  url = NULL,
   check_on_startup = TRUE,
   auto_download = FALSE,
   auto_install = FALSE,
@@ -18,13 +19,18 @@ enable_auto_updates(
 \arguments{
 \item{appdir}{Character path to app directory containing \verb{_shinyelectron.yml}}
 
-\item{provider}{Character update provider. Currently only \code{"github"} is
-supported; \code{"s3"} and \code{"generic"} are not yet wired into the build and
-will be added in a future release.}
+\item{provider}{Character update provider: \code{"github"} (the default) or
+\code{"generic"}. \code{"s3"} is not yet wired into the build and will be added in a
+future release.}
 
 \item{owner}{Character GitHub username or organization (required for github provider)}
 
 \item{repo}{Character GitHub repository name (required for github provider)}
+
+\item{url}{Character address of the folder that holds the update files
+(required for the generic provider). It must start with \verb{http://} or
+\verb{https://} and hold no backslash or space. \verb{http://} warns unless the
+host is \code{localhost} or \verb{127.0.0.1}.}
 
 \item{check_on_startup}{Logical whether to check for updates when app starts. Default \code{TRUE}.}
 
@@ -39,8 +45,8 @@ Invisibly returns the path to the updated config file.
 }
 \description{
 Configures automatic update checking for your Electron application.
-GitHub Releases is the only provider supported today. S3 and Generic HTTP
-providers are planned and will be added in a future release.
+GitHub Releases and generic HTTP servers are supported. An S3 provider is
+planned and will be added in a future release.
 }
 \details{
 Auto-updates require:
@@ -68,13 +74,16 @@ Auto-updates require:
 S3 support will be added in a future release.
 }
 
-\strong{Generic HTTP Server} (planned, not yet supported):
+\strong{Generic HTTP Server}:
 \itemize{
-\item For any HTTP server hosting update files
-\item Configure base URL in \verb{_shinyelectron.yml}
-\item Server must host \code{latest-mac.yml}, \code{latest-linux.yml}, \code{latest.yml} at the URL root
-\item Note: \code{enable_auto_updates()} currently rejects \code{"generic"} as a provider;
-Generic HTTP support will be added in a future release.
+\item For any static web server hosting the update files
+\item Requires the \code{url} parameter: the folder that holds the files, saved as
+\code{updates.generic.url} in \verb{_shinyelectron.yml}
+\item Upload the \code{latest*.yml} files from \verb{destdir/electron-app/dist/}, the
+installers they name, and any \code{.blockmap} files beside them, side by
+side in that folder
+\item Use \verb{https://}; an \verb{http://} address warns unless the host is
+\code{localhost} or \verb{127.0.0.1}
 }
 }
 
@@ -99,12 +108,14 @@ and notifies the user when a new version is available
 }
 }
 
-\subsection{Code Signing Requirement}{
+\subsection{Code Signing}{
 
-macOS and Windows require code-signed builds for auto-updates to work.
-Unsigned apps will fail the update verification step. Set
-\code{signing: sign: true} in your config and provide credentials via
-environment variables (see \code{?validate_signing_config}).
+Signing is what lets an app check who published an update. A signed
+Windows app installs only an update signed by the same publisher; an
+unsigned one, like a Linux AppImage, installs whatever the update address
+serves, so it trusts that server (and, over \verb{http://}, the network)
+completely. Set \code{signing: sign: true} in your config and provide
+credentials via environment variables (see \code{?validate_signing_config}).
 }
 }
 \examples{

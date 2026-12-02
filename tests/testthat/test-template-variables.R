@@ -793,7 +793,7 @@ run_update_notifications <- function(config) {
     "    showMessageBox: async (win, o) => { seen.push('dialog: ' + o.message); return { response: 1 }; }",
     "  };",
     "  const require = () => ({ dialog, Notification });",
-    "  const app = { getVersion: () => '1.0.0' };",
+    "  const app = { getVersion: () => '1.0.0', isPackaged: true };",
     "  const mainWindow = null;",
     "  const updaterLog = { info() {}, error() {}, transports: { file: {} } };",
     grep("^let interactiveUpdateCheck", main, value = TRUE),

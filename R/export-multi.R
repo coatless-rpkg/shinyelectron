@@ -310,7 +310,7 @@ export_multi_app <- function(appdir, destdir, config,
       # Write apps manifest for the Electron app
       fs::dir_create(electron_dir, recurse = TRUE)
 
-      built_app_dir <- build_multi_app(
+      built_app_dir <- without_repeated_update_url_warning(build_multi_app(
         apps_dir = apps_dir,
         shinylive_site_dir = shinylive_site_dir,
         output_dir = electron_dir,
@@ -329,7 +329,7 @@ export_multi_app <- function(appdir, destdir, config,
         r_repos = r_union_repos,
         py_packages = sort(unique(py_union_packages)),
         py_index_urls = py_union_index_urls
-      )
+      ))
 
       result$electron_app <- built_app_dir
     }
@@ -397,6 +397,8 @@ build_multi_app <- function(apps_dir, output_dir, app_name,
 
   # Resolve the R pruning flag before anything is created or downloaded.
   prune <- resolve_r_prune(config)
+  # Check the update settings too, since a bad one would reach the publish block.
+  check_update_settings(config)
 
   # Resolve each app's type and runtime strategy once; the single-platform
   # guard, runtime embedding, and auto-download manifest writing all key off the

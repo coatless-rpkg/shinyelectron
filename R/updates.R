@@ -1,15 +1,19 @@
 #' Enable Auto-Updates
 #'
 #' Configures automatic update checking for your Electron application.
-#' GitHub Releases is the only provider supported today. S3 and Generic HTTP
-#' providers are planned and will be added in a future release.
+#' GitHub Releases and generic HTTP servers are supported. An S3 provider is
+#' planned and will be added in a future release.
 #'
 #' @param appdir Character path to app directory containing `_shinyelectron.yml`
-#' @param provider Character update provider. Currently only `"github"` is
-#'   supported; `"s3"` and `"generic"` are not yet wired into the build and
-#'   will be added in a future release.
+#' @param provider Character update provider: `"github"` (the default) or
+#'   `"generic"`. `"s3"` is not yet wired into the build and will be added in a
+#'   future release.
 #' @param owner Character GitHub username or organization (required for github provider)
 #' @param repo Character GitHub repository name (required for github provider)
+#' @param url Character address of the folder that holds the update files
+#'   (required for the generic provider). It must start with `http://` or
+#'   `https://` and hold no backslash or space. `http://` warns unless the
+#'   host is `localhost` or `127.0.0.1`.
 #' @param check_on_startup Logical whether to check for updates when app starts. Default `TRUE`.
 #' @param auto_download Logical whether to download updates automatically. Default `FALSE`.
 #' @param auto_install Logical whether to install updates automatically on quit. Default `FALSE`.
@@ -38,12 +42,15 @@
 #' - Note: `enable_auto_updates()` currently rejects `"s3"` as a provider;
 #'   S3 support will be added in a future release.
 #'
-#' **Generic HTTP Server** (planned, not yet supported):
-#' - For any HTTP server hosting update files
-#' - Configure base URL in `_shinyelectron.yml`
-#' - Server must host `latest-mac.yml`, `latest-linux.yml`, `latest.yml` at the URL root
-#' - Note: `enable_auto_updates()` currently rejects `"generic"` as a provider;
-#'   Generic HTTP support will be added in a future release.
+#' **Generic HTTP Server**:
+#' - For any static web server hosting the update files
+#' - Requires the `url` parameter: the folder that holds the files, saved as
+#'   `updates.generic.url` in `_shinyelectron.yml`
+#' - Upload the `latest*.yml` files from `destdir/electron-app/dist/`, the
+#'   installers they name, and any `.blockmap` files beside them, side by
+#'   side in that folder
+#' - Use `https://`; an `http://` address warns unless the host is
+#'   `localhost` or `127.0.0.1`
 #'
 #' ## Publishing Updates (GitHub Releases)
 #'
@@ -60,12 +67,14 @@
 #' 4. The app checks for updates on startup (if `check_on_startup = TRUE`)
 #'    and notifies the user when a new version is available
 #'
-#' ## Code Signing Requirement
+#' ## Code Signing
 #'
-#' macOS and Windows require code-signed builds for auto-updates to work.
-#' Unsigned apps will fail the update verification step. Set
-#' `signing: sign: true` in your config and provide credentials via
-#' environment variables (see `?validate_signing_config`).
+#' Signing is what lets an app check who published an update. A signed
+#' Windows app installs only an update signed by the same publisher; an
+#' unsigned one, like a Linux AppImage, installs whatever the update address
+#' serves, so it trusts that server (and, over `http://`, the network)
+#' completely. Set `signing: sign: true` in your config and provide
+#' credentials via environment variables (see `?validate_signing_config`).
 #'
 #' @examples
 #' # Enable GitHub-based updates on a temporary app
@@ -84,18 +93,39 @@ enable_auto_updates <- function(appdir,
                                  provider = "github",
                                  owner = NULL,
                                  repo = NULL,
+                                 url = NULL,
                                  check_on_startup = TRUE,
                                  auto_download = FALSE,
                                  auto_install = FALSE,
                                  verbose = TRUE) {
   # Validate inputs
   validate_directory_exists(appdir, "Application directory")
-  supported_providers <- c("github")
+  if (!is_nonempty_string(provider)) {
+    cli::cli_abort(c(
+      "{.arg provider} must be {.val github} or {.val generic}.",
+      "x" = "It is not a single string."
+    ))
+  }
+  supported_providers <- c("github", "generic")
   if (!provider %in% supported_providers) {
     cli::cli_abort(c(
       "Provider {.val {provider}} is not yet supported.",
-      "i" = "S3 and generic HTTP providers are planned but not yet implemented.",
-      "i" = 'Use {.code provider = "github"} instead.'
+      "i" = "The S3 provider is planned but not yet implemented.",
+      "i" = 'Use {.code provider = "github"} or {.code provider = "generic"} instead.'
+    ))
+  }
+
+  # Each provider takes only its own settings.
+  if (provider == "github" && !is.null(url)) {
+    cli::cli_abort(c(
+      "{.arg url} is used only by the generic provider.",
+      "i" = 'Use {.code provider = "generic"} to update from that address, or leave {.arg url} out for GitHub Releases.'
+    ))
+  }
+  if (provider == "generic" && (!is.null(owner) || !is.null(repo))) {
+    cli::cli_abort(c(
+      "{.arg owner} and {.arg repo} belong to the GitHub provider.",
+      "i" = 'Leave them out with {.code provider = "generic"}, which reads only {.arg url}.'
     ))
   }
 
@@ -107,6 +137,9 @@ enable_auto_updates <- function(appdir,
         "i" = "Example: {.code enable_auto_updates(appdir, owner = 'myuser', repo = 'myapp')}"
       ))
     }
+  }
+  if (provider == "generic") {
+    check_generic_update_url(url, arg = "url")
   }
 
   # Read existing config
@@ -140,6 +173,9 @@ enable_auto_updates <- function(appdir,
       private = FALSE
     )
   }
+  if (provider == "generic") {
+    config$updates$generic <- list(url = url)
+  }
 
   # Write updated config
   yaml::write_yaml(config, config_path)
@@ -149,6 +185,9 @@ enable_auto_updates <- function(appdir,
 
     if (provider == "github") {
       cli::cli_alert_info("Updates will be published to: {.url https://github.com/{owner}/{repo}/releases}")
+    }
+    if (provider == "generic") {
+      cli::cli_alert_info("Updates will be read from: {.url {url}}")
     }
 
     cli::cli_alert_info("Settings:")
@@ -218,8 +257,9 @@ disable_auto_updates <- function(appdir, verbose = TRUE) {
 #'   present because `read_config()` deep-merges defaults. Elements include
 #'   `enabled` (logical, `FALSE` by default when auto-updates have never been
 #'   enabled), `provider` (character), `check_on_startup`, `auto_download`,
-#'   `auto_install` (logical), and, for the GitHub provider, `github` (a list
-#'   with `owner`, `repo`, `private`).
+#'   `auto_install` (logical), `github` (a list with `owner`, `repo`,
+#'   `private`), used by the GitHub provider, and `generic` (a list with
+#'   `url`), used by the generic HTTP provider.
 #'
 #' @examples
 #' # Check update configuration on a temporary app
@@ -239,7 +279,8 @@ check_auto_update_status <- function(appdir) {
 
   if (!isTRUE(config$updates$enabled)) {
     cli::cli_alert_warning("Auto-updates are {.strong disabled}")
-    cli::cli_alert_info("Enable with: {.code shinyelectron::enable_auto_updates(appdir, owner = '...', repo = '...')}")
+    cli::cli_alert_info("Enable with GitHub Releases: {.code shinyelectron::enable_auto_updates(appdir, owner = '...', repo = '...')}")
+    cli::cli_alert_info("Or with a generic HTTP server: {.code shinyelectron::enable_auto_updates(appdir, provider = 'generic', url = '...')}")
     return(invisible(config$updates))
   }
 
@@ -256,6 +297,10 @@ check_auto_update_status <- function(appdir) {
       cli::cli_alert_info("Repository: {.url https://github.com/{owner}/{repo}}")
     }
   }
+  if (provider == "generic") {
+    url <- config$updates$generic$url
+    cli::cli_alert_info("Address: {.url {url}}")
+  }
 
   cli::cli_alert_info("Settings:")
   cli::cli_bullets(c(
@@ -265,4 +310,108 @@ check_auto_update_status <- function(appdir) {
   ))
 
   invisible(config$updates)
+}
+
+#' Check the address of a generic update server
+#'
+#' The generic provider reads `latest.yml` and the installers from a folder on
+#' a static web server. The address must be an `http://` or `https://` URL.
+#' Plain `http://` lets anyone on the network change what the app downloads, so
+#' it warns unless the host is `localhost` or `127.0.0.1`. An address with a
+#' backslash, whitespace or a control character is refused, because the
+#' updater would read it differently from how it looks.
+#'
+#' [enable_auto_updates()] calls it for its `url` argument, and
+#' [check_update_settings()] for `updates.generic.url`.
+#'
+#' @param url Value of `updates.generic.url`.
+#' @param arg Name of the setting, used in messages.
+#' @return `url`, invisibly. Aborts with class `shinyelectron_invalid_update_url`
+#'   when `url` is not a single `http://` or `https://` address, and warns with
+#'   class `shinyelectron_insecure_update_url` for `http://` to any other host.
+#' @keywords internal
+check_generic_update_url <- function(url, arg = "updates.generic.url") {
+  if (!is_http_url(url)) {
+    cli::cli_abort(c(
+      "{.field {arg}} must be an {.val http://} or {.val https://} address.",
+      "x" = if (is_nonempty_string(url)) {
+        "Found {.val {url}}"
+      } else {
+        "It is missing or is not a single string."
+      },
+      "i" = "Set it to the folder that holds {.file latest.yml} and the installers."
+    ), class = "shinyelectron_invalid_update_url")
+  }
+
+  if (grepl("[\\\\[:space:][:cntrl:]]", url)) {
+    cli::cli_abort(c(
+      "{.field {arg}} must not contain a backslash, a space or a control character.",
+      "x" = "Found {.val {url}}",
+      "i" = "A browser-style URL parser reads a backslash as a slash, so the host can differ from the one you see. Write a space as {.code %20}."
+    ), class = "shinyelectron_invalid_update_url")
+  }
+
+  if (grepl("^http://", url, ignore.case = TRUE)) {
+    authority <- sub("^[^:]+://", "", url)
+    authority <- sub("[/?#].*$", "", authority)
+    host <- sub(".*@", "", authority)
+    host <- tolower(sub(":[0-9]*$", "", host))
+    if (!host %in% c("localhost", "127.0.0.1")) {
+      cli::cli_warn(c(
+        "{.field {arg}} uses {.val http://} to reach {.val {host}}.",
+        "i" = "Use {.val https://} so nobody on the network can change what the app downloads."
+      ), class = "shinyelectron_insecure_update_url")
+    }
+  }
+
+  invisible(url)
+}
+
+#' Check the update settings a build will use
+#'
+#' Only while `updates.enabled` is true: the generic provider needs a usable
+#' address ([check_generic_update_url()]), and the S3 provider stops, since
+#' the build does not support it yet. Called from three places: by
+#' [validate_config()], so for every [read_config()]; by [build_electron_app()];
+#' and by `build_multi_app()`. The two build functions take a configuration
+#' list that may not have come through [read_config()], and check it before
+#' any output is deleted. [export()] has already read the configuration, so
+#' it muffles the second `http://` warning from its build call.
+#'
+#' @param config List. The configuration, or `NULL`.
+#' @return `config`, invisibly. Aborts with class
+#'   `shinyelectron_invalid_update_url` or
+#'   `shinyelectron_unsupported_update_provider`, and warns with class
+#'   `shinyelectron_insecure_update_url`.
+#' @keywords internal
+check_update_settings <- function(config) {
+  updates <- config$updates
+  if (!isTRUE(updates$enabled)) {
+    return(invisible(config))
+  }
+  if (identical(updates$provider, "generic")) {
+    check_generic_update_url(updates$generic$url)
+  } else if (identical(updates$provider, "s3")) {
+    cli::cli_abort(c(
+      "The {.val s3} update provider is not supported yet.",
+      "i" = "Set {.field updates.provider} to {.val github} or {.val generic}, or turn updates off."
+    ), class = "shinyelectron_unsupported_update_provider")
+  }
+  invisible(config)
+}
+
+#' Run a build call without repeating the `http://` address warning
+#'
+#' [export()] wraps its call to [build_electron_app()] or `build_multi_app()`
+#' in this, since its [read_config()] has already given the warning. Only
+#' that warning class is muffled.
+#'
+#' @param expr The build call.
+#' @return The value of `expr`.
+#' @keywords internal
+without_repeated_update_url_warning <- function(expr) {
+  withCallingHandlers(
+    expr,
+    shinyelectron_insecure_update_url = function(w) invokeRestart("muffleWarning")
+  )
 }

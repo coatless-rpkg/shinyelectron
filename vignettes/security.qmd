@@ -39,7 +39,7 @@ Three places things can go wrong, and the rest of this guide walks through each 
 2. **Your Shiny code.** Whatever your app can read or run, a determined user can probably get it to read or run something else. A few habits cover most of it.
 3. **How the app reaches your users.** Unsigned downloads, plain-HTTP update channels, and passwords baked into the bundle are the classic ways a release goes wrong.
 
-Two related topics live in their own guides: [code signing](code-signing.html) and [auto-updates](auto-updates.html), which rely on signed builds to work.
+Two related topics live in their own guides: [code signing](code-signing.html) and [auto-updates](auto-updates.html), where signing is what lets an app check who published an update.
 
 ## Two processes, one trust boundary
 
@@ -260,9 +260,9 @@ Containers buy isolation, not invulnerability. Mount only what you must, keep th
 
 Two release-time concerns. Each has its own vignette; the rules of thumb live here.
 
-**Sign your production builds.** Unsigned macOS apps trip Gatekeeper, unsigned Windows installers trip SmartScreen, and unsigned anything cannot use `electron-updater`. See [Code Signing and Distribution](code-signing.html).
+**Sign your production builds.** Unsigned macOS apps trip Gatekeeper, unsigned Windows installers trip SmartScreen, and an unsigned Windows app installs whatever its update address serves, without checking who published it. See [Code Signing and Distribution](code-signing.html).
 
-**Serve update manifests over HTTPS.** `electron-updater` verifies the signature on each downloaded artifact, but the manifest that points it at the artifact must reach the user untampered. Plain HTTP lets an attacker swap that manifest. See [Auto Updates](auto-updates.html).
+**Serve update manifests over HTTPS.** `electron-updater` checks each download against the checksum in the manifest that names it, so the manifest must reach the user untampered. Plain HTTP lets an attacker swap that manifest. See [Auto Updates](auto-updates.html).
 
 ## What not to do
 
