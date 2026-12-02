@@ -7,11 +7,17 @@ const path = require('path');
 const {
   waitForServer, startupTimeoutMs, formatSeconds, startSupersededError, logDebug
 } = require('./utils');
+const { containerStatsArgs, parseContainerStats } = require('./resource-usage');
 
 class ContainerBackend extends EventEmitter {
   constructor() {
     super();
     this.containerId = null;
+    // The container that answered as the server: set when it is ready,
+    // cleared by stop() and the next start(); see readUsage().
+    this.servingContainerId = null;
+    // The server's row in Help > Resource Usage.
+    this.usageLabel = 'Container';
     this.containerEngine = null;
     this.containerHost = null;
     // Teardowns already started, by container ID; see removeContainer().
@@ -354,6 +360,8 @@ class ContainerBackend extends EventEmitter {
     const throwIfSuperseded = () => {
       if (superseded()) throw startSupersededError();
     };
+    // Nothing is serving for this start until its own container is ready.
+    this.servingContainerId = null;
 
     // Note: do NOT removeAllListeners() here; it would wipe the main process's
     // 'status'/'error' subscribers. This backend registers no one-shot
@@ -572,6 +580,7 @@ class ContainerBackend extends EventEmitter {
             }
             logProc.kill();
             logDebug(`Container server ready on http://localhost:${hostPort}`);
+            this.servingContainerId = containerId;
             this.emit('status', { phase: 'server_ready', message: 'Container ready' });
             settle(resolve, { port: hostPort });
           })
@@ -681,6 +690,7 @@ class ContainerBackend extends EventEmitter {
    */
   stop() {
     const token = ++this.startToken;
+    this.servingContainerId = null;
     if (this.containerId && this.containerEngine) {
       const id = this.containerId;
       const engine = this.containerEngine;
@@ -707,6 +717,35 @@ class ContainerBackend extends EventEmitter {
       this.emit('status', { phase: 'app_exit', message: 'Shutting down...' });
       return Promise.resolve();
     }
+  }
+
+  /**
+   * CPU and memory of the container, from the engine's own stats, for
+   * Help > Resource Usage.
+   * @param {object} reader - A process reader from resource-usage.js. The
+   *   stats command runs through its run(), which gives up after a fixed time.
+   * @returns {Promise<?{cpuPercent?: number, cpuSeconds?: Object<string, number>, memoryBytes: number}>}
+   *   Null, without calling the engine, unless the container that became
+   *   ready is still the current one. Null too when that container is no
+   *   longer serving by the time the engine answers or fails, which takes a
+   *   second or two, and for an answer that is not a reading, such as the one
+   *   for a container that has stopped on its own. Rejects when the engine
+   *   fails while the container is still serving.
+   */
+  async readUsage(reader) {
+    const id = this.servingContainerId;
+    if (!id || id !== this.containerId) return null;
+    const engine = this.containerEngine;
+    let stdout;
+    try {
+      stdout = await reader.run(engine, containerStatsArgs(engine, id), { env: this.getContainerEnv() });
+    } catch (err) {
+      // A stats call in flight when stop() removed the container fails too.
+      if (this.servingContainerId !== id) return null;
+      throw err;
+    }
+    if (this.servingContainerId !== id) return null;
+    return parseContainerStats(stdout);
   }
 }
 

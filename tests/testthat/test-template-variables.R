@@ -1072,3 +1072,22 @@ test_that("process_templates() checks the tray icon for the target platforms", {
     "linux", class = "shinyelectron_tray_icon_unsupported"
   )
 })
+
+test_that("usage.html keeps the lifecycle page's policy and only listens for readings", {
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.which("node")), "Node.js not available")
+  out <- render_html_pages()
+  csp <- function(page) {
+    html <- read_text(file.path(out, page))
+    regmatches(html, regexpr('<meta http-equiv="Content-Security-Policy"[^>]*>', html))
+  }
+  expect_length(csp("usage.html"), 1)
+  expect_equal(csp("usage.html"), csp("lifecycle.html"))
+  body <- script_bodies(read_text(file.path(out, "usage.html")))
+  expect_length(body, 1)
+  expect_match(body, "window.usage.onReading(", fixed = TRUE)
+  for (absent in c("window.lifecycle", "innerHTML")) expect_no_match(body, absent, fixed = TRUE)
+  script <- withr::local_tempfile(lines = body, fileext = ".js")
+  check <- processx::run("node", c("--check", script), error_on_status = FALSE)
+  expect_equal(check$status, 0L, info = check$stderr)
+})

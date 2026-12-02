@@ -105,6 +105,47 @@ test_that("the rendered shell checks who sends a control action", {
   expect_match(preload, "location.protocol === 'file:'", fixed = TRUE)
 })
 
+test_that("the preload hands readings to the shell's own pages only", {
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.which("node")), "Node.js not available")
+  preload <- file.path(dirname(render_main_js(default_config())), "preload.js")
+  # Load the preload under Node with a stand-in for electron, as a page at the
+  # given protocol would, and report what it exposed and subscribed to.
+  runner <- withr::local_tempfile(fileext = ".js", lines = c(
+    "const Module = require('module');",
+    "const seen = { exposed: [], channels: [] };",
+    "const electron = {",
+    "  contextBridge: { exposeInMainWorld: (name, api) => {",
+    "    seen.exposed.push(name);",
+    "    if (name === 'usage') {",
+    "      seen.members = Object.keys(api);",
+    "      api.onReading((...args) => { seen.received = args; });",
+    "    }",
+    "  } },",
+    "  ipcRenderer: { on: (channel, handler) => {",
+    "    seen.channels.push(channel);",
+    "    handler({ marker: 'ipc-event' }, { marker: 'view' });",
+    "  }, send: () => {} }",
+    "};",
+    "const load = Module._load;",
+    "Module._load = function (request, ...rest) {",
+    "  return request === 'electron' ? electron : load.call(this, request, ...rest);",
+    "};",
+    "globalThis.location = { protocol: process.argv[3] };",
+    "require(process.argv[2]);",
+    "process.stdout.write(JSON.stringify(seen));"
+  ))
+  seen <- function(protocol) {
+    jsonlite::fromJSON(processx::run("node", c(runner, preload, protocol))$stdout)
+  }
+  expect_length(seen("http:")$exposed, 0)
+  file_page <- seen("file:")
+  expect_setequal(file_page$exposed, c("lifecycle", "usage"))
+  expect_equal(file_page$channels, "usage-reading")
+  expect_equal(file_page$members, "onReading")
+  expect_equal(file_page$received$marker, "view")
+})
+
 test_that("the rendered shell grants permissions by the page the window shows", {
   skip_on_cran()
   for (multi in c(TRUE, FALSE)) {
@@ -174,4 +215,52 @@ test_that("a suite goes back to the launcher through one function", {
     expect_equal(lengths(regmatches(main, gregexpr("backToLauncher()", main, fixed = TRUE))), 3L,
                  info = label)
   }
+})
+
+test_that("Help offers Resource Usage right after View Logs in both templates", {
+  skip_on_cran()
+  for (template in c("default", "minimal")) for (multi in c(TRUE, FALSE)) {
+    cfg <- default_config()
+    cfg$menu$template <- template
+    main_js <- render_main_js(cfg, is_multi_app = multi)
+    main <- paste(readLines(main_js), collapse = "\n")
+    label <- paste("template =", template, "multi-app =", multi)
+    expect_match(main, paste0("shell\\.openPath\\(logDir\\);\\s*\\}\\s*\\},\\s*\\{\\s*id: 'resource-usage',",
+                              "\\s*label: 'Resource Usage',\\s*click: \\(\\) => showUsageWindow\\(\\)"), info = label)
+    expect_equal(lengths(regmatches(main, gregexpr("id: 'resource-usage'", main, fixed = TRUE))), 1L,
+                 info = label)
+    if (nzchar(Sys.which("node"))) expect_equal(node_check(main_js)$status, 0, info = label)
+  }
+  cfg <- default_config()
+  cfg$menu$enabled <- FALSE
+  if (nzchar(Sys.which("node"))) expect_equal(node_check(render_main_js(cfg))$status, 0)
+})
+
+test_that("the usage window is a shell page that samples only while open", {
+  skip_on_cran()
+  main <- paste(readLines(render_main_js(default_config())), collapse = "\n")
+  for (wiring in c("require('./backends/resource-usage')",
+                   "['lifecycle.html', 'launcher.html', 'usage.html'].map(shellPageUrl)",
+                   ".loadURL(shellPageUrl('usage.html'))", "guardContents(win.webContents)",
+                   "once('did-finish-load', () => sampler.start())",
+                   "usage.shellReading(app.getAppMetrics(), own === pagePid(mainWindow) ? null : own)",
+                   "currentServer: () => (appsManifest && !lastSelectedAppId ? null : currentBackend)",
+                   "win.webContents.send('usage-reading', view)",
+                   "win.webContents.on('render-process-gone'")) {
+    expect_match(main, wiring, fixed = TRUE, info = wiring)
+  }
+  # The App window row leaves out the usage window's own page, and looking up
+  # a page's process cannot throw, even for a window that is gone.
+  expect_match(main, "readShell: \\(\\) => \\{\\s*const own = pagePid\\(win\\);")
+  expect_match(main, paste0("function pagePid\\(w\\) \\{\\s*try \\{\\s*",
+                            "if \\(!w \\|\\| w\\.isDestroyed\\(\\) \\|\\| w\\.webContents\\.isDestroyed\\(\\)\\) return null;\\s*",
+                            "return w\\.webContents\\.getOSProcessId\\(\\);\\s*",
+                            "\\} catch \\{\\s*return null;\\s*\\}"))
+  expect_match(main, "win\\.on\\('closed', \\(\\) => \\{[^}]*sampler\\.stop\\(\\)")
+  expect_match(main, "mainWindow\\.on\\('closed', \\(\\) => \\{[^}]*usageWindow\\.close\\(\\)")
+  # A window whose setup threw part-way is not kept for the next click.
+  expect_match(main, "function showUsageWindow\\(\\) \\{\\s*let win = null;\\s*try \\{")
+  expect_match(main, paste0("\\} catch \\(err\\) \\{\\s*log\\('error', 'Could not open Resource Usage:'[^}]*",
+                            "if \\(win && !win\\.isDestroyed\\(\\)\\) win\\.destroy\\(\\);\\s*",
+                            "if \\(usageWindow === win\\) usageWindow = null;\\s*\\}"))
 })

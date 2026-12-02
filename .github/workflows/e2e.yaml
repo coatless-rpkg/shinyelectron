@@ -60,9 +60,16 @@ jobs:
         working-directory: e2e-tests
         run: npm ci
 
+      # The JavaScript unit tests again, here because only Windows runs the
+      # real PowerShell helper. Quoted so Node expands the pattern, which
+      # PowerShell would not.
+      - name: Run the JavaScript unit tests
+        run: node --test "tests/js/*.test.js"
+
       - name: Run the end-to-end specs
+        if: ${{ !cancelled() }}
         working-directory: e2e-tests
-        run: npx playwright test hardening error-recovery multi-app-launcher single-app --workers=1
+        run: npx playwright test hardening error-recovery multi-app-launcher single-app resource-usage --workers=1
 
       - name: Keep the failure reports
         if: failure()

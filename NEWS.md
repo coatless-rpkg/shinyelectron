@@ -76,6 +76,9 @@
   its server to start. The default is three minutes, up from one minute for R
   and Python apps and two for containers (#29).
 
+* Help > Resource Usage opens a window with the app's uptime and the CPU and
+  memory used by its window and by its R or Python server or container.
+
 ## Minor improvements and fixes
 
 * `export()` and `app_check()` now warn when the Electron version an app will

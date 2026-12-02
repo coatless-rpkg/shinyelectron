@@ -477,6 +477,14 @@ Cause: the process that draws the window ended, for example because the page ran
 
 Fix: click Retry. When the server still answers, the app comes back from that server without restarting it, and the page starts over as it would after a reload. When the server does not answer within two seconds, because it stopped as well or is still busy with work for the page that crashed, Retry stops it and starts a new one. If the window keeps stopping with `Reason: oom`, the page is running out of memory, often from drawing a very large table or plot at once. If the error screen itself cannot load, the window stays blank and the log records `[renderer] The recovery screen could not be shown`; quit and start the app again.
 
+### The app feels slow
+
+Symptom: the app is slow to respond, or the computer's fan runs while the app is open.
+
+Cause: the window or the app's server is busy, or holds more and more memory. Help > Resource Usage shows which. It lists the CPU and memory used by the App window and by the R or Python server or container, and refreshes every 2 seconds. CPU reads as it does in Activity Monitor or `top`: 100 % is one full core, so work on several cores reads above 100 %.
+
+Fix: keep Resource Usage open while you use the app. A busy App window points at the page, often a very large table or plot drawn at once. A busy server row points at the app's R or Python code. Memory that keeps growing means the app holds data it no longer needs. A server row that reads "not running" means the server is starting or has stopped. It also reads "not running" while a first launch installs packages, when the computer is busy but the server has not started yet. A server row that reads "unavailable" means the server may be running, but its usage could not be measured on this machine. The app log (Help > View Logs) records why, as `[usage] Could not read resource usage: <reason>`. A shinylive app has no server row, since R or Python runs inside the window.
+
 ### Opening the app again does not open a second window
 
 Symptom: launching the app while it is already running brings the existing window forward, or does nothing visible if the first copy is still starting.

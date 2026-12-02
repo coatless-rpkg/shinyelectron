@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+  <title>Resource Usage</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #ffffff;
+      color: #1e293b;
+      padding: 16px 20px;
+      font-size: 13px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      user-select: none;
+    }
+    h1 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .uptime { color: #64748b; margin-bottom: 12px; }
+    .uptime #uptime { color: #1e293b; font-variant-numeric: tabular-nums; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 5px 0; font-weight: 400; }
+    thead th { color: #64748b; font-size: 12px; border-bottom: 1px solid #e2e8f0; }
+    th.label, thead th:first-child { text-align: left; }
+    td, thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody th.label { color: #1e293b; }
+    [data-row="total"] th, [data-row="total"] td { border-top: 1px solid #e2e8f0; font-weight: 600; }
+    .visually-hidden {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+    }
+    .note { color: #64748b; font-size: 11px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Resource Usage</h1>
+  <p class="uptime"><span>Uptime</span> <span id="uptime">...</span></p>
+  <table>
+    <thead>
+      <tr><th scope="col"><span class="visually-hidden">Process</span></th><th scope="col">CPU</th><th scope="col">Memory</th></tr>
+    </thead>
+    <tbody id="rows">
+      <tr data-row="measuring"><th class="label" scope="row">Measuring...</th><td class="cpu"></td><td class="memory"></td></tr>
+    </tbody>
+  </table>
+  <p class="note">Refreshes every 2 seconds</p>
+
+  <script>
+    if (window.usage) {
+      var text = function(value) { return value === undefined || value === null ? '' : String(value); };
+      window.usage.onReading(function(view) {
+        if (view === null || typeof view !== 'object') return;
+        var fresh = [];
+        (Array.isArray(view.rows) ? view.rows : []).forEach(function(row) {
+          if (row === null || typeof row !== 'object') return;
+          var tr = document.createElement('tr');
+          tr.setAttribute('data-row', text(row.key));
+          var label = document.createElement('th');
+          label.className = 'label';
+          label.setAttribute('scope', 'row');
+          label.textContent = text(row.label);
+          var cpu = document.createElement('td');
+          cpu.className = 'cpu';
+          cpu.textContent = text(row.cpu);
+          var memory = document.createElement('td');
+          memory.className = 'memory';
+          memory.textContent = text(row.memory);
+          tr.appendChild(label);
+          tr.appendChild(cpu);
+          tr.appendChild(memory);
+          fresh.push(tr);
+        });
+        document.getElementById('uptime').textContent = text(view.uptime);
+        var rows = document.getElementById('rows');
+        rows.replaceChildren.apply(rows, fresh);
+      });
+    }
+  </script>
+</body>
+</html>

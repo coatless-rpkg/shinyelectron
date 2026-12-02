@@ -120,7 +120,7 @@ generate_package_json <- function(app_slug, app_version, backend, config,
   }
 
   # Files to include
-  files <- c("main.js", "lifecycle.html", "preload.js",
+  files <- c("main.js", "lifecycle.html", "usage.html", "preload.js",
              "src/**/*", "assets/**/*", "node_modules/**/*", "backends/**/*",
              "dockerfiles/**/*", "runtime/**/*")
   if (is_multi_app) {

@@ -234,8 +234,9 @@ test_that("package.json and main.js name the icon file the build copies", {
       matches <- regmatches(main, regexec(pattern, main))
       vapply(Filter(length, matches), `[`, character(1), 2)
     }
+    # The main window and the Help > Resource Usage window
     window_icon <- loaded("icon: path\\.join")
-    expect_length(window_icon, 1)
+    expect_length(window_icon, 2)
     expect_contains(copied, window_icon)
     tray_icon <- loaded("createFromPath\\(path\\.join")
     expect_length(tray_icon, 1)
@@ -243,7 +244,7 @@ test_that("package.json and main.js name the icon file the build copies", {
   }
 })
 
-test_that("generate_package_json includes lifecycle.html and preload.js in files", {
+test_that("generate_package_json includes the shell pages and preload.js in files", {
   result <- generate_package_json(
     app_slug = "my-app",
     app_version = "1.0.0",
@@ -253,6 +254,7 @@ test_that("generate_package_json includes lifecycle.html and preload.js in files
   parsed <- jsonlite::fromJSON(result, simplifyVector = FALSE)
 
   expect_true("lifecycle.html" %in% parsed$build$files)
+  expect_true("usage.html" %in% parsed$build$files)
   expect_true("preload.js" %in% parsed$build$files)
 })
 
