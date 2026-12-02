@@ -147,8 +147,9 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     # real URL rather than on the value itself.
     has_help_url = is_nonempty_string(config$menu$help_url),
 
-    # Auto-updates
-    updates_enabled = config$updates$enabled %||% SHINYELECTRON_DEFAULTS$updates$enabled,
+    # Auto-updates. isTRUE() is the test generate_package_json() uses to add
+    # the updater dependency, so main.js loads the updater only when it ships.
+    updates_enabled = isTRUE(config$updates$enabled),
     update_provider = config$updates$provider %||% SHINYELECTRON_DEFAULTS$updates$provider,
     check_on_startup = config$updates$check_on_startup %||% SHINYELECTRON_DEFAULTS$updates$check_on_startup,
     auto_download = config$updates$auto_download %||% SHINYELECTRON_DEFAULTS$updates$auto_download,

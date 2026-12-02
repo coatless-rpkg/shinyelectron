@@ -738,6 +738,8 @@ The `installer` settings are stricter. `one_click`, `allow_to_change_installatio
 
 `dependencies.r.prune` is stricter. A quoted `"true"` or `"false"` is read as the matching value with a warning, but any other value stops the build with an error before anything is downloaded, because falling back to the default could remove files you meant to keep.
 
+Every other setting that takes `true` or `false`, such as `updates.enabled` or `tray.enabled`, stops the build with an error that names the setting when it holds anything else. That includes a quoted `"yes"` or `"false"`, which could otherwise turn on only part of a feature, so write these values without quotes.
+
 `app.homepage` is stricter: a value that is not an `http://` or `https://` URL stops the build, because the About dialog opens it in the browser. So is a `$` in the app name, `app.description`, `app.author`, or `app.copyright` when the build includes Windows, because the Windows installer cannot hold one; for other platforms it only warns.
 
 With `updates.enabled: true` and `updates.provider: generic`, a missing `updates.generic.url`, or one that is not an `http://` or `https://` address, stops the build. So does an address holding a backslash, a space or a control character. An `http://` address warns unless the host is `localhost` or `127.0.0.1`, because anyone on the network could change what the app downloads. With updates on, `updates.provider: s3` also stops the build, since S3 is not supported yet. See [Auto Updates](auto-updates.html).

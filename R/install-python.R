@@ -114,7 +114,8 @@ python_resolve_pbs <- function(version = "latest") {
       }
       if (length(found) > 0L) {
         versions <- numeric_version(vapply(found, `[[`, character(1), "version"))
-        return(found[[which.max(versions)]])
+        # order(), not which.max(): R 4.5 cannot coerce a version to a number.
+        return(found[[order(versions, decreasing = TRUE)[[1L]]]])
       }
     }
     NULL

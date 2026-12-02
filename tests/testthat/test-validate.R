@@ -310,6 +310,149 @@ test_that("a quoted one_click warns once and still builds a wizard", {
   expect_equal(parsed$build$nsis, list(oneClick = FALSE))
 })
 
+# --- validate_config: settings that take only true or false ---
+
+# The settings config_flag() reads instead, with its own rules and classes.
+flag_settings <- c(
+  "installer.one_click", "installer.allow_to_change_installation_directory",
+  "installer.per_machine", "dependencies.r.prune"
+)
+
+# A configuration that holds `value` at the dotted `path`.
+config_with <- function(path, value) {
+  keys <- strsplit(path, ".", fixed = TRUE)[[1]]
+  Reduce(function(inner, key) stats::setNames(list(inner), key), rev(keys), value)
+}
+
+# The dotted paths of the single logical values in a nested list.
+logical_leaves <- function(x, path = character(0)) {
+  if (is.logical(x) && length(x) == 1L) return(paste(path, collapse = "."))
+  if (!is_named_list(x)) return(character(0))
+  leaves <- lapply(names(x), function(name) logical_leaves(x[[name]], c(path, name)))
+  as.character(unlist(leaves))
+}
+
+# Write the init_config() template into `dir` with every commented-out
+# setting switched on, and return the path of the file.
+write_full_template <- function(dir) {
+  init_config(dir, app_name = "Demo", overwrite = TRUE, verbose = FALSE)
+  path <- file.path(dir, CONFIG_FILENAME)
+  writeLines(
+    sub('^(\\s*)# (\\s*)([a-z_]+:|"[^"]*":|- )', "\\1\\2\\3", readLines(path)),
+    path
+  )
+  path
+}
+
+test_that("read_config stops on a quoted yes for updates.enabled", {
+  tmp <- withr::local_tempdir()
+  config_path <- file.path(tmp, "_shinyelectron.yml")
+
+  writeLines(c("updates:", "  enabled: \"yes\""), config_path)
+  err <- expect_error(read_config(tmp),
+                      class = "shinyelectron_invalid_logical_setting")
+  expect_match(conditionMessage(err), "updates.enabled", fixed = TRUE)
+  expect_match(conditionMessage(err), "not the string \"yes\"", fixed = TRUE)
+  expect_match(conditionMessage(err), "without quotes: `enabled: true`",
+               fixed = TRUE)
+
+  # Without the quotes YAML reads yes as true.
+  writeLines(c("updates:", "  enabled: yes"), config_path)
+  expect_true(read_config(tmp)$updates$enabled)
+})
+
+test_that("a quoted false no longer turns a setting on", {
+  tmp <- withr::local_tempdir()
+  writeLines(c("tray:", "  enabled: \"false\""),
+             file.path(tmp, "_shinyelectron.yml"))
+  err <- expect_error(read_config(tmp),
+                      class = "shinyelectron_invalid_logical_setting")
+  expect_match(conditionMessage(err), "tray.enabled", fixed = TRUE)
+  expect_match(conditionMessage(err), "without quotes: `enabled: false`",
+               fixed = TRUE)
+})
+
+test_that("validate_config stops on every kind of value that is not true or false", {
+  held <- function(value) {
+    err <- expect_error(
+      validate_config(config_with("menu.enabled", value)),
+      "menu.enabled", fixed = TRUE,
+      class = "shinyelectron_invalid_logical_setting"
+    )
+    conditionMessage(err)
+  }
+  expect_match(held("maybe"), "not the string \"maybe\"", fixed = TRUE)
+  expect_match(held(""), "not the string \"\"", fixed = TRUE)
+  expect_match(held(1), "not the number 1", fixed = TRUE)
+  expect_match(held(0L), "not the number 0", fixed = TRUE)
+  expect_match(held(NA), "not `NA`", fixed = TRUE)
+  expect_match(held(NA_character_), "not a character `NA`", fixed = TRUE)
+  expect_match(held(c(TRUE, FALSE)), "not a logical vector", fixed = TRUE)
+  expect_match(held(list(TRUE)), "not a list", fixed = TRUE)
+  expect_match(held(list(value = TRUE)), "not a list", fixed = TRUE)
+
+  # A quoted word for true or false, in any case, needs only its quotes
+  # removed. Any other value gets both spellings.
+  expect_match(held(" No "), "without quotes: `enabled: false`", fixed = TRUE)
+  expect_match(held("On"), "without quotes: `enabled: true`", fixed = TRUE)
+  expect_match(held("maybe"), "`enabled: true` or `enabled: false`", fixed = TRUE)
+})
+
+test_that("validate_config checks every setting that takes only true or false", {
+  expect_contains(LOGICAL_SETTINGS, c("updates.enabled", "tray.enabled"))
+  for (setting in LOGICAL_SETTINGS) {
+    expect_error(validate_config(config_with(setting, "yes")),
+                 setting, fixed = TRUE,
+                 class = "shinyelectron_invalid_logical_setting")
+    for (value in c(TRUE, FALSE)) {
+      cfg <- config_with(setting, value)
+      expect_no_warning(out <- validate_config(cfg))
+      expect_identical(out, cfg, info = setting)
+    }
+  }
+})
+
+test_that("validate_config accepts a true/false setting that is absent", {
+  expect_no_error(validate_config(list()))
+  expect_no_error(validate_config(list(updates = list(provider = "github"))))
+  expect_no_error(validate_config(list(updates = list(enabled = NULL))))
+  # A section that is not a map holds no setting to check.
+  expect_no_error(check_logical_settings(list(tray = "yes")))
+})
+
+test_that("every true/false setting in the defaults and the template is checked", {
+  # A new true/false default belongs in LOGICAL_SETTINGS, unless config_flag()
+  # reads it.
+  expect_setequal(
+    logical_leaves(default_config()),
+    c(LOGICAL_SETTINGS, "installer.one_click", "dependencies.r.prune")
+  )
+  expect_length(intersect(LOGICAL_SETTINGS, flag_settings), 0)
+
+  template <- yaml::read_yaml(write_full_template(withr::local_tempdir()))
+  in_template <- logical_leaves(template)
+  expect_contains(in_template, c("updates.enabled", "updates.github.private"))
+  expect_in(in_template, c(LOGICAL_SETTINGS, flag_settings))
+})
+
+test_that("the init_config() template and the bundled example configurations validate", {
+  dir <- withr::local_tempdir()
+  init_config(dir, app_name = "Demo", verbose = FALSE)
+  expect_no_error(read_config(dir))
+  write_full_template(dir)
+  expect_no_error(config <- read_config(dir))
+  expect_false(config$updates$enabled)
+  expect_true(config$container$pull_on_start)
+
+  examples <- list.files(system.file("demos", package = "shinyelectron"),
+                         pattern = "^_shinyelectron\\.yml$", recursive = TRUE,
+                         full.names = TRUE)
+  expect_gte(length(examples), 2)
+  for (path in examples) {
+    expect_no_error(read_config(dirname(path)))
+  }
+})
+
 # --- Windows installer license ---
 
 test_that("resolve_installer_license resolves the path against the app directory", {

@@ -322,7 +322,9 @@ merge_config_deep <- function(defaults, config) {
 #' `"false"` is used with a warning, but any other invalid value aborts, as
 #' does `installer.allow_to_change_installation_directory: true` without
 #' `installer.one_click: false`, because falling back to a default would
-#' build a different installer than the one requested.
+#' build a different installer than the one requested. The other settings
+#' that take only true or false abort on anything else, a quoted value
+#' included (see [check_logical_settings()]).
 #'
 #' @param config List of configuration values
 #' @return List of validated configuration
@@ -332,6 +334,10 @@ validate_config <- function(config) {
   valid_types <- SHINYELECTRON_DEFAULTS$valid_app_types
   valid_platforms <- SHINYELECTRON_DEFAULTS$valid_platforms
   valid_arch <- SHINYELECTRON_DEFAULTS$valid_architectures
+
+  # Stop on a true/false setting that holds anything else, before the checks
+  # below read one of them.
+  check_logical_settings(config)
 
   # Normalize legacy build.type values first (emits deprecation warning).
   if (!is.null(config$build$type) &&
@@ -618,6 +624,87 @@ validate_config <- function(config) {
   }
 
   config
+}
+
+#' Settings that take only true or false
+#'
+#' The dotted names of the settings [check_logical_settings()] checks. The
+#' Windows installer flags and `dependencies.r.prune` take only true or false
+#' as well, but are left out: [config_flag()] reads those, with its own rules.
+#'
+#' @keywords internal
+LOGICAL_SETTINGS <- c(
+  "splash.enabled",
+  "tray.enabled",
+  "tray.minimize_to_tray",
+  "tray.close_to_tray",
+  "menu.enabled",
+  "menu.show_dev_tools",
+  "updates.enabled",
+  "updates.check_on_startup",
+  "updates.auto_download",
+  "updates.auto_install",
+  "updates.github.private",
+  "container.pull_on_start",
+  "dependencies.auto_detect",
+  "signing.sign",
+  "signing.mac.notarize",
+  "signing.linux.gpg_sign",
+  "lifecycle.show_phase_details",
+  "lifecycle.error_show_logs",
+  "lifecycle.prompt_before_install",
+  "lifecycle.prompt_runtime_version"
+)
+
+#' Check the settings that take only true or false
+#'
+#' Stops when one of the [LOGICAL_SETTINGS] holds anything but a single
+#' `TRUE` or `FALSE`: a string, a number, `NA`, a vector longer than one, or a
+#' list. A quoted `"yes"` or `"false"` is not read as the value it spells,
+#' because the build reads these settings in more than one way: a template
+#' renders a section for any non-empty string, while `isTRUE()` is false for
+#' one, so a quoted value could turn on only part of a feature. A setting that
+#' is absent is fine.
+#'
+#' @param config List of configuration values.
+#' @return `config`, invisibly. Aborts with class
+#'   `shinyelectron_invalid_logical_setting`.
+#' @keywords internal
+check_logical_settings <- function(config) {
+  for (field in LOGICAL_SETTINGS) {
+    keys <- strsplit(field, ".", fixed = TRUE)[[1]]
+    value <- config
+    for (key in keys) {
+      value <- if (is.list(value)) value[[key]]
+    }
+    if (is.null(value) || isTRUE(value) || isFALSE(value)) next
+
+    is_single <- is.atomic(value) && length(value) == 1L && !is.na(value)
+    what <- if (is_single && is.character(value)) {
+      cli::format_inline("the string {.val {value}}")
+    } else if (is_single && is.numeric(value)) {
+      cli::format_inline("the number {.val {value}}")
+    } else {
+      cli::format_inline("{.obj_type_friendly {value}}")
+    }
+    # A quoted value that spells true or false needs only its quotes removed.
+    word <- if (is_single && is.character(value)) {
+      switch(tolower(trimws(value)),
+        "true" = , "yes" = , "on" = "true",
+        "false" = , "no" = , "off" = "false"
+      )
+    }
+    name <- keys[length(keys)]
+    cli::cli_abort(c(
+      "{.field {field}} must be {.code true} or {.code false}, not {what}.",
+      "i" = if (is.null(word)) {
+        "Write {.code {name}: true} or {.code {name}: false}, or leave the setting out."
+      } else {
+        "Write it without quotes: {.code {name}: {word}}."
+      }
+    ), class = "shinyelectron_invalid_logical_setting")
+  }
+  invisible(config)
 }
 
 #' Check a lifecycle timeout value

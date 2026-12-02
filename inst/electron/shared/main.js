@@ -147,6 +147,11 @@ function backToLauncher() {
     currentBackend.stop();
   }
   currentBackend = null;
+  // No app is open at the launcher, so closing the window there quits
+  // without asking, as on a fresh launch. Nothing else clears this: the
+  // backend's listeners are gone before it stops, and the shared shinylive
+  // server keeps running.
+  serverRunning = false;
   crashedAppUrl = null;
   lastSelectedAppId = null;
   if (mainWindow) loadShellPage('launcher.html');
@@ -1158,6 +1163,9 @@ function createWindow() {
     };
 
     if (sharedShinyliveServer && sharedShinylivePort) {
+      // The server is already up and reports nothing more, so note here that
+      // an app is open again: leaving for the launcher cleared it.
+      serverRunning = true;
       navigate();
       return;
     }

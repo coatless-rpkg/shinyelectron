@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { buildApp, launchApp, createMultiAppProject } = require('./helpers');
+const { buildApp, launchApp, createMultiAppProject, shinyliveAvailable } = require('./helpers');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,39 +9,169 @@ const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-multi');
 const PROJECT_DIR = path.join(TMP_DIR, 'project');
 const BUILD_DIR = path.join(TMP_DIR, 'build');
 
+// The two simple apps of every suite built here.
+const SUITE_APPS = [
+  {
+    id: 'app-alpha',
+    name: 'Alpha App',
+    description: 'First test app',
+    code: `
+      library(shiny)
+      shinyApp(
+        ui = fluidPage(h1("Alpha", id = "app-title")),
+        server = function(input, output) {}
+      )
+    `,
+  },
+  {
+    id: 'app-beta',
+    name: 'Beta App',
+    description: 'Second test app',
+    code: `
+      library(shiny)
+      shinyApp(
+        ui = fluidPage(h1("Beta", id = "app-title")),
+        server = function(input, output) {}
+      )
+    `,
+  },
+];
+
+const QUIT_QUESTION = 'Are you sure you want to quit?';
+
+// Replace the question the shell asks before it quits, in the main process.
+// Each time the shell asks, the question is recorded and answered Cancel, so
+// an app that asked stays open.
+async function recordQuitQuestions(electronApp) {
+  await electronApp.evaluate(({ dialog }) => {
+    globalThis.quitQuestions = [];
+    dialog.showMessageBoxSync = (...args) => {
+      globalThis.quitQuestions.push(args[args.length - 1].message);
+      return 1;
+    };
+  });
+}
+
+const quitQuestions = (electronApp) => electronApp.evaluate(() => globalThis.quitQuestions);
+
+// Answer Quit to the question from here on, so that the app can close.
+async function answerQuit(electronApp) {
+  await electronApp.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 0;
+  }).catch(() => { /* the app has already exited */ });
+}
+
+// Close the main window, as its close button does, and say what followed:
+// 'quit' when the app exited, or 'asked' when the shell asked whether to quit.
+// Needs recordQuitQuestions(), whose Cancel keeps an app that asked open.
+async function closeMainWindow(electronApp) {
+  const before = (await quitQuestions(electronApp)).length;
+  let exited = false;
+  electronApp.once('close', () => { exited = true; });
+  // The app can be gone before this call returns.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+    .catch(() => {});
+  const outcome = async () => {
+    if (exited) return 'quit';
+    const asked = await quitQuestions(electronApp).then((all) => all.length, () => before);
+    return asked > before ? 'asked' : 'open';
+  };
+  await expect.poll(outcome, { timeout: 15000 }).not.toBe('open');
+  return outcome();
+}
+
+// Pick the app on a launcher card and wait until the window has drawn it.
+// Waiting for the address alone is not enough: the first time a shinylive app
+// is shown, its page reloads itself once its service worker is ready, and a
+// reload that starts after Back to Launcher puts the app back.
+async function openApp(window, card, appUrl, appTitle) {
+  await window.waitForSelector('.app-card', { timeout: 10000 });
+  await window.locator('.app-card').nth(card).click();
+  await window.waitForURL(appUrl, { timeout: 120000 });
+  await appTitle(window).waitFor({ timeout: 120000 });
+}
+
+// Apps > Back to Launcher, as picked from the menu. Playwright cannot click a
+// native menu, so the main process clicks the item.
+async function backToLauncher(electronApp, window) {
+  await electronApp.evaluate(({ Menu }) => {
+    const find = (items) => {
+      for (const item of items) {
+        if (item.label === 'Back to Launcher') return item;
+        const inner = item.submenu && find(item.submenu.items);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    find(Menu.getApplicationMenu().items).click();
+  });
+  await window.waitForURL(/launcher\.html$/, { timeout: 15000 });
+  await window.waitForSelector('.app-card', { timeout: 10000 });
+}
+
+/**
+ * The tests of the question the shell asks before it quits, which a suite of
+ * native apps and a suite of shinylive apps share.
+ * @param {object} suite
+ * @param {() => import('@playwright/test').ElectronApplication} suite.app - The launched app.
+ * @param {() => void} suite.exited - Called once the app has exited, so that
+ *   nothing tries to close it again.
+ * @param {RegExp} suite.appUrl - Matches the address of an open app.
+ * @param {(window: import('@playwright/test').Page) => import('@playwright/test').Locator} suite.appTitle -
+ *   The title of an open app, there once the app is drawn.
+ * @param {boolean} suite.sharedServer - Whether every app is served from one
+ *   server that keeps running at the launcher, as shinylive apps are.
+ */
+function quitQuestionTests({ app, exited, appUrl, appTitle, sharedServer }) {
+  test('closing a fresh launcher quits without asking', async () => {
+    const window = await app().firstWindow();
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+    await recordQuitQuestions(app());
+
+    expect(await closeMainWindow(app())).toBe('quit');
+    exited();
+  });
+
+  test('closing the launcher after leaving an app quits without asking', async () => {
+    const window = await app().firstWindow();
+    await recordQuitQuestions(app());
+    await openApp(window, 0, appUrl, appTitle);
+    await backToLauncher(app(), window);
+
+    expect(await closeMainWindow(app())).toBe('quit');
+    exited();
+  });
+
+  test('closing inside an app asks, on the first visit and on a later one', async () => {
+    const window = await app().firstWindow();
+    await recordQuitQuestions(app());
+
+    await openApp(window, 0, appUrl, appTitle);
+    const firstOrigin = new URL(window.url()).origin;
+    expect(await closeMainWindow(app())).toBe('asked');
+    expect(await quitQuestions(app())).toEqual([QUIT_QUESTION]);
+
+    await backToLauncher(app(), window);
+    await openApp(window, 1, appUrl, appTitle);
+    if (sharedServer) {
+      // The server outlived the launcher, so it starts nothing and reports
+      // nothing on this visit.
+      expect(new URL(window.url()).origin).toBe(firstOrigin);
+    }
+    expect(await closeMainWindow(app())).toBe('asked');
+    expect(await quitQuestions(app())).toEqual([QUIT_QUESTION, QUIT_QUESTION]);
+    expect(window.url()).toMatch(appUrl);
+  });
+}
+
 test.describe('Multi-App Launcher - r-shiny system', () => {
-  /** @type {import('@playwright/test').ElectronApplication} */
-  let electronApp;
+  /** @type {import('@playwright/test').ElectronApplication | null} */
+  let electronApp = null;
   let electronDir;
 
   test.beforeAll(async () => {
     // Create a multi-app project with two simple apps
-    createMultiAppProject(PROJECT_DIR, [
-      {
-        id: 'app-alpha',
-        name: 'Alpha App',
-        description: 'First test app',
-        code: `
-          library(shiny)
-          shinyApp(
-            ui = fluidPage(h1("Alpha", id = "app-title")),
-            server = function(input, output) {}
-          )
-        `,
-      },
-      {
-        id: 'app-beta',
-        name: 'Beta App',
-        description: 'Second test app',
-        code: `
-          library(shiny)
-          shinyApp(
-            ui = fluidPage(h1("Beta", id = "app-title")),
-            server = function(input, output) {}
-          )
-        `,
-      },
-    ]);
+    createMultiAppProject(PROJECT_DIR, SUITE_APPS);
 
     // Build the multi-app Electron app
     electronDir = buildApp({
@@ -58,8 +188,11 @@ test.describe('Multi-App Launcher - r-shiny system', () => {
 
   test.afterEach(async () => {
     if (electronApp) {
+      // The quit question tests answer Cancel, which would keep the app open.
+      await answerQuit(electronApp);
       await electronApp.close();
     }
+    electronApp = null;
   });
 
   test.afterAll(() => {
@@ -134,5 +267,72 @@ test.describe('Multi-App Launcher - r-shiny system', () => {
     // Should show first letter of app name
     expect(iconTexts).toContain('A');
     expect(iconTexts).toContain('B');
+  });
+
+  test.describe('the quit question', () => {
+    // Two R servers start in turn in the longest of these.
+    test.setTimeout(120000);
+
+    quitQuestionTests({
+      app: () => electronApp,
+      exited: () => { electronApp = null; },
+      appUrl: /^http:\/\/localhost:\d+/,
+      appTitle: (window) => window.locator('#app-title'),
+      sharedServer: false,
+    });
+  });
+});
+
+test.describe('Multi-App Launcher - r-shiny shinylive', () => {
+  // Shinylive conversion and webR startup can be slow
+  test.setTimeout(180000);
+
+  const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-multi-shinylive');
+  const PROJECT_DIR = path.join(TMP_DIR, 'project');
+  const BUILD_DIR = path.join(TMP_DIR, 'build');
+
+  /** @type {import('@playwright/test').ElectronApplication | null} */
+  let electronApp = null;
+  let electronDir;
+
+  test.beforeAll(async () => {
+    test.skip(!shinyliveAvailable(), 'The shinylive R package is not installed');
+
+    createMultiAppProject(PROJECT_DIR, SUITE_APPS);
+
+    // The argument takes the place of the strategy in the project's file.
+    electronDir = buildApp({
+      appdir: PROJECT_DIR,
+      destdir: BUILD_DIR,
+      app_type: 'r-shiny',
+      runtime_strategy: 'shinylive',
+    });
+  });
+
+  test.beforeEach(async () => {
+    electronApp = await launchApp(electronDir);
+  });
+
+  test.afterEach(async () => {
+    if (electronApp) {
+      // The quit question tests answer Cancel, which would keep the app open.
+      await answerQuit(electronApp);
+      await electronApp.close();
+    }
+    electronApp = null;
+  });
+
+  test.afterAll(() => {
+    if (fs.existsSync(TMP_DIR)) fs.rmSync(TMP_DIR, { recursive: true });
+  });
+
+  quitQuestionTests({
+    app: () => electronApp,
+    exited: () => { electronApp = null; },
+    // Every shinylive app of a suite has its own folder on one server.
+    appUrl: /^http:\/\/127\.0\.0\.1:\d+\/app-(alpha|beta)\//,
+    // Shinylive draws the app inside an iframe on the app's own address.
+    appTitle: (window) => window.frameLocator('iframe').locator('#app-title'),
+    sharedServer: true,
   });
 });
