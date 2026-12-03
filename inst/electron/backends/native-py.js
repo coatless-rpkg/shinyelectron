@@ -668,10 +668,14 @@ class NativePyBackend extends EventEmitter {
    * Stop the native Python Shiny server, superseding any start() still in
    * progress. Emits 'app_exit' right away; callers that must know the Python
    * process is gone (the auto-updater handoff) wait on the result.
+   * @param {object} [options]
+   * @param {boolean} [options.wait=true] - On Windows, whether to wait for
+   *   taskkill; see killProcessTree(). The auto-updater handoff passes
+   *   false and waits on the result instead.
    * @returns {Promise<void>} Resolves once the Python process has exited, or
    *   right away if none was running.
    */
-  stop() {
+  stop({ wait } = {}) {
     this.startToken++;
     this.servingProcess = null;
     if (this.cancelPrompt) this.cancelPrompt();
@@ -682,7 +686,7 @@ class NativePyBackend extends EventEmitter {
       const child = this.pyProcess;
       this.pyProcess = null;
       exited = waitForExit(child);
-      killProcessTree(child);
+      killProcessTree(child, { wait });
     }
     this.emit('status', { phase: 'app_exit' });
     return exited;

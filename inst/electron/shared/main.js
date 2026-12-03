@@ -779,7 +779,10 @@ function setupAutoUpdater() {
         const timedOut = new Promise((resolve) => {
           fallback = setTimeout(resolve, {{shutdown_timeout}});
         });
-        const exited = Promise.resolve(currentBackend.stop()).catch(() => {});
+        // Don't block on taskkill: waiting for it here froze the app on
+        // Windows. The race below already waits for the process to exit,
+        // up to the timeout above.
+        const exited = Promise.resolve(currentBackend.stop({ wait: false })).catch(() => {});
         Promise.race([exited, timedOut]).then(() => {
           clearTimeout(fallback);
           handOver();
