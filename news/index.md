@@ -397,6 +397,10 @@
   the install fails. Esc in the Update Ready dialog now means Later
   ([\#29](https://github.com/coatless-rpkg/shinyelectron/issues/29)).
 
+- Restart in the update notice no longer freezes a Windows app that runs
+  R or Python on the user’s machine
+  ([\#68](https://github.com/coatless-rpkg/shinyelectron/issues/68)).
+
 - With `updates.auto_download` on, the update notification now says the
   update is downloading
   ([\#33](https://github.com/coatless-rpkg/shinyelectron/issues/33)).
