@@ -13,11 +13,6 @@ users double-click to open.
 > have rough edges. **Not recommended for production applications at
 > this time.**
 
-You can learn a bit more about the package in the following video:
-
-[![Watch shinyelectron: Turn a Shiny App into a Desktop App on
-YouTube](https://img.youtube.com/vi/YifE_USlYYE/maxresdefault.jpg)](https://www.youtube.com/watch?v=YifE_USlYYE)
-
 ## Install
 
 Install the released version from CRAN:
