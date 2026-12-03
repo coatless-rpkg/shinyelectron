@@ -856,6 +856,106 @@ test('probe', 'killProcessTree sends SIGKILL only to a child that outlives SIGTE
   }
 });
 
+// Run fn(seen) while posing as Windows, with spawn, execFileSync and
+// console.error replaced by recorders, and return what they saw. fn must not
+// await: the other lanes run between awaits and must never see the fakes.
+function asWindows(fn) {
+  const childProcess = require('child_process');
+  const { spawn, execFileSync } = childProcess;
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const consoleError = console.error;
+  const seen = { spawned: [], execFileSync: [], logged: [] };
+  try {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    childProcess.spawn = (command, args, options) => {
+      const call = { command, args, options, listeners: {}, unref: false };
+      seen.spawned.push(call);
+      return {
+        on(event, listener) {
+          call.listeners[event] = listener;
+          return this;
+        },
+        unref() {
+          call.unref = true;
+          return this;
+        }
+      };
+    };
+    childProcess.execFileSync = (command, args, options) => {
+      seen.execFileSync.push({ command, args, options });
+    };
+    console.error = (...args) => { seen.logged.push(args.join(' ')); };
+    fn(seen);
+  } finally {
+    console.error = consoleError;
+    childProcess.spawn = spawn;
+    childProcess.execFileSync = execFileSync;
+    Object.defineProperty(process, 'platform', platform);
+  }
+  return seen;
+}
+
+const taskkillArgs = (pid) => ['/pid', String(pid), '/f', '/t'];
+
+test('probe', 'killProcessTree waits for taskkill on Windows by default', async () => {
+  const proc = { pid: 4242 };
+  let afterFirst;
+  const seen = asWindows((s) => {
+    utils.killProcessTree(proc);
+    afterFirst = s.execFileSync.length;
+    utils.killProcessTree(proc);
+  });
+  assertEqual(afterFirst, 1, 'taskkill runs after the first call');
+  assertEqual(seen.execFileSync.map((c) => [c.command, c.args]),
+    [['taskkill', taskkillArgs(proc.pid)]], 'execFileSync calls');
+  const [{ options }] = seen.execFileSync;
+  assertEqual(options.stdio, 'ignore', 'stdio');
+  assertEqual(options.windowsHide, true, 'windowsHide');
+  assertEqual(seen.spawned.length, 0, 'spawn calls');
+});
+
+test('probe', 'killProcessTree({ wait: false }) starts a detached taskkill on Windows and returns', async () => {
+  const proc = { pid: 4243 };
+  let afterFirst;
+  const seen = asWindows((s) => {
+    utils.killProcessTree(proc, { wait: false });
+    afterFirst = s.spawned.length;
+    utils.killProcessTree(proc, { wait: false });
+    // A failed spawn reports through 'error'; the listener must log it, not throw.
+    const onError = s.spawned[0] && s.spawned[0].listeners.error;
+    if (onError) onError(new Error('spawn taskkill ENOENT'));
+  });
+  assertEqual(afterFirst, 1, 'taskkill started after the first call');
+  assertEqual(seen.spawned.map((c) => [c.command, c.args]),
+    [['taskkill', taskkillArgs(proc.pid)]], 'spawn calls');
+  const [{ options, unref, listeners }] = seen.spawned;
+  assertEqual(options.stdio, 'ignore', 'stdio');
+  assertEqual(options.windowsHide, true, 'windowsHide');
+  assertEqual(options.detached, true, 'detached');
+  assert(unref, 'unref() was called');
+  assert(typeof listeners.error === 'function', 'an error listener is attached');
+  assert(seen.logged.some((line) => line.includes('ENOENT')), `logged: ${seen.logged}`);
+  assertEqual(seen.execFileSync.length, 0, 'execFileSync calls');
+});
+
+for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', NativePy, 'pyProcess']]) {
+  test('probe', `${label}: stop() waits for taskkill on Windows unless given { wait: false }`, async () => {
+    // A child that never exits; nothing awaits the stop() promises.
+    const fakeChild = (pid) => ({ pid, exitCode: null, signalCode: null, once() { return this; } });
+    const quitting = new Backend();
+    const handingOver = new Backend();
+    quitting[handle] = fakeChild(5151);
+    handingOver[handle] = fakeChild(5152);
+    const seen = asWindows(() => {
+      quitting.stop();
+      handingOver.stop({ wait: false });
+    });
+    assertEqual(seen.execFileSync.map((c) => c.args), [taskkillArgs(5151)], 'taskkill run by stop()');
+    assertEqual(seen.spawned.map((c) => c.args), [taskkillArgs(5152)],
+      'taskkill started by stop({ wait: false })');
+  });
+}
+
 test('probe', 'waitForServer stops polling once cancelled', async () => {
   const port = await freePort();
   const t0 = Date.now();

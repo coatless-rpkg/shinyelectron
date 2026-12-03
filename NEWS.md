@@ -262,6 +262,9 @@
   to exit, and a dialog asks the user to restart the app if the install fails.
   Esc in the Update Ready dialog now means Later (#29).
 
+* Restart in the update notice no longer freezes a Windows app that runs R or
+  Python on the user's machine (#68).
+
 * With `updates.auto_download` on, the update notification now says the update
   is downloading (#33).
 

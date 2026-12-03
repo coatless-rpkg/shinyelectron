@@ -193,18 +193,37 @@ const killRequested = new WeakSet();
 
 /**
  * Kill a child process and its tree. Only the first call for a given
- * process does anything.
- * On Windows: taskkill /pid N /f /t
- * On Unix: SIGTERM, then SIGKILL after 500ms if still alive.
+ * process does anything, and it never waits for the process itself to exit:
+ * callers that need it gone wait on waitForExit().
+ * On Windows, by default, runs taskkill /pid N /f /t and waits for it. The
+ * app can exit right after, and the tree is gone by then: a child that broke
+ * away from the app's job object, such as the Rterm.exe that Rscript.exe
+ * starts, would otherwise outlive the app.
+ * On Windows with wait: false, starts taskkill detached and returns at once,
+ * for a caller that must not block. Detached keeps taskkill out of the app's
+ * job object, so it finishes the tree even if the app exits first.
+ * On Unix: SIGTERM, then SIGKILL after 500ms if still alive. The wait option
+ * does not apply.
  * @param {object} proc - child_process instance with .pid
+ * @param {object} [options]
+ * @param {boolean} [options.wait=true] - On Windows, whether to wait for
+ *   taskkill to finish.
  */
-function killProcessTree(proc) {
+function killProcessTree(proc, { wait = true } = {}) {
   if (!proc || !proc.pid || killRequested.has(proc)) return;
   killRequested.add(proc);
   try {
     if (process.platform === 'win32') {
-      const { execFileSync } = require('child_process');
-      execFileSync('taskkill', ['/pid', String(proc.pid), '/f', '/t'], { stdio: 'ignore' });
+      const args = ['/pid', String(proc.pid), '/f', '/t'];
+      if (wait) {
+        const { execFileSync } = require('child_process');
+        execFileSync('taskkill', args, { stdio: 'ignore', windowsHide: true });
+      } else {
+        const { spawn } = require('child_process');
+        const taskkill = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true, detached: true });
+        taskkill.on('error', (err) => console.error('Error killing process:', err.message));
+        taskkill.unref();
+      }
     } else {
       proc.kill('SIGTERM');
       setTimeout(() => {

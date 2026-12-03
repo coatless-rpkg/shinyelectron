@@ -649,10 +649,14 @@ class NativeRBackend extends EventEmitter {
    * progress. Emits 'stopping_server' and 'app_exit' right away; callers that
    * must know the R process is gone (the auto-updater handoff) wait on the
    * result.
+   * @param {object} [options]
+   * @param {boolean} [options.wait=true] - On Windows, whether to wait for
+   *   taskkill; see killProcessTree(). The auto-updater handoff passes
+   *   false and waits on the result instead.
    * @returns {Promise<void>} Resolves once the R process has exited, or right
    *   away if none was running.
    */
-  stop() {
+  stop({ wait } = {}) {
     this.startToken++;
     this.servingProcess = null;
     if (this.cancelPrompt) this.cancelPrompt();
@@ -663,7 +667,7 @@ class NativeRBackend extends EventEmitter {
       const child = this.rProcess;
       this.rProcess = null;
       exited = waitForExit(child);
-      killProcessTree(child);
+      killProcessTree(child, { wait });
     }
     this.emit('status', { phase: 'app_exit' });
     return exited;
