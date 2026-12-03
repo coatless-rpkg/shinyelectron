@@ -271,7 +271,7 @@ enable_auto_updates("path/to/app", provider = "generic", url = "http://127.0.0.1
 export("path/to/app", destdir = "build-1.0.0")
 ```
 
-Install it from `build-1.0.0/electron-app/dist/`. On Linux, start the AppImage file itself, since the updater works only in an app started from its AppImage. Then set `app.version` to `"1.1.0"` in `_shinyelectron.yml` and export into another folder. Build both versions the same way, signed or not, since on Windows a signed 1.0.0 accepts only an update signed by the same publisher.
+Install it from `build-1.0.0/electron-app/dist/`. On Linux, start the AppImage file itself, since the updater works only in an app started from its AppImage. An AppImage needs FUSE 2 to start, which recent Ubuntu releases do not install by default: if it stops with "AppImages require FUSE to run", install the `libfuse2t64` package (`libfuse2` on Ubuntu 22.04) and start it again. Then set `app.version` to `"1.1.0"` in `_shinyelectron.yml` and export into another folder. Build both versions the same way, signed or not, since on Windows a signed 1.0.0 accepts only an update signed by the same publisher.
 
 ```{r}
 #| eval: false

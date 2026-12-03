@@ -80,3 +80,72 @@ jobs:
             e2e-tests/test-results
             e2e-tests/playwright-report
           if-no-files-found: ignore
+
+  # Help > Resource Usage reads CPU and memory on Windows through one
+  # long-lived powershell.exe -EncodedCommand, the kind of command line
+  # endpoint security flags. This runs that helper, and the Resource Usage
+  # specs, with Microsoft Defender's protection really on: the runner image
+  # turns it off, so it is turned on after the setup steps, and the AMSI test
+  # string proves the scanning is live before anything is tested.
+  defender:
+    runs-on: windows-latest
+    name: Usage helper under Windows Defender
+    timeout-minutes: 60
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::devtools, any::shiny, any::shinylive
+          needs: check
+
+      - name: Install the end-to-end dependencies
+        working-directory: e2e-tests
+        run: npm ci
+
+      - name: Show Defender as the runner image left it
+        shell: powershell
+        run: ./e2e-tests/defender/protection.ps1 state
+
+      - name: Turn Defender's protection on
+        shell: powershell
+        run: ./e2e-tests/defender/protection.ps1 on
+
+      - name: Prove the scanning is live with the AMSI test string
+        shell: powershell
+        run: ./e2e-tests/defender/canary.ps1
+
+      - name: Run the usage helper as the app starts it
+        run: node e2e-tests/defender/usage-helper.js
+
+      - name: Run the Resource Usage specs
+        working-directory: e2e-tests
+        run: npx playwright test resource-usage --workers=1
+
+      - name: Show what Defender and PowerShell recorded
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: ./e2e-tests/defender/records.ps1
+
+      - name: Keep the failure reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results-defender
+          path: |
+            e2e-tests/test-results
+            e2e-tests/playwright-report
+          if-no-files-found: ignore
