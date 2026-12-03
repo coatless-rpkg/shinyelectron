@@ -1,0 +1,168 @@
+# Rehearses a whole update the way "Rehearse an update locally" in
+# vignettes/auto-updates.qmd tells a developer to: export 1.0.0 pointed at
+# http://127.0.0.1:8080/ and install it, export 1.1.0 and serve its dist
+# folder with the guide's npx command, then in the installed 1.0.0 choose
+# Help > About > Check for Updates, Download and Restart. Both builds are
+# unsigned. The job fails unless the app that runs afterwards is 1.1.0.
+#
+# The installed app cannot be driven by Playwright, since its fuses turn off
+# --inspect. The scripts in e2e-tests/update-rehearsal drive it with the
+# system's own automation instead: UI Automation on Windows, xdotool on a
+# virtual screen on Linux.
+#
+# Steps marked FINDING do something the guide does not ask a reader to do.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-rehearsal.yaml'
+      - 'e2e-tests/update-rehearsal/**'
+      - 'R/updates.R'
+      - 'inst/electron/**'
+      - 'R/build-package-json.R'
+      - 'R/constants.R'
+
+name: update-rehearsal
+
+permissions: read-all
+
+jobs:
+  rehearsal:
+    runs-on: ${{ matrix.os }}
+    name: Update rehearsal (${{ matrix.os }})
+    timeout-minutes: 75
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::devtools, any::shiny, any::shinylive
+          needs: check
+
+      # A screen for the app on Linux, with a window manager so that windows
+      # can be raised and given the keyboard. Only the runner needs this.
+      - name: Start a virtual screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool scrot
+          bash e2e-tests/update-rehearsal/linux.sh display
+
+      # Both builds and, later, the evidence go to update-rehearsal in the
+      # runner's temporary folder, where the scripts look for them.
+      - name: Export 1.0.0 and 1.1.0 as the guide does
+        run: Rscript e2e-tests/update-rehearsal/build.R "${{ runner.temp }}/update-rehearsal"
+
+      # The npx line is read from the guide itself, so the job runs exactly
+      # what a reader would type.
+      - name: Read the serve command from the guide
+        shell: bash
+        run: |
+          command=$(tr -d '\r' < vignettes/auto-updates.qmd | grep -E '^npx --yes http-server ' || true)
+          if [ -z "$command" ] || [ "$(printf '%s\n' "$command" | wc -l)" -ne 1 ]; then
+            echo "::error::The guide does not hold exactly one npx http-server line"
+            exit 1
+          fi
+          printf 'The guide says: %s\n' "$command"
+          printf 'SERVE_COMMAND=%s\n' "$command" >> "$GITHUB_ENV"
+
+      # Windows -------------------------------------------------------------
+
+      - name: Install 1.0.0 from its installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 install
+
+      - name: Serve 1.1.0 with the guide's command in PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 serve
+
+      - name: Help > About > Check for Updates, Download, Restart
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 update
+
+      - name: Check that 1.1.0 replaced 1.0.0 and runs
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 check
+
+      # The guide's hint for a PowerShell that refuses npx. It does not depend
+      # on the rehearsal, so it runs whatever happened there.
+      - name: Try npx and npx.cmd where scripts are disabled
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 npx
+
+      - name: Show the logs
+        if: ${{ always() && runner.os == 'Windows' }}
+        shell: powershell
+        run: ./e2e-tests/update-rehearsal/windows.ps1 collect
+
+      # Linux ---------------------------------------------------------------
+
+      - name: Put the 1.0.0 AppImage in a folder of its own
+        if: runner.os == 'Linux'
+        run: bash e2e-tests/update-rehearsal/linux.sh install
+
+      - name: See whether the AppImage can mount itself
+        id: fuse
+        if: runner.os == 'Linux'
+        run: bash e2e-tests/update-rehearsal/linux.sh fuse
+
+      # FINDING, when this step runs: an AppImage mounts itself with FUSE 2
+      # (libfuse.so.2), which Ubuntu has left out of a default install since
+      # 22.04. Without it the AppImage stops with "AppImages require FUSE to
+      # run", so a user there needs the same package, as the guide now says.
+      - name: Install FUSE 2 for the AppImage
+        if: runner.os == 'Linux' && steps.fuse.outputs.fuse == 'missing'
+        run: |
+          sudo apt-get install -y libfuse2t64
+          bash e2e-tests/update-rehearsal/linux.sh fuse required
+
+      - name: Serve 1.1.0 with the guide's command
+        if: runner.os == 'Linux'
+        run: bash e2e-tests/update-rehearsal/linux.sh serve
+
+      - name: Help > About > Check for Updates, Download, Restart
+        if: runner.os == 'Linux'
+        run: bash e2e-tests/update-rehearsal/linux.sh update
+
+      - name: Check that 1.1.0 replaced 1.0.0 and runs
+        if: runner.os == 'Linux'
+        run: bash e2e-tests/update-rehearsal/linux.sh check
+
+      - name: Show the logs
+        if: ${{ always() && runner.os == 'Linux' }}
+        run: bash e2e-tests/update-rehearsal/linux.sh collect
+
+      # ---------------------------------------------------------------------
+
+      - name: Keep the screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-rehearsal-${{ matrix.os }}
+          path: ${{ runner.temp }}/update-rehearsal/evidence
+          if-no-files-found: ignore

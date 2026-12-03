@@ -71,6 +71,14 @@ npm run test:r-container    # r-shiny container: Docker/Podman
 | `createPythonTestApp(dir, pyCode)` | Create a temp Python Shiny app with given code |
 | `createMultiAppProject(dir, apps)` | Create a multi-app project with YAML config |
 
+## Update rehearsal
+
+`update-rehearsal/` holds the scripts of the `update-rehearsal` workflow, which follows "Rehearse an update locally" in `vignettes/auto-updates.qmd` on Windows and Linux. `build.R` exports 1.0.0 and 1.1.0 with the guide's calls; the job installs 1.0.0, serves 1.1.0 with the guide's `npx` command, and chooses Help > About > Check for Updates, Download and Restart in the installed app, then checks that 1.1.0 replaced 1.0.0 and runs. The packaged app cannot be driven by Playwright, so `windows.ps1` uses UI Automation and `linux.sh` uses `xdotool` on a virtual screen, one stage per call in the order the workflow lists them. They install the app and change system settings, so they belong on a CI runner.
+
+## Usage helper under Windows Defender
+
+`defender/` holds the scripts of the `Usage helper under Windows Defender` job in `.github/workflows/e2e.yaml`. `protection.ps1` turns Microsoft Defender's protection and its script and process attack surface reduction rules on, `canary.ps1` proves the scanning is live with the AMSI test string, `usage-helper.js` runs the Resource Usage helper as the app starts it, and `records.ps1` fails the job if Defender or PowerShell recorded anything against the helper or the `resource-usage` spec. Like the rehearsal, they belong on a CI runner.
+
 ## Notes
 
 - The `beforeAll` build step downloads dependencies and can take minutes per test file
