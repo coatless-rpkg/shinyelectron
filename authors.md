@@ -5,6 +5,8 @@
 - **James Joseph Balamuta**. Author, maintainer, copyright holder.
   [](https://orcid.org/0000-0003-2826-8458)
 
+- **FenTouXunGui**. Contributor.
+
 ## Citation
 
 Source:

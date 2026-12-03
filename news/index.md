@@ -274,7 +274,7 @@
   now stops when any other true/false setting, such as
   `updates.enabled`, holds anything else. Before, a quoted `"yes"` could
   turn on only part of a feature, and a quoted `"false"` could turn one
-  on.
+  on ([\#66](https://github.com/coatless-rpkg/shinyelectron/issues/66)).
 
 - `lifecycle.startup_timeout` and `lifecycle.shutdown_timeout` now fall
   back to the default with a warning unless they are whole numbers from
@@ -415,7 +415,8 @@
   ([\#28](https://github.com/coatless-rpkg/shinyelectron/issues/28)).
 
 - Closing a suite from its launcher no longer asks to confirm after an
-  app has been opened and left.
+  app has been opened and left
+  ([\#66](https://github.com/coatless-rpkg/shinyelectron/issues/66)).
 
 - Help \> Documentation now appears only when `menu.help_url` is set,
   and opens URLs with query strings correctly
