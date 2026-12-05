@@ -1,6 +1,6 @@
 #' Select the tar program used to unpack a `.tar.gz` runtime archive
 #'
-#' Windows ships bsdtar (libarchive) at `System32\\tar.exe`. It handles the
+#' Windows includes bsdtar (libarchive) at `System32\\tar.exe`. It handles the
 #' PAX / long-name records in python-build-standalone archives that R's
 #' internal tar cannot (those surface as "embedded nul in string" errors), and
 #' unlike a GNU tar from Git for Windows it does not misparse `C:\\...` paths as

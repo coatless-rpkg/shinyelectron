@@ -171,12 +171,12 @@ copy_backend_modules <- function(output_dir, backend_module, is_multi_app) {
   }
 }
 
-#' Copy the Dockerfile for the container strategy and bake in app dependencies
+#' Copy the Dockerfile for the container strategy and add the app's dependencies
 #'
 #' @param output_dir Character. Destination build directory.
 #' @param app_type Character. Application type (e.g. `"r-shiny"`, `"py-shiny"`).
 #' @param config List of configuration values from the config file, or NULL.
-#'   Used to resolve the runtime version that is baked into the `ARG` default
+#'   Used to resolve the runtime version that is written into the `ARG` default
 #'   line of the copied Dockerfile.
 #' @param verbose Logical. Whether to show progress messages.
 #' @keywords internal
@@ -216,7 +216,7 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
 
 #' Append app-specific package installs to the Dockerfile
 #'
-#' Bakes system dependencies (via the Posit Package Manager sysreqs API and
+#' Writes system dependencies (via the Posit Package Manager sysreqs API and
 #' `config$dependencies$system_packages`) and R/Python package installs into
 #' the image at build time so container launch does not have to
 #' compile/install packages on the user's machine.

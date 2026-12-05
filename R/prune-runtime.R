@@ -174,7 +174,7 @@ prune_bundled_r_runtime <- function(runtime_dir, verbose = TRUE) {
 #' Returns whether a bundled R runtime is pruned: the configured value, or
 #' `TRUE` when it is unset. A quoted `"true"` or `"false"` is read as the
 #' matching logical with a warning, and any other value aborts (see
-#' [config_flag()]), so a typo never silently decides which files ship.
+#' [config_flag()]), so a typo never silently decides which files the app includes.
 #'
 #' @param config List. Configuration, as from [read_config()]. May be `NULL`.
 #' @return `TRUE` or `FALSE`.

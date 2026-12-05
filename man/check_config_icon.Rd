@@ -23,6 +23,6 @@ The icon path, or \code{NULL} when no icon is configured.
 \description{
 A configured icon that does not exist stops the export, as a missing
 \code{icon} argument does in \code{\link[=validate_icon]{validate_icon()}}: a build that quietly fell back
-to the default Electron icon would be easy to ship by mistake.
+to the default Electron icon would be easy to release by mistake.
 }
 \keyword{internal}

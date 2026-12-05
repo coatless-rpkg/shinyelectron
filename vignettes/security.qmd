@@ -37,7 +37,7 @@ Three places things can go wrong, and the rest of this guide walks through each 
 
 1. **The Electron window that shows your app.** Without care, it can be tricked into running anything. shinyelectron sets safe defaults; your job is to leave them alone.
 2. **Your Shiny code.** Whatever your app can read or run, a determined user can probably get it to read or run something else. A few habits cover most of it.
-3. **How the app reaches your users.** Unsigned downloads, plain-HTTP update channels, and passwords baked into the bundle are the classic ways a release goes wrong.
+3. **How the app reaches your users.** Unsigned downloads, plain-HTTP update channels, and passwords stored in the bundle are the classic ways a release goes wrong.
 
 Two related topics live in their own guides: [code signing](code-signing.html) and [auto-updates](auto-updates.html), where signing is what lets an app check who published an update.
 
@@ -45,18 +45,18 @@ Two related topics live in their own guides: [code signing](code-signing.html) a
 
 An Electron app has two process types:
 
-- **Main process.** Node.js with full OS access. Creates windows, drives the lifecycle, spawns R, Python, or a container.
+- **Main process.** Node.js with full OS access. Creates windows, drives the lifecycle, starts R, Python, or a container.
 - **Renderer process.** Chromium displaying your Shiny UI. Treat it as hostile territory.
 
 The rule is unconditional: **the renderer never touches Node.js directly**. With `nodeIntegration: true`, any script in the renderer, including one injected through an XSS bug or a transitive HTML widget, runs arbitrary OS commands. The defense is to give the renderer the narrowest possible gate to the main process, and to keep that gate auditable.
 
-<figure><img class="only-light" src="../man/figures/security-trust-boundary.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and spawns R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><img class="only-dark" src="../man/figures/security-trust-boundary-dark.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and spawns R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><figcaption>Electron's trust boundary: the renderer runs untrusted web content, the preload script exposes a small IPC surface, the main process holds full OS access.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/security-trust-boundary.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and starts R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><img class="only-dark" src="../man/figures/security-trust-boundary-dark.svg" alt="Diagram of the Electron trust boundary. On the left, the renderer process hosts Chromium with the Shiny UI, treated as an untrusted zone with nodeIntegration false, contextIsolation true, sandbox true, and webSecurity true. In the middle, a preload script using contextBridge exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry, and lifecycle.quit. On the right, the trusted main process runs Node.js with full OS access and starts R via shiny runApp, Python via shiny run, container backends via docker run, or the Express server for Shinylive." /><figcaption>Electron's trust boundary: the renderer runs untrusted web content, the preload script exposes a small IPC surface, the main process holds full OS access.</figcaption></figure>
 
 The full picture lives in the [Electron Security Checklist](https://www.electronjs.org/docs/latest/tutorial/security). The rest of this section explains how shinyelectron implements each item.
 
 ## What shinyelectron locks down
 
-The generated `BrowserWindow` ships with the safe choice for every webPreferences flag that has one. The block below is read live from the template at `inst/electron/shared/main.js`:
+The generated `BrowserWindow` comes with the safe choice for every webPreferences flag that has one. The block below is read live from the template at `inst/electron/shared/main.js`:
 
 ```{r}
 #| echo: false
@@ -97,7 +97,7 @@ The page the window shows decides, not the frame that asks. Content your app emb
 
 ## Fuses
 
-Electron has switches, called fuses, that are flipped in the packaged binary when the app is built. By default they let anyone run a shipped app as a plain Node.js runtime, so shinyelectron turns off the three that matter:
+Electron has switches, called fuses, that are flipped in the packaged binary when the app is built. By default they let anyone run a released app as a plain Node.js runtime, so shinyelectron turns off the three that matter:
 
 * `runAsNode` stops `ELECTRON_RUN_AS_NODE=1` from making the app's executable behave as Node.js, which would run any script with the app's identity and permissions.
 * `enableNodeOptionsEnvironmentVariable` stops the app from reading options from the `NODE_OPTIONS` environment variable.
@@ -109,7 +109,7 @@ Playwright cannot drive a packaged build, because it attaches to the app through
 
 ## Staying on a supported Electron
 
-Electron releases a new major version every eight weeks and fixes security problems only in the newest three. An app built with an older one ships a browser engine that no longer gets those fixes. shinyelectron pins a recent Electron, but a pin goes out of date, and so does a version you set with `dependencies.electron.version`.
+Electron releases a new major version every eight weeks and fixes security problems only in the newest three. An app built with an older one includes a browser engine that no longer gets those fixes. shinyelectron pins a recent Electron, but a pin goes out of date, and so does a version you set with `dependencies.electron.version`.
 
 When you export a build, shinyelectron asks the npm registry for the newest Electron and warns, with class `shinyelectron_electron_unsupported`, if the version in use is more than two majors behind. `app_check()` reports the same problem as a warning. The lookup waits at most five seconds and is skipped silently when it fails, so an export never stops because you are offline. It is also skipped when the version is `"latest"`.
 
@@ -189,7 +189,7 @@ In both cases, the difference is whether `; rm -rf ~` (or any other crafted valu
 
 `file.choose()`, `readLines()`, Python's `open()`: they inherit the launching user's permissions and can reach anything that user can reach. SSH keys, browser history, the Documents folder. Expected for a desktop app, worth remembering when porting from a sandboxed Shiny Server where these calls quietly fail.
 
-**Least privilege still applies.** If the app does not need to write files or spawn processes, do not include code that can. Removed code cannot be exploited.
+**Least privilege still applies.** If the app does not need to write files or start processes, do not include code that can. Removed code cannot be exploited.
 
 ## Secrets and per-user credentials {#secrets-and-per-user-credentials}
 
@@ -217,7 +217,7 @@ For per-user credentials, use a native strategy.
 - **Browser sign-in**, which many cloud warehouses offer (for example Snowflake's `externalbrowser` authenticator and Databricks OAuth user-to-machine), suits a desktop app. The R or Python process runs on the user's machine, so the warehouse driver can open their browser and they sign in with their own account. Nobody has to hand out a token or paste one into a file.
 - **The OS keychain**, through [keyring](https://cran.r-project.org/package=keyring) in R or [keyring](https://pypi.org/project/keyring/) in Python, lets the app ask for a token once and keep it in the macOS Keychain or Windows Credential Manager.
 
-**Test the way users launch.** `run_electron_app()` and `export(run_after = TRUE)` start Electron from your R session, so the app inherits that session's environment, including variables R loaded from your own `.Renviron`. Starting the app's executable from a terminal passes the terminal's variables along, and R then prefers a `.Renviron` in the terminal's current directory over `~/.Renviron`. Before you ship, open the installed app from Finder, the Dock, or the Start menu, ideally from an account without your credentials.
+**Test the way users launch.** `run_electron_app()` and `export(run_after = TRUE)` start Electron from your R session, so the app inherits that session's environment, including variables R loaded from your own `.Renviron`. Starting the app's executable from a terminal passes the terminal's variables along, and R then prefers a `.Renviron` in the terminal's current directory over `~/.Renviron`. Before you release, open the installed app from Finder, the Dock, or the Start menu, ideally from an account without your credentials.
 
 ### Never bundle credentials
 
@@ -231,7 +231,7 @@ credentials.json
 service-account-key.json
 ```
 
-`.gitignore` does not help here: it keeps these files out of your repository, but a local `export()` copies whatever is on disk. Values in `container.env` ship the same way, written into the built app, so keep tokens out of them too.
+`.gitignore` does not help here: it keeps these files out of your repository, but a local `export()` copies whatever is on disk. Values in `container.env` are written into the built app the same way, so keep tokens out of them too.
 
 ## Strategy-specific notes
 
@@ -266,7 +266,7 @@ Two release-time concerns. Each has its own vignette; the rules of thumb live he
 
 ## What not to do
 
-shinyelectron's defaults block every common Electron footgun. You can re-enable any of them by editing the generated files. Do not.
+shinyelectron's defaults block every common Electron security mistake. You can re-enable any of them by editing the generated files. Do not.
 
 ::: {.callout-warning}
 ### Do not modify these settings in the generated Electron code
@@ -276,7 +276,7 @@ shinyelectron's defaults block every common Electron footgun. You can re-enable 
 - **`sandbox: false`**: the renderer leaves the Chromium OS sandbox.
 - **`webSecurity: false`**: same-origin policy goes off, and arbitrary pages can call arbitrary origins.
 - **Loading remote URLs in the main window.** shinyelectron loads `localhost` (native backends) or local files (lifecycle pages). An external URL runs untrusted code with your app's Electron privileges.
-- **Shipping with `menu.show_dev_tools: true`.** DevTools lets anyone, or anything, inspect values, run JavaScript, and dig toward the main process.
+- **Releasing with `menu.show_dev_tools: true`.** DevTools lets anyone, or anything, inspect values, run JavaScript, and dig toward the main process.
 :::
 
 ## Summary

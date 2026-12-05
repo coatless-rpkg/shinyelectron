@@ -384,7 +384,7 @@ multi-app suites.
 * `sitrep_shinyelectron()` also checks the Python shinylive CLI and shiny
   package.
 * Directory copying keeps consistent cross-platform semantics on Windows.
-* Python subprocesses spawn without `LD_LIBRARY_PATH`, fixing a Linux
+* Python subprocesses start without `LD_LIBRARY_PATH`, fixing a Linux
   `No module named shinylive` error.
 * Portable runtimes extract with the system `tar` on macOS and Linux and bsdtar
   on Windows, handling archives R's internal tar cannot read.

@@ -180,7 +180,7 @@ config_icon <- function(config, platform) {
 #'
 #' A configured icon that does not exist stops the export, as a missing
 #' `icon` argument does in [validate_icon()]: a build that quietly fell back
-#' to the default Electron icon would be easy to ship by mistake.
+#' to the default Electron icon would be easy to release by mistake.
 #'
 #' @inheritParams config_icon
 #' @param base_dir Character. The directory relative paths in

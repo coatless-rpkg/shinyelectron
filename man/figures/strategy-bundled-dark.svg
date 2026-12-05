@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Bundled strategy: ships an Electron shell with a portable R or Python runtime embedded alongside the app source, opens instantly offline, and runs by spawning Rscript or python3 from the bundled runtime directory to serve Shiny over localhost">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Bundled strategy: includes an Electron shell with a portable R or Python runtime embedded alongside the app source, opens instantly offline, and runs by starting Rscript or python3 from the bundled runtime directory to serve Shiny over localhost">
   <defs>
     <filter id="bd-shadow">
       <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.07"/>
@@ -11,11 +11,11 @@
   </defs>
 
   <!-- Column headers -->
-  <text x="130" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">SHIPS</text>
+  <text x="130" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">INCLUDES</text>
   <text x="380" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">FIRST LAUNCH</text>
   <text x="630" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">RUNNING</text>
 
-  <!-- Column 1: Ships -->
+  <!-- Column 1: Includes -->
   <g transform="translate(20,34)" filter="url(#bd-shadow)">
     <rect width="220" height="188" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
     <rect width="220" height="3" fill="#8b5cf6" clip-path="url(#bd-card-clip)"/>
@@ -59,7 +59,7 @@
     <text x="94" y="122" text-anchor="middle" font-size="9" fill="#cbd5e1">No download</text>
     <text x="94" y="136" text-anchor="middle" font-size="9" fill="#cbd5e1">Runtime already on disk</text>
     <text x="94" y="150" text-anchor="middle" font-size="9" fill="#cbd5e1">Works fully offline</text>
-    <text x="94" y="170" text-anchor="middle" font-size="8" fill="#94a3b8">only startup spawn delay</text>
+    <text x="94" y="170" text-anchor="middle" font-size="8" fill="#94a3b8">only a short startup delay</text>
   </g>
 
   <!-- Arrow 2 -->
@@ -96,7 +96,7 @@
     <g transform="translate(16,112)">
       <rect width="188" height="58" rx="4" fill="#2e1065" stroke="#8b5cf6" stroke-width="1"/>
       <text x="94" y="16" text-anchor="middle" font-size="10" font-weight="600" fill="#a78bfa">Bundled Rscript / python3</text>
-      <text x="94" y="32" text-anchor="middle" font-size="9" fill="#8b5cf6">spawned as child process</text>
+      <text x="94" y="32" text-anchor="middle" font-size="9" fill="#8b5cf6">started as a child process</text>
       <text x="94" y="46" text-anchor="middle" font-size="8" fill="#cbd5e1">from runtime/ directory</text>
     </g>
   </g>

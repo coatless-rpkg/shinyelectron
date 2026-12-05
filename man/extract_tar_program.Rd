@@ -21,7 +21,7 @@ to a tar executable, the string \code{"internal"}, or the result of
 \code{\link[=Sys.which]{Sys.which()}}.
 }
 \description{
-Windows ships bsdtar (libarchive) at \verb{System32\\\\tar.exe}. It handles the
+Windows includes bsdtar (libarchive) at \verb{System32\\\\tar.exe}. It handles the
 PAX / long-name records in python-build-standalone archives that R's
 internal tar cannot (those surface as "embedded nul in string" errors), and
 unlike a GNU tar from Git for Windows it does not misparse \verb{C:\\\\...} paths as

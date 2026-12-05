@@ -11,7 +11,7 @@ Invisible character string with the detected shiny version.
 }
 \description{
 Used by the native \code{py-shiny} app type. Only checks importability -- the
-export pipeline spawns \verb{python -m shiny run} at runtime on the user's
+export pipeline runs \verb{python -m shiny run} at runtime on the user's
 machine, not at build time.
 }
 \keyword{internal}

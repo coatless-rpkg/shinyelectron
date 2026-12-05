@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 470" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="What macOS and Windows show when a person opens an app that is not signed, and how to get past each. Left column, macOS 15 and later: a dialog with an app icon and the title My App Not Opened, the text Apple could not verify My App is free of malware that may harm your Mac or compromise your privacy, and two buttons, Done and Move to Trash. Steps beneath: 1, click Done. 2, open System Settings, then Privacy and Security. 3, under Security, click Open Anyway. 4, enter your password, then click Open Anyway. Or, in Terminal, run xattr -dr com.apple.quarantine followed by the quoted path /Applications/My App.app. Right column, Windows: a blue panel titled Windows protected your PC, with the text Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk, and a More info link. After More info, the panel shows App: MyApp-Setup-1.0.0.exe, Publisher: Unknown publisher, and the buttons Run anyway and Don't run. Steps beneath: 1, click More info. 2, check the app name is the one you expected. 3, click Run anyway. Footer: only do this for an app from someone you trust; a developer avoids these screens by signing the app, and notarizing it on macOS.">
+  <defs>
+    <filter id="ob-shadow">
+      <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.1"/>
+    </filter>
+  </defs>
+
+  <!-- Column headers -->
+  <g font-size="13" font-weight="600" fill="#64748b" text-anchor="middle">
+    <text x="230" y="28">macOS 15 and later</text>
+    <text x="650" y="28">Windows</text>
+  </g>
+
+  <!-- macOS dialog -->
+  <g filter="url(#ob-shadow)">
+    <rect x="100" y="44" width="260" height="212" rx="14" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  </g>
+  <rect x="210" y="58" width="40" height="40" rx="10" fill="#2563eb"/>
+  <text x="230" y="84" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">M</text>
+  <text x="230" y="124" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">“My App” Not Opened</text>
+  <g font-size="11" fill="#334155" text-anchor="middle">
+    <text x="230" y="146">Apple could not verify “My App” is free</text>
+    <text x="230" y="161">of malware that may harm your Mac or</text>
+    <text x="230" y="176">compromise your privacy.</text>
+  </g>
+  <rect x="116" y="192" width="228" height="24" rx="6" fill="#2563eb"/>
+  <text x="230" y="208" text-anchor="middle" font-size="12" font-weight="500" fill="#ffffff">Done</text>
+  <rect x="116" y="222" width="228" height="24" rx="6" fill="#e2e8f0"/>
+  <text x="230" y="238" text-anchor="middle" font-size="12" font-weight="500" fill="#0f172a">Move to Trash</text>
+
+  <!-- Windows SmartScreen panel -->
+  <g filter="url(#ob-shadow)">
+    <rect x="460" y="44" width="380" height="212" rx="4" fill="#0f4c81"/>
+  </g>
+  <text x="480" y="78" font-size="18" font-weight="600" fill="#ffffff">Windows protected your PC</text>
+  <g font-size="11" fill="#e0f2fe">
+    <text x="480" y="102">Microsoft Defender SmartScreen prevented an</text>
+    <text x="480" y="117">unrecognized app from starting. Running this app might</text>
+    <text x="480" y="132">put your PC at risk.</text>
+  </g>
+  <text x="480" y="154" font-size="11" font-weight="600" fill="#ffffff">More info</text>
+  <line x1="480" y1="157" x2="530" y2="157" stroke="#ffffff" stroke-width="1"/>
+  <line x1="480" y1="170" x2="820" y2="170" stroke="#7dd3fc" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="820" y="184" text-anchor="end" font-size="10" fill="#bae6fd">after More info</text>
+  <g font-size="11" fill="#ffffff">
+    <text x="480" y="192">App:</text><text x="548" y="192">MyApp-Setup-1.0.0.exe</text>
+    <text x="480" y="208">Publisher:</text><text x="548" y="208">Unknown publisher</text>
+  </g>
+  <rect x="636" y="220" width="90" height="24" rx="2" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="681" y="236" text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">Run anyway</text>
+  <rect x="734" y="220" width="90" height="24" rx="2" fill="#ffffff"/>
+  <text x="779" y="236" text-anchor="middle" font-size="11" font-weight="600" fill="#0f4c81">Don't run</text>
+
+  <!-- Steps -->
+  <g font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff">
+    <circle cx="48" cy="284" r="9" fill="#1e293b"/><text x="48" y="288">1</text>
+    <circle cx="48" cy="308" r="9" fill="#1e293b"/><text x="48" y="312">2</text>
+    <circle cx="48" cy="332" r="9" fill="#1e293b"/><text x="48" y="336">3</text>
+    <circle cx="48" cy="356" r="9" fill="#1e293b"/><text x="48" y="360">4</text>
+    <circle cx="468" cy="284" r="9" fill="#1e293b"/><text x="468" y="288">1</text>
+    <circle cx="468" cy="308" r="9" fill="#1e293b"/><text x="468" y="312">2</text>
+    <circle cx="468" cy="332" r="9" fill="#1e293b"/><text x="468" y="336">3</text>
+  </g>
+  <g font-size="12" fill="#1e293b">
+    <text x="64" y="288">Click Done.</text>
+    <text x="64" y="312">Open System Settings &gt; Privacy &amp; Security.</text>
+    <text x="64" y="336">Under Security, click Open Anyway.</text>
+    <text x="64" y="360">Enter your password, then click Open Anyway.</text>
+    <text x="484" y="288">Click More info.</text>
+    <text x="484" y="312">Check the app name is the one you expected.</text>
+    <text x="484" y="336">Click Run anyway.</text>
+  </g>
+
+  <!-- Terminal route -->
+  <text x="40" y="390" font-size="11" fill="#64748b">Or, in Terminal:</text>
+  <rect x="40" y="398" width="384" height="28" rx="6" fill="#1e293b" stroke="#1e293b" stroke-width="1"/>
+  <text x="50" y="416" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10" fill="#e2e8f0">xattr -dr com.apple.quarantine "/Applications/My App.app"</text>
+
+  <!-- Footer -->
+  <text x="440" y="458" text-anchor="middle" font-size="11" fill="#64748b">Only for an app from someone you trust. A developer avoids these screens by signing the app, and notarizing it on macOS.</text>
+</svg>

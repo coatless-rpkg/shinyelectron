@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Shinylive strategy: ships an Electron shell and a WebAssembly bundle (WebR or Pyodide), opens instantly offline on first launch, and runs the app entirely client-side inside the browser with no server process">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Shinylive strategy: includes an Electron shell and a WebAssembly bundle (WebR or Pyodide), opens instantly offline on first launch, and runs the app entirely client-side inside the browser with no server process">
   <defs>
     <filter id="sl-shadow">
       <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.07"/>
@@ -11,11 +11,11 @@
   </defs>
 
   <!-- Column headers -->
-  <text x="130" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">SHIPS</text>
+  <text x="130" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">INCLUDES</text>
   <text x="380" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">FIRST LAUNCH</text>
   <text x="630" y="20" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8" letter-spacing="1.2">RUNNING</text>
 
-  <!-- Column 1: Ships -->
+  <!-- Column 1: Includes -->
   <g transform="translate(20,34)" filter="url(#sl-shadow)">
     <rect width="220" height="188" rx="8" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
     <rect width="220" height="3" fill="#3b82f6" clip-path="url(#sl-card-wide-clip)"/>
@@ -58,7 +58,7 @@
 
     <text x="94" y="104" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">Opens instantly</text>
     <text x="94" y="122" text-anchor="middle" font-size="9" fill="#64748b">No download</text>
-    <text x="94" y="136" text-anchor="middle" font-size="9" fill="#64748b">No process to spawn</text>
+    <text x="94" y="136" text-anchor="middle" font-size="9" fill="#64748b">No process to start</text>
     <text x="94" y="150" text-anchor="middle" font-size="9" fill="#64748b">Works fully offline</text>
     <text x="94" y="170" text-anchor="middle" font-size="8" fill="#94a3b8">WASM boot on first paint</text>
   </g>

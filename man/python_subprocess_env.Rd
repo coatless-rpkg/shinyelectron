@@ -2,7 +2,7 @@
 % Please edit documentation in R/utils.R
 \name{python_subprocess_env}
 \alias{python_subprocess_env}
-\title{Environment for spawning Python child processes}
+\title{Environment for starting Python child processes}
 \usage{
 python_subprocess_env()
 }

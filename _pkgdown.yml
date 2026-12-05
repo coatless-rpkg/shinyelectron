@@ -51,7 +51,9 @@ navbar:
         - text: "Reference"
         - text: Node.js Management
           href: articles/nodejs-management.html
-        - text: Troubleshooting
+        - text: Troubleshooting for App Users
+          href: articles/troubleshooting-app-users.html
+        - text: Troubleshooting for Developers
           href: articles/troubleshooting.html
         - text: Download Prebuilt Demos
           href: articles/download-demos.html
@@ -80,6 +82,7 @@ articles:
   - title: "Reference"
     contents:
       - nodejs-management
+      - troubleshooting-app-users
       - troubleshooting
       - articles/download-demos
 
