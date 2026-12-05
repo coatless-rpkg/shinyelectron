@@ -1,59 +1,64 @@
-# Troubleshooting Guide
+# Troubleshooting for Developers
 
-shinyelectron problems break down into three phases: install, build, and
-runtime. The `sitrep_*` (situation report) functions check the
-environment first, so you can narrow the search before reading error
-messages. This guide covers the diagnostics, then walks through the
-common failures in each phase.
+This guide is for developers building apps with shinyelectron: the
+diagnostic functions, and the install, build, signing and debugging
+problems they find. Start with the situation report, then go to the card
+for the stage that failed. For the screens people see when they run your
+app, and what to ask them for, see [Troubleshooting for App
+Users](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.md).
 
-![Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The
-INSTALL column has an amber stripe and the heading Before any build,
-with the diagnostic functions sitrep_electron_system,
-sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four
-error pills: Node.js not found, R package missing, Build tools missing,
-and Python or shinylive CLI. The BUILD column has a blue stripe and the
-heading During export(), with the diagnostic function
-sitrep_electron_project (checks package.json, main.js, node_modules,
-build scripts) and four error pills: package.json or node_modules,
-Container pull failure, tar or EBUSY (Windows), and Slow npm install.
-The RUNTIME column has a green stripe and the heading After packaging,
-when the app launches, noting that there is no sitrep at this stage and
-the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to
-read its own log output, plus four error pills: Gatekeeper (macOS),
-SmartScreen (Windows), R not on PATH (Windows), and App crashes on
-launch. A caption at the bottom reads: Run the matching sitrep first. If
-every check is green, scroll to the phase that contains your
-error.](../reference/figures/troubleshooting-phases.svg)![Three columns
-side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column
-has an amber stripe and the heading Before any build, with the
-diagnostic functions sitrep_electron_system,
-sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four
-error pills: Node.js not found, R package missing, Build tools missing,
-and Python or shinylive CLI. The BUILD column has a blue stripe and the
-heading During export(), with the diagnostic function
-sitrep_electron_project (checks package.json, main.js, node_modules,
-build scripts) and four error pills: package.json or node_modules,
-Container pull failure, tar or EBUSY (Windows), and Slow npm install.
-The RUNTIME column has a green stripe and the heading After packaging,
-when the app launches, noting that there is no sitrep at this stage and
-the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to
-read its own log output, plus four error pills: Gatekeeper (macOS),
-SmartScreen (Windows), R not on PATH (Windows), and App crashes on
-launch. A caption at the bottom reads: Run the matching sitrep first. If
-every check is green, scroll to the phase that contains your
-error.](../reference/figures/troubleshooting-phases-dark.svg)
+![Troubleshooting map in two parts. Top, Running an app, for anyone
+using the app: what you see is an error screen, an app that crashed, the
+app blocked by macOS or Windows, or the Packages Required screen; send
+the developer the Show details text and Help, View Logs. Below, Building
+an app, for developers, in four cards. Developer tools, before the first
+build: sitrep_electron_system(), sitrep_electron_dependencies(), and
+sitrep_electron_build_tools(); common problems Node.js not found, R
+package missing, build tools missing, and Python or shinylive CLI.
+Building, during export(): sitrep_electron_project(); common problems
+node_modules missing, container pull failure, EBUSY on Windows, and slow
+npm install. Signing, on macOS and Windows: warnings from export(sign =
+TRUE) and app_check(sign = TRUE); common problems missing credentials,
+the Apple agreement error HTTP 403, timestamp not found, and signed but
+not notarized. Debugging, after packaging: SHINYELECTRON_DEBUG=1 and
+cache_clear(); common problems R not on PATH on Windows, --inspect doing
+nothing, and a stale or partial cache. Caption: start from what you see;
+developers run sitrep_shinyelectron()
+first.](../reference/figures/troubleshooting-phases.svg)![Troubleshooting
+map in two parts. Top, Running an app, for anyone using the app: what
+you see is an error screen, an app that crashed, the app blocked by
+macOS or Windows, or the Packages Required screen; send the developer
+the Show details text and Help, View Logs. Below, Building an app, for
+developers, in four cards. Developer tools, before the first build:
+sitrep_electron_system(), sitrep_electron_dependencies(), and
+sitrep_electron_build_tools(); common problems Node.js not found, R
+package missing, build tools missing, and Python or shinylive CLI.
+Building, during export(): sitrep_electron_project(); common problems
+node_modules missing, container pull failure, EBUSY on Windows, and slow
+npm install. Signing, on macOS and Windows: warnings from export(sign =
+TRUE) and app_check(sign = TRUE); common problems missing credentials,
+the Apple agreement error HTTP 403, timestamp not found, and signed but
+not notarized. Debugging, after packaging: SHINYELECTRON_DEBUG=1 and
+cache_clear(); common problems R not on PATH on Windows, --inspect doing
+nothing, and a stale or partial cache. Caption: start from what you see;
+developers run sitrep_shinyelectron()
+first.](../reference/figures/troubleshooting-phases-dark.svg)
 
-Three-phase troubleshooting map. Each phase lists the matching sitrep
-functions and the common errors users hit there.
+People using an app start at the top, in [Troubleshooting for App
+Users](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.md).
+Developers start below with a situation report, then the card for the
+stage that went wrong.
 
 ## Start with a full report
 
-When you hit a problem, run the full diagnostic first.
+When something goes wrong, run the full diagnostic first.
 
 ``` r
 
 sitrep_shinyelectron()
 ```
+
+On a working Mac it starts and ends like this:
 
     -- Complete shinyelectron Diagnostic Report ----------------------------------
     -------------------------------------------------------------------------------
@@ -66,46 +71,6 @@ sitrep_shinyelectron()
     v npm: v11.5.0
     v R: v4.6.1
 
-    -- Python
-    v Python 3.12.4
-    v Python shinylive: 0.7.0 (ready)
-    v Python shiny: 1.2.1 (ready)
-
-    -- Container Engine
-    v Container engine: docker
-
-    -- Cached Runtimes
-    i No cached runtimes found
-
-    v All system requirements satisfied
-    -------------------------------------------------------------------------------
-
-    -- Dependencies Report ------------------------------------------------------
-    -- Required Packages
-    v cli: v3.6.6
-    v fs: v2.1.0
-    v jsonlite: v2.0.0
-    v rappdirs: v0.3.4
-    v rlang: v1.2.0
-    v whisker: v0.4.1
-    v processx: v3.9.0
-    v yaml: v2.3.12
-    v utils: v4.6.1
-    v tools: v4.6.1
-
-    -- Optional Packages
-    v shinylive: v0.5.0
-    v DT: v0.34.0
-    v ggplot2: v4.0.3
-    v All required dependencies satisfied
-    -------------------------------------------------------------------------------
-
-    -- Build Tools Report -------------------------------------------------------
-    i Checking build tools for platform: mac
-    v Xcode Command Line Tools: Found
-    v Build tools ready
-    -------------------------------------------------------------------------------
-
     -- Overall Summary ----------------------------------------------------------
     v All systems ready! You should be able to build Electron apps successfully
 
@@ -113,9 +78,9 @@ This runs every check and ranks any issues by priority. A red `x` is a
 hard failure; a yellow `!` is a warning the build will probably get
 past.
 
-## Targeted diagnostics
+### Targeted diagnostics
 
-Once you know which subsystem is unhappy, run its check directly.
+To check one area, run its function directly.
 
 | Function | What it checks |
 |----|----|
@@ -131,168 +96,121 @@ Once you know which subsystem is unhappy, run its check directly.
 > Management](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/nodejs-management.md)
 > for the full resolution order.
 
-## Reading sitrep results in code
+## Developer tools
 
-Every `sitrep_*` function returns its results invisibly. Capture them
-when you want to automate checks (CI, custom dashboards, pre-flight
-scripts):
-
-``` r
-
-results <- sitrep_shinyelectron(verbose = FALSE)
-
-# Surface system issues
-if (length(results$system$issues) > 0) {
-  cat("System issues found:\n")
-  print(results$system$issues)
-}
-
-# Inspect Node.js status
-if (results$system$node$installed) {
-  cat("Node.js version:", results$system$node$version, "\n")
-}
-```
-
-The structure mirrors what gets printed: each `sitrep_*` family returns
-a list with `installed`, `version`, `issues`, and `recommendations`
-slots where they apply.
-
-## Install-time problems
-
-These break before you run a build: missing runtimes, missing R
-packages, missing compilers.
-
-### Node.js not found
-
-    x Node.js: Not found
-
-Pick one:
-
-1.  Install locally with shinyelectron (recommended).
-
-    ``` r
-
-    install_nodejs()
-    ```
-
-2.  Install from <https://nodejs.org/>.
-
-### Node.js version too old
-
-    ! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)
-
-[`sitrep_electron_system()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_electron_system.md)
-shows the warning above.
+These break before you run a build. The figure pairs each message from
+[`sitrep_shinyelectron()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_shinyelectron.md)
+or
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+with its fix, for this section and the next.
+
+![Common install and build problems and their fixes, in two cards.
+Developer tools, before the first build: x Node.js: Not found, run
+install_nodejs() or install from nodejs.org. Node.js 18.20.0 is too old;
+22.12.0 or newer is required, install_nodejs() gets the latest LTS. x
+npm: Not found, install_nodejs(force = TRUE) reinstalls Node.js and npm.
+x fs: Not installed, install.packages() the package it names. Xcode
+Command Line Tools: Not found, xcode-select --install. Visual Studio
+Build Tools: Not found, install the Desktop development with C++
+workload. Build tools: Incomplete, build-essential on Debian or
+Development Tools on Fedora. Python: not found, Python 3.9 or newer on
+PATH. No module named shinylive.\_\_main\_\_, reinstall shinylive and
+put pip's Scripts folder on PATH. Python shiny: not usable, pip install
+shiny. Docker/Podman: not found, install Docker Desktop or Podman, then
+docker info. Building, during export() and npm install: first
+run_electron_app() offline, connect once because Electron downloads on
+the first run. x package.json: Not found, point
+sitrep_electron_project() at electron-app. node_modules: Not found, npm
+install in the electron-app folder. manifest unknown or image not found,
+check container.image, docker pull, docker login. Cannot connect to C:
+resolve failed, put C:\Windows\System32\tar.exe first, check with where
+tar. EBUSY: resource busy or locked, close the running app, then
+rebuild. Slow builds on Windows, exclude the project and cache folders
+from Defender. Footer: run sitrep_shinyelectron() to see which of these
+apply.](../reference/figures/build-problems.svg)![Common install and
+build problems and their fixes, in two cards. Developer tools, before
+the first build: x Node.js: Not found, run install_nodejs() or install
+from nodejs.org. Node.js 18.20.0 is too old; 22.12.0 or newer is
+required, install_nodejs() gets the latest LTS. x npm: Not found,
+install_nodejs(force = TRUE) reinstalls Node.js and npm. x fs: Not
+installed, install.packages() the package it names. Xcode Command Line
+Tools: Not found, xcode-select --install. Visual Studio Build Tools: Not
+found, install the Desktop development with C++ workload. Build tools:
+Incomplete, build-essential on Debian or Development Tools on Fedora.
+Python: not found, Python 3.9 or newer on PATH. No module named
+shinylive.\_\_main\_\_, reinstall shinylive and put pip's Scripts folder
+on PATH. Python shiny: not usable, pip install shiny. Docker/Podman: not
+found, install Docker Desktop or Podman, then docker info. Building,
+during export() and npm install: first run_electron_app() offline,
+connect once because Electron downloads on the first run. x
+package.json: Not found, point sitrep_electron_project() at
+electron-app. node_modules: Not found, npm install in the electron-app
+folder. manifest unknown or image not found, check container.image,
+docker pull, docker login. Cannot connect to C: resolve failed, put
+C:\Windows\System32\tar.exe first, check with where tar. EBUSY: resource
+busy or locked, close the running app, then rebuild. Slow builds on
+Windows, exclude the project and cache folders from Defender. Footer:
+run sitrep_shinyelectron() to see which of these
+apply.](../reference/figures/build-problems-dark.svg)
+
+Install and build problems as
+[`sitrep_shinyelectron()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_shinyelectron.md)
 and
-[`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
-stop with `Node.js 18.20.0 is too old; 22.12.0 or newer is required`
-before they run npm, and
-[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
-reports the same error.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+report them, with the fix for each.
 
-shinyelectron requires Node.js 22.12.0 or newer because Electron 45
-requires it. Every older release is rejected: the 18.x and 20.x lines,
-and 22.0 to 22.11 as well.
-
-Install a newer local copy:
-
-``` r
-
-# Latest LTS (currently 26.x)
-install_nodejs()
-
-# Or pin a specific version
-install_nodejs(version = "22.12.0")
-```
-
-### npm not found
-
-    x npm: Not found
-
-npm ships with Node.js. If Node is installed but npm is gone, the
-install is broken; reinstall it.
-
-``` r
-
-install_nodejs(force = TRUE)
-```
-
-### Missing R packages
-
-    x shinylive: Not installed
-
-Install whichever package is missing:
-
-``` r
-
-install.packages("shinylive")
-```
-
-Multiple at once:
-
-``` r
-
-install.packages(c("shinylive", "cli", "fs"))
-```
-
-### Xcode Command Line Tools missing (macOS)
-
-    ! Xcode Command Line Tools: Not found
-
-In Terminal:
-
-``` bash
-xcode-select --install
-```
-
-### Visual Studio Build Tools missing (Windows)
-
-    ! Visual Studio Build Tools: Not found
-
-1.  Download from <https://visualstudio.microsoft.com/downloads/>.
-2.  Install the “Desktop development with C++” workload.
-3.  Restart your R session so the new tools are picked up.
-
-### Build tools missing (Linux)
-
-    ! Build tools: Incomplete
-
-Ubuntu and Debian:
-
-``` bash
-sudo apt-get update
-sudo apt-get install build-essential
-```
-
-Fedora and RHEL:
-
-``` bash
-sudo dnf groupinstall "Development Tools"
-```
+- **Node.js not found, or too old.** shinyelectron needs Node.js 22.12.0
+  or newer, because Electron 45 does.
+  [`sitrep_electron_system()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_electron_system.md)
+  warns
+  `! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)`;
+  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+  and
+  [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+  stop before they run npm, and
+  [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+  reports the same error. Install a local copy with
+  [`install_nodejs()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/install_nodejs.md)
+  for the latest LTS, or `install_nodejs(version = "22.12.0")` to pin
+  one, or install from <https://nodejs.org/>.
+- **npm not found.** Node.js includes npm, so the install is broken.
+  Reinstall it with `install_nodejs(force = TRUE)`.
+- **Missing R packages.** A required package shows as
+  `x <package>: Not installed`: install it, for example
+  `install.packages("fs")`. `i shinylive: Not installed (optional)`
+  matters only for the shinylive strategy:
+  `install.packages("shinylive")`.
+- **Xcode Command Line Tools missing (macOS).** Run
+  `xcode-select --install` in Terminal.
+- **Visual Studio Build Tools missing (Windows).** Install them from
+  <https://visualstudio.microsoft.com/downloads/> with the “Desktop
+  development with C++” workload, then restart R.
+- **Build tools missing (Linux).** Run
+  `sudo apt-get update && sudo apt-get install build-essential` on
+  Ubuntu and Debian, or `sudo dnf groupinstall "Development Tools"` on
+  Fedora and RHEL.
+- **Python `shiny` package not installed.** Run `pip install shiny`.
+  `py-shiny` apps need it under every strategy except `shinylive`, which
+  uses the `shinylive` Python package instead.
+- **Docker or Podman not found.** Install [Docker
+  Desktop](https://docs.docker.com/get-started/get-docker/) or
+  [Podman](https://podman.io/getting-started/installation), then confirm
+  the engine runs with `docker info` or `podman info`.
 
 ### Python not found
 
-    i Python: not found (needed for py-shiny apps)
+`py-shiny` apps need Python 3.9 or newer from
+<https://www.python.org/downloads/>. On Windows, tick “Add python.exe to
+PATH” when installing, or add the install folder yourself (usually
+`C:\Users\<you>\AppData\Local\Programs\Python\Python3XX\`). On macOS,
+the `python3` from the Xcode Command Line Tools usually works; otherwise
+run `brew install python`. Check that R can see it:
 
-1.  Install Python 3.9 or newer from
-    <https://www.python.org/downloads/>.
+``` r
 
-2.  On **Windows**, tick “Add python.exe to PATH” during install. If you
-    skipped that step, add the install directory manually. It usually
-    lives at `C:\Users\<you>\AppData\Local\Programs\Python\Python3XX\`.
-
-3.  On **macOS**, the `python3` that ships with Xcode Command Line Tools
-    usually works. If it does not, install via Homebrew:
-    `brew install python`.
-
-4.  Verify it is reachable from R:
-
-    ``` r
-
-    Sys.which("python3")
-    # On Windows, Sys.which("python") is also checked
-    ```
+Sys.which("python3")
+# On Windows, Sys.which("python") is also checked
+```
 
 ### Python `shinylive` CLI not working
 
@@ -300,410 +218,283 @@ sudo dnf groupinstall "Development Tools"
       ... cannot be directly executed
       ... No module named shinylive.__main__
 
-The `shinylive` package ships a console script, not a `__main__.py`, so
-`python -m shinylive` fails. The actual problem is that the console
-script is not on `PATH`.
+`shinylive` provides a console script, not a `__main__.py`, so
+`python -m shinylive` fails. The real problem is that the script is not
+on `PATH`. Reinstall it with
+`pip install --upgrade --force-reinstall shinylive`. On Windows, also
+add pip’s scripts folder to your user `PATH` and restart R:
 
-1.  Reinstall to recreate the script.
-
-    ``` bash
-    pip install --upgrade --force-reinstall shinylive
-    ```
-
-2.  On **Windows**, pip installs scripts in
-    `%APPDATA%\Python\Python3XX\Scripts`. Add that directory to `PATH`:
-
-    ``` powershell
-    # Find where pip installed the script
-    python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
-
-    # Add it to your user PATH
-    $scriptsDir = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
-    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$scriptsDir", 'User')
-    ```
-
-    Restart your R session.
-
-3.  Verify:
-
-    ``` bash
-    shinylive --version
-    ```
-
-### Python `shiny` package not installed
-
-    i Python shiny: not usable
-
-``` bash
-pip install shiny
+``` powershell
+$scriptsDir = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+[Environment]::SetEnvironmentVariable('Path', "$env:Path;$scriptsDir", 'User')
 ```
 
-You need this for `py-shiny` apps under any non-shinylive strategy
-(`system`, `bundled`, `auto-download`, `container`). The `shinylive`
-strategy uses the `shinylive` Python package instead.
-
-### Docker or Podman not found
-
-    i Docker/Podman: not found (needed for container strategy)
-
-Install one:
-
-- Docker Desktop: <https://docs.docker.com/get-started/get-docker/>
-- Podman: <https://podman.io/getting-started/installation>
-
-Confirm the engine is running:
-
-``` bash
-docker info
-# or
-podman info
-```
+Then check with `shinylive --version`.
 
 > **Docker on Parallels and other nested virtualization**
 >
-> Docker Desktop needs hardware virtualization. If you run macOS inside
-> a Parallels VM (common on Apple Silicon), Docker Desktop will fail
-> because Parallels does not expose nested virtualization to the guest.
->
-> Workaround: use the `system`, `bundled`, or `auto-download` runtime
-> strategy, or run the Docker build on the host.
+> Docker Desktop needs hardware virtualization, which a Parallels VM
+> (common on Apple Silicon) does not pass to the guest. Use the
+> `system`, `bundled`, or `auto-download` runtime strategy instead, or
+> run the Docker build on the host.
 
-## Build-time problems
+## Building
 
 These appear during
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md),
-`npm install`, or the electron-builder packaging step.
+`npm install`, or packaging. The figure above lists them; the notes
+below add what it leaves out.
 
-### First `run_electron_app()` needs the network
-
-The `electron` npm package no longer downloads its binary during
-`npm install`. The first
-[`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
-in a fresh project downloads Electron and needs the network, so a run
-behind a proxy or offline can fail at that step.
-
-### `package.json` not found
-
-    x package.json: Not found
-
-You pointed the diagnostic at the wrong directory. Point it at the
-Electron sub-project:
-
-``` r
-
-sitrep_electron_project("my-export/electron-app")
-```
-
-### `node_modules` not found
-
-    i node_modules: Not found (run 'npm install')
-
-Install the project’s dependencies:
-
-``` r
-
-setwd("my-export/electron-app")
-system("npm install")
-```
-
-Or from a terminal:
-
-``` bash
-cd my-export/electron-app
-npm install
-```
+- **The first
+  [`run_electron_app()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/run_electron_app.md)
+  needs the network.** The `electron` npm package downloads its binary
+  on first use, not during `npm install`, so a first run offline or
+  behind a proxy can fail.
+- **`package.json` not found.** Point the check at the Electron
+  sub-project: `sitrep_electron_project("my-export/electron-app")`.
+- **`node_modules` not found.** Run `npm install` in
+  `my-export/electron-app`.
+- **`EBUSY: resource busy or locked` (Windows).** A running Electron app
+  locks `electron.exe` and its DLLs. Close it, end `electron.exe` in
+  Task Manager if it lingers, and build again.
 
 ### Container image pull failure
 
     Error: ... manifest unknown ... or image not found
 
-1.  Check the image name in `_shinyelectron.yml`.
-
-    ``` yaml
-    container:
-      image: "shinyelectron/r-shiny"
-      tag: "latest"
-    ```
-
-2.  Pull the image manually to rule out a network or auth problem.
-
-    ``` bash
-    docker pull shinyelectron/r-shiny:latest
-    ```
-
-3.  For private registries, run `docker login` first.
-
-### Container port conflict
-
-    Error: ... bind: address already in use
-
-Something else is on the port already, often a container you forgot to
-stop.
-
-1.  Move to a different port in `_shinyelectron.yml`.
-
-    ``` yaml
-    server:
-      port: 3839
-    ```
-
-2.  Or stop the offending container.
-
-    ``` bash
-    docker ps                     # find the running container
-    docker stop <container-id>    # stop it
-    ```
+Check `container.image` and `container.tag` in `_shinyelectron.yml`,
+then pull the image by hand to rule out the network or a login:
+`docker pull shinyelectron/r-shiny:latest`. For a private registry, run
+`docker login` first.
 
 ### GNU `tar` versus `bsdtar` on Windows
 
-A runtime archive fails to extract with:
-
-    Cannot connect to C: resolve failed
-
-Git for Windows puts GNU `tar` on the `PATH`. GNU `tar` reads `C:\...`
-as a remote host spec (`host:path`), not a drive letter. The runtime
-downloader needs Windows 10’s bundled bsdtar at
-`%SystemRoot%\System32\tar.exe`, which understands drive letters.
-
-shinyelectron already handles this: the JavaScript downloader resolves
-the full path to `System32\tar.exe`, and the R-side extraction uses R’s
-internal tar. If you still hit the error, check what is actually on
-`PATH`:
-
-``` bash
-where tar
-```
-
-The first hit should be `C:\Windows\System32\tar.exe`, not
+A runtime archive fails to extract with
+`Cannot connect to C: resolve failed`. Git for Windows puts GNU `tar` on
+the `PATH`, and GNU `tar` reads `C:\...` as a remote host, not a drive.
+shinyelectron already calls Windows’ own `tar` by its full path, so if
+you still see this, check what `where tar` lists first: it should be
+`C:\Windows\System32\tar.exe`, not
 `C:\Program Files\Git\usr\bin\tar.exe`.
-
-### `EBUSY` file locks when rebuilding (Windows)
-
-    Error: EBUSY: resource busy or locked, unlink '...\electron.exe'
-
-A running Electron process on Windows holds a lock on its own executable
-and DLLs, so a rebuild cannot overwrite the locked files.
-
-1.  Close the running Electron app.
-2.  If the process lingers, kill `electron.exe` from Task Manager.
-3.  Re-run the build.
 
 ### Slow builds (Windows)
 
-Symptom: builds crawl, especially the `npm install` step and the final
-packaging.
+Windows Defender scans every one of the thousands of files `npm` writes
+into `node_modules`. Add Defender exclusions (Settings \> Privacy &
+Security \> Virus & threat protection \> Manage settings \> Exclusions)
+for the project folder and for the shinyelectron cache, which
+[`cache_dir()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/cache_dir.md)
+shows (on Windows, usually under
+`%LOCALAPPDATA%\shinyelectron\Cache\assets\`).
 
-Cause: Windows Defender real-time scanning inspects every file `npm`
-writes inside `node_modules`, and there are thousands of small files.
+## Signing
 
-1.  Add a Defender exclusion for the project directory.
+Unsigned apps work, but macOS and Windows warn your users before opening
+them (see [Your computer blocked the
+app](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.html#your-computer-blocked-the-app)).
+To set signing up, see [Code Signing and
+Distribution](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/code-signing.md);
+this section covers what goes wrong.
 
-    Settings \> Privacy & Security \> Virus & threat protection \>
-    Manage settings \> Exclusions \> Add an exclusion \> Folder.
+![Map from each code signing warning or failure to what is missing and
+how to fix it. Columns: source, you see, what is missing, fix. macOS
+rows: from export(), APPLE_APP_SPECIFIC_PASSWORD is not set, so
+notarization will fail: half of the Apple ID pair is missing; set both
+APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD. From export(), no Apple team
+ID, so notarization will fail: set signing.mac.team_id or APPLE_TEAM_ID.
+From export(), APPLE_API_KEY_ID and APPLE_API_ISSUER are not set, so
+notarization will fail: part of the API key set is missing; set
+APPLE_API_KEY, APPLE_API_KEY_ID, and APPLE_API_ISSUER. From export(), no
+notarization credentials, so notarization will be skipped: the app is
+signed but not notarized, so downloads are still blocked; add one set of
+credentials. From export(), no signing identity configured,
+electron-builder will attempt keychain auto-discovery: set
+signing.mac.identity, or let CSC_LINK supply the certificate. From
+Apple, HTTP status code 403, a required agreement is missing or has
+expired: not a credential problem; the Account Holder accepts the
+agreement at developer.apple.com. From codesign, a timestamp was
+expected but was not found: nothing is missing; Apple's timestamp server
+failed briefly, so re-run the build. Windows rows: from export(), no
+signing certificate, so Windows builds will be unsigned: set
+signing.win.certificate_file, WIN_CSC_LINK, or CSC_LINK. From export(),
+CSC_LINK is set but empty: an empty variable hides the next one; unset
+it or give it the certificate. From export(), no certificate password,
+so signing may fail: set WIN_CSC_KEY_PASSWORD or CSC_KEY_PASSWORD. From
+export(), CSC_KEY_PASSWORD is set but empty, so signing may fail: an
+empty variable hides the next one; unset it or give it the password.
+Footer: the warnings come from export(sign = TRUE) and app_check(sign =
+TRUE); setup is in the Code Signing
+article.](../reference/figures/signing-failures.svg)![Map from each code
+signing warning or failure to what is missing and how to fix it.
+Columns: source, you see, what is missing, fix. macOS rows: from
+export(), APPLE_APP_SPECIFIC_PASSWORD is not set, so notarization will
+fail: half of the Apple ID pair is missing; set both APPLE_ID and
+APPLE_APP_SPECIFIC_PASSWORD. From export(), no Apple team ID, so
+notarization will fail: set signing.mac.team_id or APPLE_TEAM_ID. From
+export(), APPLE_API_KEY_ID and APPLE_API_ISSUER are not set, so
+notarization will fail: part of the API key set is missing; set
+APPLE_API_KEY, APPLE_API_KEY_ID, and APPLE_API_ISSUER. From export(), no
+notarization credentials, so notarization will be skipped: the app is
+signed but not notarized, so downloads are still blocked; add one set of
+credentials. From export(), no signing identity configured,
+electron-builder will attempt keychain auto-discovery: set
+signing.mac.identity, or let CSC_LINK supply the certificate. From
+Apple, HTTP status code 403, a required agreement is missing or has
+expired: not a credential problem; the Account Holder accepts the
+agreement at developer.apple.com. From codesign, a timestamp was
+expected but was not found: nothing is missing; Apple's timestamp server
+failed briefly, so re-run the build. Windows rows: from export(), no
+signing certificate, so Windows builds will be unsigned: set
+signing.win.certificate_file, WIN_CSC_LINK, or CSC_LINK. From export(),
+CSC_LINK is set but empty: an empty variable hides the next one; unset
+it or give it the certificate. From export(), no certificate password,
+so signing may fail: set WIN_CSC_KEY_PASSWORD or CSC_KEY_PASSWORD. From
+export(), CSC_KEY_PASSWORD is set but empty, so signing may fail: an
+empty variable hides the next one; unset it or give it the password.
+Footer: the warnings come from export(sign = TRUE) and app_check(sign =
+TRUE); setup is in the Code Signing
+article.](../reference/figures/signing-failures-dark.svg)
 
-2.  Add an exclusion for the shinyelectron cache directory. Run
-    [`cache_dir()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/cache_dir.md)
-    in R to see the exact path on your machine; on Windows it is
-    typically under `%LOCALAPPDATA%\shinyelectron\Cache\assets\`.
+The macOS and Windows signing warnings shinyelectron prints, and the two
+failures Apple’s tools add, with what is missing and how to fix it.
 
-## Runtime problems
+### Warnings from `export()`
 
-These show up after the app is packaged, when the end user (or you)
-launches it.
+`export(sign = TRUE)` and `app_check(sign = TRUE)` check your
+credentials before electron-builder runs, following its own lookup, and
+warn about anything missing:
 
-### The window stopped unexpectedly
+    macOS: `APPLE_APP_SPECIFIC_PASSWORD` is not set, so notarization will fail.
+    ℹ Notarizing with an Apple ID needs both `APPLE_ID` and
+      `APPLE_APP_SPECIFIC_PASSWORD`.
 
-Symptom: the app gives way to an error screen titled “The window stopped
-unexpectedly”, with a reason such as `Reason: crashed` or `Reason: oom`.
+The figure pairs each warning with its fix. Most mean the build will
+fail at signing or come out unsigned. Three need a closer look:
 
-Cause: the process that draws the window ended, for example because the
-page ran out of memory or the graphics driver failed. The app’s R or
-Python server runs in a process of its own and usually keeps running.
-The app log (Help \> View Logs) records
-`[renderer] process gone: <reason>`.
+- `macOS: No signing identity configured -- electron-builder will attempt keychain auto-discovery`
+  is often harmless: electron-builder usually finds the identity in your
+  keychain or in the certificate `CSC_LINK` points to. Set
+  `signing.mac.identity` when you have more than one Developer ID
+  certificate.
+- `macOS: no notarization credentials, so notarization will be skipped.`
+  The app is signed but not notarized, so Gatekeeper still blocks
+  downloaded copies, as it does for an unsigned build.
+- `` Windows: `CSC_LINK` is set but empty, so Windows builds will be unsigned. ``
+  electron-builder reads `WIN_CSC_LINK` before `CSC_LINK` and stops at
+  the first one that is set, even an empty one. Unset the empty variable
+  or fill it.
 
-Fix: click Retry. When the server still answers, the app comes back from
-that server without restarting it, and the page starts over as it would
-after a reload. When the server does not answer within two seconds,
-because it stopped as well or is still busy with work for the page that
-crashed, Retry stops it and starts a new one. If the window keeps
-stopping with `Reason: oom`, the page is running out of memory, often
-from drawing a very large table or plot at once. If the error screen
-itself cannot load, the window stays blank and the log records
-`[renderer] The recovery screen could not be shown`; quit and start the
-app again.
+On Linux, `` Linux: `GPG_KEY` not set `` appears when
+`signing.linux.gpg_sign` is true. GPG signing has no effect yet, so the
+build is unaffected.
 
-### The app feels slow
+### Notarization stops with HTTP 403
 
-Symptom: the app is slow to respond, or the computer’s fan runs while
-the app is open.
+    HTTP status code: 403. A required agreement is missing or has expired.
 
-Cause: the window or the app’s server is busy, or holds more and more
-memory. Help \> Resource Usage shows which. It lists the CPU and memory
-used by the App window and by the R or Python server or container, and
-refreshes every 2 seconds. CPU reads as it does in Activity Monitor or
-`top`: 100 % is one full core, so work on several cores reads above 100
-%.
+This is not a credential problem: your team has not accepted Apple’s
+updated Program License Agreement. The Account Holder, not any other
+team member, signs in at <https://developer.apple.com/account>, accepts
+it, and checks Agreements in App Store Connect. Then build again.
 
-Fix: keep Resource Usage open while you use the app. A busy App window
-points at the page, often a very large table or plot drawn at once. A
-busy server row points at the app’s R or Python code. Memory that keeps
-growing means the app holds data it no longer needs. A server row that
-reads “not running” means the server is starting or has stopped. It also
-reads “not running” while a first launch installs packages, when the
-computer is busy but the server has not started yet. A server row that
-reads “unavailable” means the server may be running, but its usage could
-not be measured on this machine. The app log (Help \> View Logs) records
-why, as `[usage] Could not read resource usage: <reason>`. A shinylive
-app has no server row, since R or Python runs inside the window.
+### Signing stops with “A timestamp was expected but was not found”
 
-### Opening the app again does not open a second window
+`codesign` asks Apple’s timestamp server for a time for each of the
+hundreds of files in the Electron framework, and now and then one
+request fails. Your certificate is fine: run the build again. In GitHub
+Actions, rerun only the failed jobs with
+`gh run rerun <run-id> --failed`.
 
-Symptom: launching the app while it is already running brings the
-existing window forward, or does nothing visible if the first copy is
-still starting.
+### Check a signed build
 
-Cause: the app allows one copy per user. A second copy would start its
-own R or Python server against the same profile folder, which breaks
-browser storage and can corrupt a runtime download. The second launch
-prints `<app name> is already running.` and exits, and the first copy
-shows and focuses its window.
+On a Mac, confirm the app is signed, notarized, and has its notarization
+ticket attached:
 
-To see two copies side by side, for example when comparing versions,
-close the first one and give the second its own profile folder with
-`--user-data-dir=<folder>`.
+``` bash
+codesign -dvvv "My App.app"          # Authority=Developer ID Application: ...
+spctl -a -vvv "My App.app"           # accepted, source=Notarized Developer ID
+xcrun stapler validate "My App.app"  # The validate action worked!
+```
 
-### A link opened in my browser
+If `spctl` reports `rejected` with `source=Unnotarized Developer ID`,
+the app is signed but notarization did not run or did not finish.
 
-Symptom: clicking a link in the app opens your default browser, and the
-app window stays where it was.
+### Unsigned builds while you test
 
-Cause: this is intended. Links to other sites (`http:`, `https:`) and
-`mailto:` addresses open outside the app, so the app is never replaced
-by a page it does not control. Links to the app’s own address stay in
-the window.
+Downloaded copies of your unsigned build, such as CI artifacts or files
+sent by email or chat, get the same dialogs as your users. A build you
+made on the same computer opens without them. For a downloaded copy,
+follow [Your computer blocked the
+app](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.html#your-computer-blocked-the-app);
+on a Mac you can also clear the quarantine mark:
 
-Fix: to show outside content inside the app, embed it in an `<iframe>`
-instead of linking to it.
+``` bash
+xattr -dr com.apple.quarantine "/Applications/My App.app"
+```
 
-### A `tel:` or app link does nothing
+To distribute, sign: [Code Signing and
+Distribution](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/code-signing.md)
+has the `_shinyelectron.yml` settings. Keep certificate passwords out of
+that file, in `CSC_KEY_PASSWORD`. Signed installers build SmartScreen
+reputation over time; whether an EV certificate skips that wait has
+changed over time, so check Microsoft’s current guidance before paying
+extra for one.
 
-Symptom: clicking a `tel:` link, or a link to a custom scheme such as
-`myapp://open`, has no effect.
+## Debugging
 
-Cause: the shell passes only `http:`, `https:`, and `mailto:` addresses
-to the operating system, and blocks every other scheme. The log records
-`Blocked navigation to <address>`, or
-`Blocked a new window for <address>` when the link asks for a new
-window.
+A packaged app prints only warnings and errors. To watch it find a
+runtime, install packages, and start the server, launch it with
+`SHINYELECTRON_DEBUG=1`:
 
-Fix: show the phone number as text, or link to a `mailto:` or `https:`
-address instead.
+``` bash
+# macOS / Linux
+SHINYELECTRON_DEBUG=1 /path/to/YourApp.app/Contents/MacOS/YourApp
+
+# Windows (PowerShell)
+$env:SHINYELECTRON_DEBUG = "1"; & "C:\Path\To\YourApp.exe"
+```
+
+Debug lines start with `[shinyelectron]` and show the runtime found, the
+command that started R or Python, port retries, and when the server was
+ready. Without the variable, each status the app shows is still written
+to the log files under Help \> View Logs, as
+`[lifecycle] <phase>: <message>`.
 
 ### `--inspect` does nothing on the packaged app
 
-Symptom: starting the packaged app with `--inspect` or `--inspect-brk`
-prints no “Debugger listening” line, and no debugger can attach.
+The packaged app is built with the debugger switch turned off, so
+`--inspect` and `--inspect-brk` print no “Debugger listening” line and
+nothing can attach. It also ignores `ELECTRON_RUN_AS_NODE` and
+`NODE_OPTIONS`. This is intended.
 
-Cause: this is intended. The packaged app is built with the debugger
-switch turned off, so it ignores `--inspect`. The same build also
-ignores `ELECTRON_RUN_AS_NODE` and `NODE_OPTIONS`.
-
-Fix: debug the unpackaged app, which still accepts `--inspect`. From the
-`electron-app` folder that
+Debug the unpackaged app instead, which still accepts `--inspect`. From
+the `electron-app` folder that
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
 wrote, run `npx electron --inspect=9229 .` and attach your debugger to
 port 9229.
 
-### macOS version too old
-
-Symptom: a packaged app does not open on an older Mac.
-
-Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on
-the end user’s machine.
-
-Fix: update macOS to version 13 or newer.
-
 ### R not on `PATH` (Windows)
 
-Symptom: a packaged app using the `system` runtime cannot find `Rscript`
-on the user’s machine.
-
-Cause: the default R installer on Windows puts R under
-`C:\Program Files` (or `C:\Program Files (x86)` for 32-bit) and does not
-add it to `PATH`.
+A packaged app using the `system` runtime looks for `Rscript` on `PATH`
+and in the standard install folders, `C:\Program Files\R\R-*\bin` and
+`C:\Program Files (x86)\R\R-*\bin`. R installed anywhere else, such as a
+per-user install under `AppData`, is found only through `PATH`; without
+it the app shows `Failed to start Rscript`.
 
 1.  During R installation, tick the option to add R to `PATH`.
 
 2.  After installation, add the R `bin` directory manually, for example:
 
-        C:\Program Files\R\R-4.4.2\bin
+        C:\Users\<you>\AppData\Local\Programs\R\R-4.4.2\bin
 
 3.  For production, use the `bundled` or `auto-download` runtime
     strategy so end users do not need R pre-installed.
 
-### Gatekeeper blocks the app (macOS)
+### Clear the cache
 
-Symptom: users see “app is damaged and can’t be opened” or “app can’t be
-opened because Apple cannot check it for malicious software”.
-
-Cause: Gatekeeper blocks unsigned or unnotarized apps.
-
-For **distribution**, sign and notarize. Configure in
-`_shinyelectron.yml`:
-
-``` yaml
-signing:
-  sign: true
-  mac:
-    identity: "Developer ID Application: Your Name (TEAMID)"
-    team_id: "TEAMID"
-    notarize: true
-```
-
-Set `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` before building. The
-team ID comes from `team_id`, or from `APPLE_TEAM_ID` when that is set.
-
-For **local testing**, right-click the app and choose Open, then
-confirm. That bypasses Gatekeeper for that app only. Or strip the
-quarantine attribute:
-
-``` bash
-xattr -cr /Applications/MyApp.app
-```
-
-### SmartScreen blocks the installer (Windows)
-
-Symptom: SmartScreen shows “Windows protected your PC” when the
-installer or app is run.
-
-Cause: the executable is unsigned or lacks SmartScreen reputation.
-
-For **distribution**, sign the app with a code signing certificate.
-
-``` yaml
-signing:
-  sign: true
-  win:
-    certificate_file: "path/to/cert.pfx"
-```
-
-Keep the certificate password out of the file: set `CSC_KEY_PASSWORD`
-before building. Without `certificate_file`, electron-builder reads the
-certificate from `CSC_LINK` instead.
-
-For **local testing**, click “More info” then “Run anyway”.
-
-EV certificates receive SmartScreen reputation immediately. Standard
-certificates build reputation over time, as more users run the signed
-installer.
-
-## Clear the cache
-
-When nothing else explains a problem, clear the cache. shinyelectron
-stores downloaded Node.js, runtimes, and npm assets under your user
-cache directory; a stale or partial download in there is a common silent
-failure.
+When nothing else explains a problem, clear the cache: a stale or
+partial download of Node.js, a runtime, or npm assets often causes
+failures with no clear error.
 
 ``` r
 
@@ -728,29 +519,40 @@ to see the exact path on your machine. See the [Node.js
 Management](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/nodejs-management.md)
 vignette for the full layout.
 
-## Debugging a packaged app
+## Reading sitrep results in code
 
-A packaged Electron app is quiet by default; only warnings and errors
-print. To watch runtime detection, dependency installation, and server
-startup, launch the app with `SHINYELECTRON_DEBUG=1`:
+Every `sitrep_*` function returns its results invisibly. Capture them to
+automate checks, for example in CI:
 
-``` bash
-# macOS / Linux
-SHINYELECTRON_DEBUG=1 /path/to/YourApp.app/Contents/MacOS/YourApp
+``` r
 
-# Windows (PowerShell)
-$env:SHINYELECTRON_DEBUG = "1"; & "C:\Path\To\YourApp.exe"
+results <- sitrep_shinyelectron(verbose = FALSE)
+
+# Surface system issues
+if (length(results$system$issues) > 0) {
+  cat("System issues found:\n")
+  print(results$system$issues)
+}
+
+# Inspect Node.js status
+if (results$system$node$installed) {
+  cat("Node.js version:", results$system$node$version, "\n")
+}
 ```
 
-Debug messages are prefixed with `[shinyelectron]` and include which
-runtime was found, the spawn command for R or Python, port retries, and
-server-ready events. Include this output when you file a bug report.
+Each result is a list with `installed`, `version`, `issues`, and
+`recommendations` slots where they apply.
 
-## Deprecation warnings: shinylive as an app type
+## Note: shinylive as an app type
 
-Earlier releases treated shinylive as an app type. `app_type` accepted
-`r-shinylive` and `py-shinylive` alongside `r-shiny` and `py-shiny`.
-That is gone. shinylive is now a runtime strategy.
+Earlier releases treated shinylive as an app type; it is now a runtime
+strategy, and the default when nothing sets `runtime_strategy`.
+`app_type` is optional, since shinyelectron detects `r-shiny` or
+`py-shiny` from the files in `appdir`. The old values still work but
+print a deprecation warning. Rewrite calls as below, and in
+`_shinyelectron.yml` replace `build.type: "r-shinylive"` with
+`build.runtime_strategy: "shinylive"`, or set `build.type: "r-shiny"`
+alongside it if you want the type explicit.
 
 | Old API | New API |
 |----|----|
@@ -759,25 +561,14 @@ That is gone. shinylive is now a runtime strategy.
 | `app_type = "r-shiny"` | `app_type = "r-shiny"` (pick any `runtime_strategy`) |
 | `app_type = "py-shiny"` | `app_type = "py-shiny"` (pick any `runtime_strategy`) |
 
-`app_type` is now optional. shinyelectron autodetects `r-shiny` or
-`py-shiny` from the files in `appdir`, and `runtime_strategy` defaults
-to `"shinylive"` when neither the function argument nor the config sets
-one.
-
-The legacy values still work, but they emit a deprecation warning. If
-you see a warning about `r-shinylive` or `py-shinylive`, rewrite the
-call to the new two-axis form. Update `_shinyelectron.yml` the same way:
-replace `build.type: "r-shinylive"` with either
-`build.runtime_strategy: "shinylive"` (relying on autodetect) or
-`build.type: "r-shiny"` plus `build.runtime_strategy: "shinylive"`
-(explicit).
-
 ## Getting help
 
 If every diagnostic is green but something still breaks:
 
-1.  Read the console output for the exact error message. Enable
-    `SHINYELECTRON_DEBUG=1` for verbose backend logs.
+1.  Read the exact error message, turn on `SHINYELECTRON_DEBUG=1`, and
+    ask the person who had the problem for the items in [What to send
+    the
+    developer](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.html#what-to-send-the-developer).
 2.  Confirm your Shiny app runs locally with `shiny::runApp()` (R) or
     `shiny run` (Python).
 3.  Check file permissions on your project directory.

@@ -1,4 +1,4 @@
-# Environment for spawning Python child processes
+# Environment for starting Python child processes
 
 R prepends its own and related library directories to `LD_LIBRARY_PATH`
 (its lib directory plus system paths such as

@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/customizations.qmd" class="external-link"><code>vignettes/customizations.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/customizations.qmd" class="external-link"><code>vignettes/customizations.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -619,7 +620,7 @@ Three tray button configurations side by side: default (minimize hides to tray, 
 </tbody>
 </table>
 <p>Turning the menu off with <code>menu.enabled: false</code> also removes Help &gt; Resource Usage, which is the only way to open that window.</p>
-<section class="level3"><h3 id="what-each-template-ships">What each template ships<a class="anchor" aria-label="anchor" href="#what-each-template-ships"></a>
+<section class="level3"><h3 id="what-each-template-includes">What each template includes<a class="anchor" aria-label="anchor" href="#what-each-template-includes"></a>
 </h3>
 <figure><img class="only-light" src="../reference/figures/menu-templates.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><img class="only-dark" src="../reference/figures/menu-templates-dark.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;"><figcaption>
 Side-by-side comparison of the default and minimal menu templates, with each top-level menu drawn as a drop-down beneath the menu bar.
@@ -722,11 +723,11 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 </tr>
 </tbody>
 </table>
-<p>Check for Updates answers in a dialog: the app is up to date, a newer version is ready to download (or already downloading when <code>updates.auto_download</code> is on), or the check failed, with the reason. It is left out on macOS, where a build ships only a disk image and electron-updater needs a zip archive to update the app.</p>
+<p>Check for Updates answers in a dialog: the app is up to date, a newer version is ready to download (or already downloading when <code>updates.auto_download</code> is on), or the check failed, with the reason. It is left out on macOS, where a build includes only a disk image and electron-updater needs a zip archive to update the app.</p>
 <p>On macOS, the App menu’s About item opens the system About panel instead, and it shows the same name, version, copyright, description, and author. The <a href="configuration.html">Configuration Guide</a> describes each <code>app</code> key.</p>
 </section><section class="level3"><h3 id="devtools">DevTools<a class="anchor" aria-label="anchor" href="#devtools"></a>
 </h3>
-<p>Set <code>menu.show_dev_tools: true</code> during development to add <strong>View → Toggle Developer Tools</strong>. Users open it with Cmd+Option+I (macOS) or Ctrl+Shift+I (Windows, Linux). Leave it off in production builds: DevTools lets anyone in the page inspect and execute JavaScript, which is exactly what you do not want a shipped app to allow. See <a href="security.html">Security Considerations</a> for the longer version.</p>
+<p>Set <code>menu.show_dev_tools: true</code> during development to add <strong>View → Toggle Developer Tools</strong>. Users open it with Cmd+Option+I (macOS) or Ctrl+Shift+I (Windows, Linux). Leave it off in production builds: DevTools lets anyone in the page inspect and execute JavaScript, which is exactly what you do not want a released app to allow. See <a href="security.html">Security Considerations</a> for the longer version.</p>
 <p>While iterating on the lifecycle window itself, you can also set the environment variable <code>ELECTRON_DEV_TOOLS=true</code> at launch. The Electron shell opens DevTools automatically as soon as the window is ready, regardless of <code>menu.show_dev_tools</code>. Useful when the lifecycle splash flashes by too quickly to inspect the menu first.</p>
 </section></section><section class="level2"><h2 id="wiring-it-all-together">Wiring it all together<a class="anchor" aria-label="anchor" href="#wiring-it-all-together"></a>
 </h2>
@@ -780,7 +781,7 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 <li>
 <strong><a href="auto-updates.html">Auto Updates</a></strong> to keep installed apps current.</li>
 <li>
-<strong><a href="security.html">Security Considerations</a></strong> for the rules around DevTools and shipped builds.</li>
+<strong><a href="security.html">Security Considerations</a></strong> for the rules around DevTools and released builds.</li>
 <li>
 <strong><a href="troubleshooting.html">Troubleshooting</a></strong> when something is not behaving the way the docs say it should.</li>
 </ul></section><script id="quarto-html-after-body" type="application/javascript">

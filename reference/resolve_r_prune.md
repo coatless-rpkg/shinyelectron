@@ -4,7 +4,7 @@ Returns whether a bundled R runtime is pruned: the configured value, or
 `TRUE` when it is unset. A quoted `"true"` or `"false"` is read as the
 matching logical with a warning, and any other value aborts (see
 [`config_flag()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/config_flag.md)),
-so a typo never silently decides which files ship.
+so a typo never silently decides which files the app includes.
 
 ## Usage
 

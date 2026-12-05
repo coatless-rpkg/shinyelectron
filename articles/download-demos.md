@@ -29,7 +29,7 @@ article covers the setup.
 
 > **Help sign the Windows builds**
 >
-> Our development happens on macOS and Linux, so the Windows demos ship
+> Our development happens on macOS and Linux, so the Windows demos are
 > unsigned to spare the ongoing cost of a code-signing certificate. That
 > is why the SmartScreen prompt appears; choose **More info**, then
 > **Run anyway** to launch the demo. If you would like to help remove

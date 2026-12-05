@@ -17,7 +17,7 @@ through each in order:
     user can probably get it to read or run something else. A few habits
     cover most of it.
 3.  **How the app reaches your users.** Unsigned downloads, plain-HTTP
-    update channels, and passwords baked into the bundle are the classic
+    update channels, and passwords stored in the bundle are the classic
     ways a release goes wrong.
 
 Two related topics live in their own guides: [code
@@ -31,7 +31,7 @@ where signing is what lets an app check who published an update.
 An Electron app has two process types:
 
 - **Main process.** Node.js with full OS access. Creates windows, drives
-  the lifecycle, spawns R, Python, or a container.
+  the lifecycle, starts R, Python, or a container.
 - **Renderer process.** Chromium displaying your Shiny UI. Treat it as
   hostile territory.
 
@@ -48,7 +48,7 @@ with nodeIntegration false, contextIsolation true, sandbox true, and
 webSecurity true. In the middle, a preload script using contextBridge
 exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry,
 and lifecycle.quit. On the right, the trusted main process runs Node.js
-with full OS access and spawns R via shiny runApp, Python via shiny run,
+with full OS access and starts R via shiny runApp, Python via shiny run,
 container backends via docker run, or the Express server for
 Shinylive.](../reference/figures/security-trust-boundary.svg)![Diagram
 of the Electron trust boundary. On the left, the renderer process hosts
@@ -57,7 +57,7 @@ nodeIntegration false, contextIsolation true, sandbox true, and
 webSecurity true. In the middle, a preload script using contextBridge
 exposes only a narrow IPC surface: lifecycle.onStatus, lifecycle.retry,
 and lifecycle.quit. On the right, the trusted main process runs Node.js
-with full OS access and spawns R via shiny runApp, Python via shiny run,
+with full OS access and starts R via shiny runApp, Python via shiny run,
 container backends via docker run, or the Express server for
 Shinylive.](../reference/figures/security-trust-boundary-dark.svg)
 
@@ -72,7 +72,7 @@ item.
 
 ## What shinyelectron locks down
 
-The generated `BrowserWindow` ships with the safe choice for every
+The generated `BrowserWindow` comes with the safe choice for every
 webPreferences flag that has one. The block below is read live from the
 template at `inst/electron/shared/main.js`:
 
@@ -158,7 +158,7 @@ schemes as links.
 ## Fuses
 
 Electron has switches, called fuses, that are flipped in the packaged
-binary when the app is built. By default they let anyone run a shipped
+binary when the app is built. By default they let anyone run a released
 app as a plain Node.js runtime, so shinyelectron turns off the three
 that matter:
 
@@ -184,7 +184,7 @@ writes.
 
 Electron releases a new major version every eight weeks and fixes
 security problems only in the newest three. An app built with an older
-one ships a browser engine that no longer gets those fixes.
+one includes a browser engine that no longer gets those fixes.
 shinyelectron pins a recent Electron, but a pin goes out of date, and so
 does a version you set with `dependencies.electron.version`.
 
@@ -345,7 +345,7 @@ app, worth remembering when porting from a sandboxed Shiny Server where
 these calls quietly fail.
 
 **Least privilege still applies.** If the app does not need to write
-files or spawn processes, do not include code that can. Removed code
+files or start processes, do not include code that can. Removed code
 cannot be exploited.
 
 ## Secrets and per-user credentials
@@ -413,7 +413,7 @@ the app inherits that session’s environment, including variables R
 loaded from your own `.Renviron`. Starting the app’s executable from a
 terminal passes the terminal’s variables along, and R then prefers a
 `.Renviron` in the terminal’s current directory over `~/.Renviron`.
-Before you ship, open the installed app from Finder, the Dock, or the
+Before you release, open the installed app from Finder, the Dock, or the
 Start menu, ideally from an account without your credentials.
 
 ### Never bundle credentials
@@ -431,8 +431,8 @@ whole app folder, hidden files included.
 `.gitignore` does not help here: it keeps these files out of your
 repository, but a local
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
-copies whatever is on disk. Values in `container.env` ship the same way,
-written into the built app, so keep tokens out of them too.
+copies whatever is on disk. Values in `container.env` are written into
+the built app the same way, so keep tokens out of them too.
 
 ## Strategy-specific notes
 
@@ -499,8 +499,8 @@ Updates](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/auto-upda
 
 ## What not to do
 
-shinyelectron’s defaults block every common Electron footgun. You can
-re-enable any of them by editing the generated files. Do not.
+shinyelectron’s defaults block every common Electron security mistake.
+You can re-enable any of them by editing the generated files. Do not.
 
 > **Do not modify these settings in the generated Electron code**
 >
@@ -515,9 +515,9 @@ re-enable any of them by editing the generated files. Do not.
 >   `localhost` (native backends) or local files (lifecycle pages). An
 >   external URL runs untrusted code with your app’s Electron
 >   privileges.
-> - **Shipping with `menu.show_dev_tools: true`.** DevTools lets anyone,
->   or anything, inspect values, run JavaScript, and dig toward the main
->   process.
+> - **Releasing with `menu.show_dev_tools: true`.** DevTools lets
+>   anyone, or anything, inspect values, run JavaScript, and dig toward
+>   the main process.
 
 ## Summary
 

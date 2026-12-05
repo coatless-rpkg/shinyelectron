@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/getting-started.qmd" class="external-link"><code>vignettes/getting-started.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/getting-started.qmd" class="external-link"><code>vignettes/getting-started.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -193,7 +194,7 @@
 
 
 
-    <p>Ship a Shiny app as a desktop application. R or Python, macOS, Windows, or Linux. Your users double-click an <code>.app</code>, <code>.exe</code>, or AppImage. No server, no browser tab, no deployment.</p>
+    <p>Turn a Shiny app into a desktop application. R or Python, macOS, Windows, or Linux. Your users double-click an <code>.app</code>, <code>.exe</code>, or AppImage. No server, no browser tab, no deployment.</p>
 <figure><img class="only-light" src="../reference/figures/pipeline-overview.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;"><img class="only-dark" src="../reference/figures/pipeline-overview-dark.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;"><figcaption>
 The shinyelectron export pipeline: a Shiny app (R or Python) is converted and packaged into a standalone desktop application.
 </figcaption></figure><section class="level2"><h2 id="install-the-package">Install the package<a class="anchor" aria-label="anchor" href="#install-the-package"></a>
@@ -224,7 +225,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 </div>
 </section><section class="level2"><h2 id="build-a-demo-end-to-end">Build a demo end to end<a class="anchor" aria-label="anchor" href="#build-a-demo-end-to-end"></a>
 </h2>
-<p>Ship a bundled example before touching your own app. It confirms the toolchain works.</p>
+<p>Build a bundled example before touching your own app. It confirms the toolchain works.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># List available demos</span></span>
@@ -265,7 +266,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 </div>
 </section><section class="level3"><h3 id="native-runs-a-real-r-or-python-process">Native: runs a real R or Python process<a class="anchor" aria-label="anchor" href="#native-runs-a-real-r-or-python-process"></a>
 </h3>
-<p>Some packages do not compile to WebAssembly. For those, spawn a real R or Python process behind the Electron window by picking a non-shinylive <code>runtime_strategy</code>.</p>
+<p>Some packages do not compile to WebAssembly. For those, run a real R or Python process behind the Electron window by picking a non-shinylive <code>runtime_strategy</code>.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># R Shiny with auto-download (downloads R on first launch)</span></span>
@@ -275,7 +276,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 <span>  runtime_strategy <span class="op">=</span> <span class="st">"auto-download"</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># Python Shiny with a bundled runtime (ships Python inside the app)</span></span>
+<span><span class="co"># Python Shiny with a bundled runtime (includes Python inside the app)</span></span>
 <span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span></span>
 <span>  appdir <span class="op">=</span> <span class="st">"path/to/my-py-app"</span>,</span>
 <span>  destdir <span class="op">=</span> <span class="st">"my-bundled-py-app"</span>,</span>
@@ -283,7 +284,7 @@ The shinyelectron export pipeline: a Shiny app (R or Python) is converted and pa
 <span><span class="op">)</span></span></code></pre></div>
 </div>
 <figure><img class="only-light" src="../reference/figures/app-types.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;"><img class="only-dark" src="../reference/figures/app-types-dark.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;"><figcaption>
-Three execution modes: Shinylive runs entirely in-browser, Native spawns a real R or Python process, and Container runs inside Docker or Podman.
+Three execution modes: Shinylive runs entirely in-browser, Native starts a real R or Python process, and Container runs inside Docker or Podman.
 </figcaption></figure></section></section><section class="level2"><h2 id="choose-an-app-type-and-runtime-strategy">Choose an app type and runtime strategy<a class="anchor" aria-label="anchor" href="#choose-an-app-type-and-runtime-strategy"></a>
 </h2>
 <p>Two dials drive every shinyelectron build: the app language (<code>app_type</code>) and how the runtime reaches the user (<code>runtime_strategy</code>). shinyelectron autodetects <code>app_type</code> from the files in <code>appdir</code>, so you usually set only the strategy.</p>
@@ -339,7 +340,7 @@ Three execution modes: Shinylive runs entirely in-browser, Native spawns a real 
 </tr>
 <tr class="odd">
 <td><code>bundled</code></td>
-<td>Ships R/Python inside the app</td>
+<td>Bundles R/Python inside the app</td>
 <td>Large (~200MB+)</td>
 <td>Instant, offline</td>
 <td>Public distribution, offline first run</td>
@@ -379,7 +380,7 @@ Three execution modes: Shinylive runs entirely in-browser, Native spawns a real 
         │   └── My App.app
         ├── my-app-Setup-1.0.0-x64.exe      # Windows installer
         └── my-app-1.0.0-x86_64.AppImage    # Linux app</code></pre>
-<p>Ship <code>dist/</code>. The rest is build scaffolding, though the sibling app directory is useful when you want to inspect exactly what Electron is serving. Installer names use the app’s slug (<code>my-app</code>, derived from <code>"My App"</code>), its version, and the architecture; the installed app shows the display name.</p>
+<p>Give your users the installer in <code>dist/</code>. The rest is build scaffolding, though the sibling app directory is useful when you want to inspect exactly what Electron is serving. Installer names use the app’s slug (<code>my-app</code>, derived from <code>"My App"</code>), its version, and the architecture; the installed app shows the display name.</p>
 </section><section class="level2"><h2 id="build-for-several-platforms-in-one-call">Build for several platforms in one call<a class="anchor" aria-label="anchor" href="#build-for-several-platforms-in-one-call"></a>
 </h2>
 <p>Pass vectors to <code>platform</code> and <code>arch</code> to produce several targets in one call.</p>

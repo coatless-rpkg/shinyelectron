@@ -32,7 +32,9 @@
 
 - [Node.js
   Management](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/nodejs-management.md):
-- [Troubleshooting
-  Guide](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting.md):
+- [Troubleshooting for App
+  Users](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting-app-users.md):
+- [Troubleshooting for
+  Developers](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting.md):
 - [Download Prebuilt
   Demos](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/download-demos.md):

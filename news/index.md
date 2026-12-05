@@ -1,6 +1,15 @@
 # Changelog
 
+## shinyelectron (development version)
+
+- The troubleshooting guide is now two articles: Troubleshooting for App
+  Users, which explains each error screen an installed app can show, and
+  Troubleshooting for Developers
+  ([\#73](https://github.com/coatless-rpkg/shinyelectron/issues/73)).
+
 ## shinyelectron 0.3.0
+
+CRAN release: 2026-12-03
 
 ### Breaking changes
 
@@ -274,7 +283,7 @@
   now stops when any other true/false setting, such as
   `updates.enabled`, holds anything else. Before, a quoted `"yes"` could
   turn on only part of a feature, and a quoted `"false"` could turn one
-  on.
+  on ([\#66](https://github.com/coatless-rpkg/shinyelectron/issues/66)).
 
 - `lifecycle.startup_timeout` and `lifecycle.shutdown_timeout` now fall
   back to the default with a warning unless they are whole numbers from
@@ -415,7 +424,8 @@
   ([\#28](https://github.com/coatless-rpkg/shinyelectron/issues/28)).
 
 - Closing a suite from its launcher no longer asks to confirm after an
-  app has been opened and left.
+  app has been opened and left
+  ([\#66](https://github.com/coatless-rpkg/shinyelectron/issues/66)).
 
 - Help \> Documentation now appears only when `menu.help_url` is set,
   and opens URLs with query strings correctly
@@ -569,7 +579,7 @@ strategies, and multi-app suites.
   also checks the Python shinylive CLI and shiny package.
 - Directory copying keeps consistent cross-platform semantics on
   Windows.
-- Python subprocesses spawn without `LD_LIBRARY_PATH`, fixing a Linux
+- Python subprocesses start without `LD_LIBRARY_PATH`, fixing a Linux
   `No module named shinylive` error.
 - Portable runtimes extract with the system `tar` on macOS and Linux and
   bsdtar on Windows, handling archives R’s internal tar cannot read.

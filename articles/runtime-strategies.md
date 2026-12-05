@@ -23,39 +23,39 @@ guide.
 
 ## Picking a strategy
 
-The matrix below lays out what each strategy ships in the exported
+The matrix below lays out what each strategy includes in the exported
 bundle, what happens on first launch, and how the pieces fit together
 once the app is running. Start here if you want the shape of each option
 at a glance.
 
 ![Five-row matrix comparing the shinylive, bundled, auto-download,
-system, and container runtime strategies across three columns: what
-ships in the exported package, what happens on first launch, and the
-running architecture. Shinylive ships an Electron plus WASM bundle,
-opens offline, and runs the app in the browser. Bundled ships Electron
-plus a portable R or Python runtime, opens offline, and spawns the
-bundled runtime. Auto-download ships Electron plus a small downloader,
-fetches and caches the runtime on first launch, and then spawns the
-cached runtime. System ships Electron only, finds Rscript or python3 on
-PATH at first launch, and spawns the system runtime. Container ships
-Electron plus container config, pulls the image and starts a container
-on first launch, and then talks to the containerized app over
+system, and container runtime strategies across three columns: what the
+exported package includes, what happens on first launch, and the running
+architecture. Shinylive includes an Electron plus WASM bundle, opens
+offline, and runs the app in the browser. Bundled includes Electron plus
+a portable R or Python runtime, opens offline, and starts the bundled
+runtime. Auto-download includes Electron plus a small downloader,
+fetches and caches the runtime on first launch, and then starts the
+cached runtime. System includes Electron only, finds Rscript or python3
+on PATH at first launch, and starts the system runtime. Container
+includes Electron plus container config, pulls the image and starts a
+container on first launch, and then talks to the containerized app over
 localhost.](../reference/figures/strategy-comparison.svg)![Five-row
 matrix comparing the shinylive, bundled, auto-download, system, and
-container runtime strategies across three columns: what ships in the
-exported package, what happens on first launch, and the running
-architecture. Shinylive ships an Electron plus WASM bundle, opens
-offline, and runs the app in the browser. Bundled ships Electron plus a
-portable R or Python runtime, opens offline, and spawns the bundled
-runtime. Auto-download ships Electron plus a small downloader, fetches
-and caches the runtime on first launch, and then spawns the cached
-runtime. System ships Electron only, finds Rscript or python3 on PATH at
-first launch, and spawns the system runtime. Container ships Electron
-plus container config, pulls the image and starts a container on first
-launch, and then talks to the containerized app over
+container runtime strategies across three columns: what the exported
+package includes, what happens on first launch, and the running
+architecture. Shinylive includes an Electron plus WASM bundle, opens
+offline, and runs the app in the browser. Bundled includes Electron plus
+a portable R or Python runtime, opens offline, and starts the bundled
+runtime. Auto-download includes Electron plus a small downloader,
+fetches and caches the runtime on first launch, and then starts the
+cached runtime. System includes Electron only, finds Rscript or python3
+on PATH at first launch, and starts the system runtime. Container
+includes Electron plus container config, pulls the image and starts a
+container on first launch, and then talks to the containerized app over
 localhost.](../reference/figures/strategy-comparison-dark.svg)
 
-The five runtime strategies side by side: what each one ships in the
+The five runtime strategies side by side: what each one includes in the
 exported bundle, what happens on first launch, and how the pieces fit
 together at steady state.
 
@@ -84,9 +84,9 @@ through audience, system dependencies, and internet access to reach a
 strategy.
 
 Once you have narrowed it down, the table below compares the five
-strategies on the dimensions that usually drive the final call: how much
-you ship, what the first launch costs, and what the end user needs on
-their machine.
+strategies on the dimensions that usually drive the final call: how
+large the app is, what the first launch costs, and what the end user
+needs on their machine.
 
 |  | Shinylive | System | Bundled | Auto-download | Container |
 |----|----|----|----|----|----|
@@ -103,26 +103,26 @@ their machine.
 Shinylive compiles your app to WebAssembly and runs it entirely in the
 browser. WebR handles R. Pyodide handles Python. Either way, no
 server-side process ever starts: the browser runs inside Electron and
-the whole thing ships without a real R or Python runtime.
+the whole thing runs without a real R or Python runtime.
 
-![Three-column diagram for the shinylive strategy. Ships column shows
+![Three-column diagram for the shinylive strategy. Includes column shows
 the Electron shell containing a WebAssembly bundle (WebR or Pyodide) and
 static app assets. First launch column shows a green check badge labeled
 opens instantly, with notes that there is no download and no process to
-spawn. Running column shows the Electron window running Chromium with
+start. Running column shows the Electron window running Chromium with
 WebR or Pyodide executing the app client-side and no R or Python process
 behind it.](../reference/figures/strategy-shinylive.svg)![Three-column
-diagram for the shinylive strategy. Ships column shows the Electron
+diagram for the shinylive strategy. Includes column shows the Electron
 shell containing a WebAssembly bundle (WebR or Pyodide) and static app
 assets. First launch column shows a green check badge labeled opens
-instantly, with notes that there is no download and no process to spawn.
+instantly, with notes that there is no download and no process to start.
 Running column shows the Electron window running Chromium with WebR or
 Pyodide executing the app client-side and no R or Python process behind
 it.](../reference/figures/strategy-shinylive-dark.svg)
 
-Shinylive ships an Electron shell with a WebAssembly bundle and static
-app assets, opens instantly offline, and runs the app client-side inside
-the browser window with no server process.
+Shinylive includes an Electron shell with a WebAssembly bundle and
+static app assets, opens instantly offline, and runs the app client-side
+inside the browser window with no server process.
 
 `shinylive` is the default strategy, so a bare call with no explicit
 strategy picks it automatically.
@@ -179,26 +179,27 @@ strategy when a package actually fails to load in the browser.
 ## System strategy
 
 The system strategy assumes R or Python is already installed. The
-Electron app spawns `Rscript` or `python3` from the user’s `PATH`.
+Electron app starts `Rscript` or `python3` from the user’s `PATH`.
 
-![Three-column diagram for the system strategy. Ships column shows the
-Electron shell with app source and an amber dashed box noting no runtime
-is embedded. First launch column shows two outcomes: Found, which spawns
-and continues, or Missing, which raises a clear error with install
-instructions. Running column shows the Electron window connecting over
-localhost to the user's own Rscript or python3 spawned from
+![Three-column diagram for the system strategy. Includes column shows
+the Electron shell with app source and an amber dashed box noting no
+runtime is embedded. First launch column shows two outcomes: Found,
+which starts the runtime and continues, or Missing, which raises a clear
+error with install instructions. Running column shows the Electron
+window connecting over localhost to the user's own Rscript or python3
+started from
 PATH.](../reference/figures/strategy-system.svg)![Three-column diagram
-for the system strategy. Ships column shows the Electron shell with app
-source and an amber dashed box noting no runtime is embedded. First
-launch column shows two outcomes: Found, which spawns and continues, or
-Missing, which raises a clear error with install instructions. Running
-column shows the Electron window connecting over localhost to the user's
-own Rscript or python3 spawned from
+for the system strategy. Includes column shows the Electron shell with
+app source and an amber dashed box noting no runtime is embedded. First
+launch column shows two outcomes: Found, which starts the runtime and
+continues, or Missing, which raises a clear error with install
+instructions. Running column shows the Electron window connecting over
+localhost to the user's own Rscript or python3 started from
 PATH.](../reference/figures/strategy-system-dark.svg)
 
-System ships only the Electron shell and app source, locates Rscript or
-python3 on PATH at launch (failing with a clear message if missing), and
-spawns the user’s own runtime to serve Shiny over localhost.
+System includes only the Electron shell and app source, locates Rscript
+or python3 on PATH at launch (failing with a clear message if missing),
+and starts the user’s own runtime to serve Shiny over localhost.
 
 ``` r
 
@@ -215,16 +216,16 @@ export(
     packages your app files into the Electron project. No runtime is
     embedded.
 2.  At launch, the Electron backend (`native-r.js` or `native-py.js`)
-    spawns `Rscript` or `python3` as a child process.
+    starts `Rscript` or `python3` as a child process.
 3.  That child starts the Shiny server. Electron connects to it.
 
-Before spawning, the backend checks the resolved runtime version. On the
-end user’s machine, the system strategy requires R 4.4.0 or newer for R
-apps, or Python 3.9 or newer for Python apps. If the user’s runtime is
-older, the app stops at launch with a clear message naming the version
-found and the version required, instead of failing later with an opaque
-error. This end-user floor is lower than the R 4.5.0 or newer that
-shinyelectron itself needs on the build machine where you run
+Before starting it, the backend checks the resolved runtime version. On
+the end user’s machine, the system strategy requires R 4.4.0 or newer
+for R apps, or Python 3.9 or newer for Python apps. If the user’s
+runtime is older, the app stops at launch with a clear message naming
+the version found and the version required, instead of failing later
+with an opaque error. This end-user floor is lower than the R 4.5.0 or
+newer that shinyelectron itself needs on the build machine where you run
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md).
 The packaged app never loads shinyelectron, so it does not pass that
 requirement on to end users.
@@ -238,7 +239,7 @@ is what runs.
 
 The cost is that the end user must have a working R or Python on `PATH`,
 and different users may be running different versions of your package
-dependencies. Reach for `system` for internal tools shipped to
+dependencies. Reach for `system` for internal tools distributed to
 developers or data scientists who already have the language installed,
 or for your own local development loop.
 
@@ -248,31 +249,31 @@ Bundled embeds a complete portable R or Python runtime inside the
 Electron app at build time. The user needs nothing beyond the app
 itself.
 
-Think of it as shipping a laptop with the OS pre-installed: heavy
+Think of it as a laptop that comes with the OS pre-installed: heavy
 download, then everything works offline. Auto-download (the next
-section) is the other extreme, shipping a setup script that fetches the
-OS on first boot.
+section) is the other extreme: a setup script that fetches the OS on
+first boot.
 
-![Three-column diagram for the bundled strategy. Ships column shows the
-Electron shell containing a portable runtime under runtime/ with a
+![Three-column diagram for the bundled strategy. Includes column shows
+the Electron shell containing a portable runtime under runtime/ with a
 private package library, plus the app source. First launch column shows
 a green check badge noting the app opens instantly with no download
 because the runtime is already on disk. Running column shows the
 Electron window connecting over localhost to a bundled Rscript or
-python3 spawned as a child process from the packaged runtime/
+python3 started as a child process from the packaged runtime/
 directory.](../reference/figures/strategy-bundled.svg)![Three-column
-diagram for the bundled strategy. Ships column shows the Electron shell
-containing a portable runtime under runtime/ with a private package
-library, plus the app source. First launch column shows a green check
-badge noting the app opens instantly with no download because the
+diagram for the bundled strategy. Includes column shows the Electron
+shell containing a portable runtime under runtime/ with a private
+package library, plus the app source. First launch column shows a green
+check badge noting the app opens instantly with no download because the
 runtime is already on disk. Running column shows the Electron window
-connecting over localhost to a bundled Rscript or python3 spawned as a
+connecting over localhost to a bundled Rscript or python3 started as a
 child process from the packaged runtime/
 directory.](../reference/figures/strategy-bundled-dark.svg)
 
-Bundled ships the Electron shell together with a portable R or Python
+Bundled includes the Electron shell together with a portable R or Python
 runtime and the app source, opens instantly offline, and runs by
-spawning the bundled Rscript or python3 from the packaged runtime/
+starting the bundled Rscript or python3 from the packaged runtime/
 directory.
 
 ``` r
@@ -335,34 +336,35 @@ installed.
 ## Auto-download strategy
 
 Auto-download is the compromise between `system` and `bundled`. The
-installer stays small because no runtime ships with the app, and the end
+installer stays small because the app includes no runtime, and the end
 user needs nothing pre-installed because the runtime arrives on first
 launch. After that, every launch uses a cached copy on disk.
 
-![Three-column diagram for the auto-download strategy. Ships column
+![Three-column diagram for the auto-download strategy. Includes column
 shows the Electron shell with app source and a downloader module
 (runtime-downloader.js), with no runtime embedded. First launch column
 shows three numbered steps: check cache directory, download portable
 runtime, extract and install packages, with the cache path noted as
 tilde slash dot shinyelectron slash runtimes. Running column shows the
 Electron window connecting over localhost to a cached Rscript or python3
-spawned from the runtimes directory that is shared across all
+started from the runtimes directory that is shared across all
 shinyelectron
 apps.](../reference/figures/strategy-auto-download.svg)![Three-column
-diagram for the auto-download strategy. Ships column shows the Electron
-shell with app source and a downloader module (runtime-downloader.js),
-with no runtime embedded. First launch column shows three numbered
-steps: check cache directory, download portable runtime, extract and
-install packages, with the cache path noted as tilde slash dot
-shinyelectron slash runtimes. Running column shows the Electron window
-connecting over localhost to a cached Rscript or python3 spawned from
-the runtimes directory that is shared across all shinyelectron
+diagram for the auto-download strategy. Includes column shows the
+Electron shell with app source and a downloader module
+(runtime-downloader.js), with no runtime embedded. First launch column
+shows three numbered steps: check cache directory, download portable
+runtime, extract and install packages, with the cache path noted as
+tilde slash dot shinyelectron slash runtimes. Running column shows the
+Electron window connecting over localhost to a cached Rscript or python3
+started from the runtimes directory that is shared across all
+shinyelectron
 apps.](../reference/figures/strategy-auto-download-dark.svg)
 
-Auto-download ships the Electron shell, the app source, and a downloader
-module but no runtime; on first launch it checks the local cache,
-downloads a portable runtime, and installs packages, then later launches
-spawn the cached runtime shared across shinyelectron apps.
+Auto-download includes the Electron shell, the app source, and a
+downloader module but no runtime; on first launch it checks the local
+cache, downloads a portable runtime, and installs packages, then later
+launches start the cached runtime shared across shinyelectron apps.
 
 ``` r
 
@@ -414,10 +416,10 @@ The container strategy runs your Shiny app inside a Docker or Podman
 container. The Electron shell talks to the containerized app over a
 local port.
 
-![Three-column diagram for the container strategy. Ships column shows
+![Three-column diagram for the container strategy. Includes column shows
 the Electron shell with the app source and container configuration
 (engine, image, tag from \_shinyelectron.yml plus container.js), with
-the container image pulled later rather than shipped. First launch
+the container image pulled later rather than included. First launch
 column shows three numbered steps: detect Docker or Podman, pull image
 if pull_on_start is true, and start container with a mapped port, plus a
 note that Docker or Podman is required. Running column shows the
@@ -425,10 +427,10 @@ Electron window connecting over localhost on a mapped host port into a
 Docker or Podman container holding R or Python with system dependencies,
 which is stopped on window
 close.](../reference/figures/strategy-container.svg)![Three-column
-diagram for the container strategy. Ships column shows the Electron
+diagram for the container strategy. Includes column shows the Electron
 shell with the app source and container configuration (engine, image,
 tag from \_shinyelectron.yml plus container.js), with the container
-image pulled later rather than shipped. First launch column shows three
+image pulled later rather than included. First launch column shows three
 numbered steps: detect Docker or Podman, pull image if pull_on_start is
 true, and start container with a mapped port, plus a note that Docker or
 Podman is required. Running column shows the Electron window connecting
@@ -436,7 +438,7 @@ over localhost on a mapped host port into a Docker or Podman container
 holding R or Python with system dependencies, which is stopped on window
 close.](../reference/figures/strategy-container-dark.svg)
 
-Container ships the Electron shell with the app source and container
+Container includes the Electron shell with the app source and container
 config; on first launch it detects Docker or Podman, pulls the image if
 configured, and starts a container. At steady state, Electron talks to
 the containerized Shiny app over a mapped localhost port and stops the
@@ -490,7 +492,7 @@ to be large. Docker Desktop also requires a commercial license at larger
 organizations.
 
 Reach for containers when the dependencies demand it, or when your team
-already ships software this way.
+already distributes software this way.
 
 ## Platform considerations
 
@@ -516,7 +518,7 @@ strategy everywhere.
 The `bundled` and `auto-download` strategies each embed a single
 platform-specific runtime (or a manifest pointing to one) at export time
 and abort when more than one platform or architecture is requested. To
-ship installers for Windows, macOS, and Linux from one machine, use
+build installers for Windows, macOS, and Linux from one machine, use
 `system`, `container`, or `shinylive` on a Mac, since macOS apps build
 only on macOS, or build each platform separately. The [GitHub
 Actions](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/github-actions.md)
@@ -536,7 +538,7 @@ vignette for specifics.
 
 - **[Container
   Strategy](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/container-strategy.md)**:
-  Docker and Podman setup, custom Dockerfiles, platform gotchas.
+  Docker and Podman setup, custom Dockerfiles, platform-specific issues.
 - **[Code Signing and
   Distribution](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/code-signing.md)**:
   macOS notarization, Windows SmartScreen, signing credentials.

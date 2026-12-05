@@ -387,7 +387,7 @@ menu:
 Turning the menu off with `menu.enabled: false` also removes Help \>
 Resource Usage, which is the only way to open that window.
 
-### What each template ships
+### What each template includes
 
 ![Two stacked menu visualisations. The top half is labelled Default
 template and shows a horizontal menu bar with six entries (App, File,
@@ -484,7 +484,7 @@ Buttons appear for the settings that apply:
 Check for Updates answers in a dialog: the app is up to date, a newer
 version is ready to download (or already downloading when
 `updates.auto_download` is on), or the check failed, with the reason. It
-is left out on macOS, where a build ships only a disk image and
+is left out on macOS, where a build includes only a disk image and
 electron-updater needs a zip archive to update the app.
 
 On macOS, the App menu’s About item opens the system About panel
@@ -499,7 +499,7 @@ Set `menu.show_dev_tools: true` during development to add **View →
 Toggle Developer Tools**. Users open it with Cmd+Option+I (macOS) or
 Ctrl+Shift+I (Windows, Linux). Leave it off in production builds:
 DevTools lets anyone in the page inspect and execute JavaScript, which
-is exactly what you do not want a shipped app to allow. See [Security
+is exactly what you do not want a released app to allow. See [Security
 Considerations](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/security.md)
 for the longer version.
 
@@ -581,6 +581,6 @@ want the configuration to live alongside the code that depends on it.
   to keep installed apps current.
 - **[Security
   Considerations](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/security.md)**
-  for the rules around DevTools and shipped builds.
+  for the rules around DevTools and released builds.
 - **[Troubleshooting](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/troubleshooting.md)**
   when something is not behaving the way the docs say it should.

@@ -2,7 +2,7 @@
 
 A container holds your app, its runtime, and every system library it
 needs. Electron is the window onto that container. The user installs
-Docker or Podman; you ship an image.
+Docker or Podman; you provide an image.
 
 ![Diagram showing the runtime layout of a shinyelectron container app on
 the user's machine. A dashed outer frame labeled USER'S MACHINE encloses
@@ -54,7 +54,7 @@ Pick the container strategy when any of these are true:
 - **Reproducibility** is the point. The image pins every layer, OS up.
 - Your team **already builds with Docker** and you want the desktop and
   server to share an environment.
-- You are shipping to a **known audience** (internal users, a lab, a
+- You are distributing to a **known audience** (internal users, a lab, a
   team) who can install a container engine.
 
 For apps with only R or Python packages and no system extras, use
@@ -115,8 +115,8 @@ The eight underlying steps:
     `docker context inspect` first, then well-known Unix sockets
     (`/var/run/docker.sock`, `~/.docker/run/docker.sock`,
     `~/.colima/docker.sock`) or Windows named pipes.
-3.  It **reads the engine** from the baked configuration (set via
-    `engine:` in `_shinyelectron.yml`; default is `docker`).
+3.  It **reads the engine** from the configuration written into the app
+    (set via `engine:` in `_shinyelectron.yml`; default is `docker`).
 4.  If the image is missing, it is **built from an embedded Dockerfile**
     or **pulled from a registry**.
 5.  `docker run -d` starts the container. The host port is mapped
@@ -166,7 +166,7 @@ third is for when you need more than the built-ins offer.
 from. Card one, blue, Built-in R, generated when type is r-shiny,
 configured with type r-shiny and image null, uses rocker/r-ver as base,
 and installs dependencies as P3M binary packages plus apt system
-requirements baked into the image at build. Card two, green, Built-in
+requirements installed in the image at build. Card two, green, Built-in
 Python, generated when type is py-shiny, configured with type py-shiny
 and image null, uses python:3.14-slim as base, and pip-installs
 dependencies at first launch via the entrypoint script. Card three,
@@ -178,14 +178,14 @@ generation.](../reference/figures/container-image-sources.svg)![Three-card
 horizontal layout under the title Where the image comes from. Card one,
 blue, Built-in R, generated when type is r-shiny, configured with type
 r-shiny and image null, uses rocker/r-ver as base, and installs
-dependencies as P3M binary packages plus apt system requirements baked
-into the image at build. Card two, green, Built-in Python, generated
-when type is py-shiny, configured with type py-shiny and image null,
-uses python:3.14-slim as base, and pip-installs dependencies at first
-launch via the entrypoint script. Card three, amber, Registry pull, any
-image you publish, configured with image set to a reference like
-ghcr.io/org/app and a tag, base is whatever you built, dependencies are
-already inside the image, and shinyelectron does no Dockerfile
+dependencies as P3M binary packages plus apt system requirements
+installed in the image at build. Card two, green, Built-in Python,
+generated when type is py-shiny, configured with type py-shiny and image
+null, uses python:3.14-slim as base, and pip-installs dependencies at
+first launch via the entrypoint script. Card three, amber, Registry
+pull, any image you publish, configured with image set to a reference
+like ghcr.io/org/app and a tag, base is whatever you built, dependencies
+are already inside the image, and shinyelectron does no Dockerfile
 generation.](../reference/figures/container-image-sources-dark.svg)
 
 Three ways an image is sourced for a containerized shinyelectron app.
@@ -219,14 +219,14 @@ export(
 )
 ```
 
-The exact Dockerfile that ships with the package, read live from
+The exact Dockerfile that the package includes, read live from
 `inst/dockerfiles/r-shiny/Dockerfile`:
 
 ``` dockerfile
 # R + Shiny image for the shinyelectron container strategy.
 # rocker/r-ver pins an exact R version and pre-wires P3M binaries, so
 # install.packages() pulls precompiled binaries. System libraries those
-# binaries need are baked in by the build (via the Posit Package Manager
+# binaries need are added by the build (via the Posit Package Manager
 # system-requirements API).
 ARG R_VERSION=latest
 FROM rocker/r-ver:${R_VERSION}
@@ -253,12 +253,12 @@ docker build --build-arg R_VERSION=4.5.1 -t myapp:4.5.1 dockerfiles/
 ```
 
 shinyelectron rewrites the `ARG R_VERSION` default to the resolved
-version when it copies the Dockerfile into the build, so the baked image
+version when it copies the Dockerfile into the build, so the built image
 tag and the `FROM` line stay in sync.
 
 The image’s `ENTRYPOINT` is the bundled `entrypoint.sh`. It honors
 `PORT` and `HOST` env vars (defaulting to `3838` / `0.0.0.0`) and
-launches the app via `Rscript`. R package dependencies are baked into
+launches the app via `Rscript`. R package dependencies are installed in
 the image at build time via
 [`install.packages()`](https://rdrr.io/r/utils/install.packages.html)
 using the P3M binary repository. System libraries (detected
@@ -360,7 +360,7 @@ exec python3 -m shiny run --port "$PORT" --host "$HOST" --app-dir /app --no-dev-
 
 ### System dependency baking
 
-When `runtime_strategy` is `"container"`, shinyelectron bakes both
+When `runtime_strategy` is `"container"`, shinyelectron installs both
 R/Python packages and their system dependencies into the image at build
 time. This means the container starts fast (no compile-or-install step
 at launch) and works offline after the first build.
@@ -429,7 +429,7 @@ Your published image has four obligations:
 4.  **Pass-through config.** Any `container.env` entries in
     `_shinyelectron.yml` are forwarded as `-e` flags to `docker run`;
     any `container.volumes` entries are forwarded as `-v` flags. Your
-    image receives them automatically and does not need to bake them in.
+    image receives them automatically and does not need to include them.
 
 A reference R image with spatial libraries:
 

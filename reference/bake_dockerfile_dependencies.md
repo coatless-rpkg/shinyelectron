@@ -1,7 +1,7 @@
 # Append app-specific package installs to the Dockerfile
 
-Bakes system dependencies (via the Posit Package Manager sysreqs API and
-`config$dependencies$system_packages`) and R/Python package installs
+Writes system dependencies (via the Posit Package Manager sysreqs API
+and `config$dependencies$system_packages`) and R/Python package installs
 into the image at build time so container launch does not have to
 compile/install packages on the user's machine.
 

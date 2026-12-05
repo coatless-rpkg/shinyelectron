@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/github-actions.qmd" class="external-link"><code>vignettes/github-actions.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/github-actions.qmd" class="external-link"><code>vignettes/github-actions.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -246,7 +247,7 @@ The build matrix: one push fans out across platform runners, each producing an i
 └── README.md</code></pre>
 </section><section class="level2"><h2 id="use-the-bundled-workflow">Use the bundled workflow<a class="anchor" aria-label="anchor" href="#use-the-bundled-workflow"></a>
 </h2>
-<p>shinyelectron ships a ready-to-run workflow at <code>inst/templates/github-actions-build.yml</code>. It leans on the <a href="https://github.com/coatless-actions/shiny-to-electron" class="external-link"><code>coatless-actions/shiny-to-electron</code></a> action, which sets up R and Node.js, installs shinyelectron, runs <code><a href="../reference/export.html">export()</a></code>, and uploads the installer. That keeps the workflow itself short:</p>
+<p>shinyelectron includes a ready-to-run workflow at <code>inst/templates/github-actions-build.yml</code>. It leans on the <a href="https://github.com/coatless-actions/shiny-to-electron" class="external-link"><code>coatless-actions/shiny-to-electron</code></a> action, which sets up R and Node.js, installs shinyelectron, runs <code><a href="../reference/export.html">export()</a></code>, and uploads the installer. That keeps the workflow itself short:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># GitHub Actions workflow for building shinyelectron apps</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co">#</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Builds your Shiny app as an Electron desktop installer for macOS, Windows,</span></span>
@@ -398,7 +399,7 @@ The build matrix: one push fans out across platform runners, each producing an i
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">app-name</span><span class="kw">:</span><span class="at"> MyApp</span></span></code></pre></div>
 </section><section class="level3"><h3 id="narrower-platform-list">Narrower platform list<a class="anchor" aria-label="anchor" href="#narrower-platform-list"></a>
 </h3>
-<p>Trim the matrix to what you ship. Each entry corresponds to one runner; remove the rest:</p>
+<p>Trim the matrix to the platforms you release for. Each entry corresponds to one runner; remove the rest:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">strategy</span><span class="kw">:</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">matrix</span><span class="kw">:</span></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">include</span><span class="kw">:</span></span>

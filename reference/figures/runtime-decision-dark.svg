@@ -119,7 +119,7 @@
     <rect width="220" height="66" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
     <rect width="220" height="3" fill="#10b981" clip-path="url(#rs-clip-220x66)"/>
     <text x="110" y="28" text-anchor="middle" font-size="13" font-weight="600" fill="#86efac">bundled</text>
-    <text x="110" y="48" text-anchor="middle" font-size="10" fill="#cbd5e1">Ships runtime inside the app</text>
+    <text x="110" y="48" text-anchor="middle" font-size="10" fill="#cbd5e1">Bundles the runtime in the app</text>
   </g>
 
   <!-- Route from the internet question -->

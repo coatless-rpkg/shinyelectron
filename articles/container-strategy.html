@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/container-strategy.qmd" class="external-link"><code>vignettes/container-strategy.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/container-strategy.qmd" class="external-link"><code>vignettes/container-strategy.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -193,7 +194,7 @@
 
 
 
-    <p>A container holds your app, its runtime, and every system library it needs. Electron is the window onto that container. The user installs Docker or Podman; you ship an image.</p>
+    <p>A container holds your app, its runtime, and every system library it needs. Electron is the window onto that container. The user installs Docker or Podman; you provide an image.</p>
 <figure><img class="only-light" src="../reference/figures/container-anatomy.svg" alt="Diagram showing the runtime layout of a shinyelectron container app on the user's machine. A dashed outer frame labeled USER'S MACHINE encloses three components. On the left, an Electron app card with traffic-light window controls and a viewport that says WebView pointing to http://localhost:3838. Below it, an App files on disk card showing a folder icon, the path path/to/my-app/, and a list of files (app.R, server.R, ui.R, dependencies.json). On the right, a sky-blue Container Engine card labeled Docker or Podman wraps a Container Instance card containing two layers: an Image layer with a purple stripe describing OS base plus R or Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your Dockerfile, or a registry; and a /app bind mount layer with an amber stripe describing your app code mounted from disk, with edits visible inside the container live, and noting that extra volumes such as /data and /models attach the same way. Two arrows connect the host components to the container: an HTTP arrow labeled localhost:3838 from the Electron card to the Image layer, and a bind mount arrow from the App files card to the /app layer." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-anatomy-dark.svg" alt="Diagram showing the runtime layout of a shinyelectron container app on the user's machine. A dashed outer frame labeled USER'S MACHINE encloses three components. On the left, an Electron app card with traffic-light window controls and a viewport that says WebView pointing to http://localhost:3838. Below it, an App files on disk card showing a folder icon, the path path/to/my-app/, and a list of files (app.R, server.R, ui.R, dependencies.json). On the right, a sky-blue Container Engine card labeled Docker or Podman wraps a Container Instance card containing two layers: an Image layer with a purple stripe describing OS base plus R or Python plus Shiny sourced from rocker/r-ver, python:3.14-slim, your Dockerfile, or a registry; and a /app bind mount layer with an amber stripe describing your app code mounted from disk, with edits visible inside the container live, and noting that extra volumes such as /data and /models attach the same way. Two arrows connect the host components to the container: an HTTP arrow labeled localhost:3838 from the Electron card to the Image layer, and a bind mount arrow from the App files card to the /app layer." style="width: 100%;"><figcaption>
 Anatomy of a containerized shinyelectron app on the user’s machine. Electron talks to a Shiny server inside a container over <code>http://localhost:3838</code>, and your app code on disk is bind-mounted into the container at <code>/app</code> so the running container reads your files live.
 </figcaption></figure><section class="level2"><h2 id="when-to-reach-for-a-container">When to reach for a container<a class="anchor" aria-label="anchor" href="#when-to-reach-for-a-container"></a>
@@ -204,7 +205,7 @@ Anatomy of a containerized shinyelectron app on the user’s machine. Electron t
 <li>
 <strong>Reproducibility</strong> is the point. The image pins every layer, OS up.</li>
 <li>Your team <strong>already builds with Docker</strong> and you want the desktop and server to share an environment.</li>
-<li>You are shipping to a <strong>known audience</strong> (internal users, a lab, a team) who can install a container engine.</li>
+<li>You are distributing to a <strong>known audience</strong> (internal users, a lab, a team) who can install a container engine.</li>
 </ul>
 <p>For apps with only R or Python packages and no system extras, use <code>auto-download</code> or <code>bundled</code>. Those ask nothing of the user.</p>
 </section><section class="level2"><h2 id="prerequisites">Prerequisites<a class="anchor" aria-label="anchor" href="#prerequisites"></a>
@@ -232,7 +233,7 @@ Four phases of launching a containerized shinyelectron app. Each phase groups on
 <li>
 <strong>Electron starts</strong> and shows the lifecycle splash.</li>
 <li>The <code>container.js</code> backend <strong>locates the socket</strong>: <code>docker context inspect</code> first, then well-known Unix sockets (<code>/var/run/docker.sock</code>, <code>~/.docker/run/docker.sock</code>, <code>~/.colima/docker.sock</code>) or Windows named pipes.</li>
-<li>It <strong>reads the engine</strong> from the baked configuration (set via <code>engine:</code> in <code>_shinyelectron.yml</code>; default is <code>docker</code>).</li>
+<li>It <strong>reads the engine</strong> from the configuration written into the app (set via <code>engine:</code> in <code>_shinyelectron.yml</code>; default is <code>docker</code>).</li>
 <li>If the image is missing, it is <strong>built from an embedded Dockerfile</strong> or <strong>pulled from a registry</strong>.</li>
 <li>
 <code>docker run -d</code> starts the container. The host port is mapped through; the app directory is bind-mounted to <code>/app</code> so the container reads your files live.</li>
@@ -265,7 +266,7 @@ Four phases of launching a containerized shinyelectron app. Each phase groups on
 </section><section class="level2"><h2 id="where-the-image-comes-from">Where the image comes from<a class="anchor" aria-label="anchor" href="#where-the-image-comes-from"></a>
 </h2>
 <p>There are three paths. The first two are generated automatically; the third is for when you need more than the built-ins offer.</p>
-<figure><img class="only-light" src="../reference/figures/container-image-sources.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements baked into the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-image-sources-dark.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements baked into the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><figcaption>
+<figure><img class="only-light" src="../reference/figures/container-image-sources.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements installed in the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><img class="only-dark" src="../reference/figures/container-image-sources-dark.svg" alt="Three-card horizontal layout under the title Where the image comes from. Card one, blue, Built-in R, generated when type is r-shiny, configured with type r-shiny and image null, uses rocker/r-ver as base, and installs dependencies as P3M binary packages plus apt system requirements installed in the image at build. Card two, green, Built-in Python, generated when type is py-shiny, configured with type py-shiny and image null, uses python:3.14-slim as base, and pip-installs dependencies at first launch via the entrypoint script. Card three, amber, Registry pull, any image you publish, configured with image set to a reference like ghcr.io/org/app and a tag, base is whatever you built, dependencies are already inside the image, and shinyelectron does no Dockerfile generation." style="width: 100%;"><figcaption>
 Three ways an image is sourced for a containerized shinyelectron app. Each card shows the configuration, the base image, and when extra dependencies install.
 </figcaption></figure><section class="level3"><h3 id="built-in-r-image">Built-in R image<a class="anchor" aria-label="anchor" href="#built-in-r-image"></a>
 </h3>
@@ -279,11 +280,11 @@ Three ways an image is sourced for a containerized shinyelectron app. Each card 
 <span>  app_type <span class="op">=</span> <span class="st">"r-shiny"</span>,</span>
 <span>  runtime_strategy <span class="op">=</span> <span class="st">"container"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p>The exact Dockerfile that ships with the package, read live from <code>inst/dockerfiles/r-shiny/Dockerfile</code>:</p>
+<p>The exact Dockerfile that the package includes, read live from <code>inst/dockerfiles/r-shiny/Dockerfile</code>:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode dockerfile"><code class="sourceCode dockerfile"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># R + Shiny image for the shinyelectron container strategy.</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># rocker/r-ver pins an exact R version and pre-wires P3M binaries, so</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># install.packages() pulls precompiled binaries. System libraries those</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># binaries need are baked in by the build (via the Posit Package Manager</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># binaries need are added by the build (via the Posit Package Manager</span></span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># system-requirements API).</span></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="kw">ARG</span> R_VERSION=latest</span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> rocker/r-ver:${R_VERSION}</span>
@@ -302,8 +303,8 @@ Three ways an image is sourced for a containerized shinyelectron app. Each card 
 <span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="kw">ENTRYPOINT</span> [<span class="st">"/entrypoint.sh"</span>]</span></code></pre></div>
 <p>The Dockerfile exposes <code>ARG R_VERSION</code> so you can override the R version at build time without editing the file:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> build <span class="at">--build-arg</span> R_VERSION=4.5.1 <span class="at">-t</span> myapp:4.5.1 dockerfiles/</span></code></pre></div>
-<p>shinyelectron rewrites the <code>ARG R_VERSION</code> default to the resolved version when it copies the Dockerfile into the build, so the baked image tag and the <code>FROM</code> line stay in sync.</p>
-<p>The image’s <code>ENTRYPOINT</code> is the bundled <code>entrypoint.sh</code>. It honors <code>PORT</code> and <code>HOST</code> env vars (defaulting to <code>3838</code> / <code>0.0.0.0</code>) and launches the app via <code>Rscript</code>. R package dependencies are baked into the image at build time via <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code> using the P3M binary repository. System libraries (detected automatically via the Posit Package Manager system-requirements service) are also installed as apt packages at build time.</p>
+<p>shinyelectron rewrites the <code>ARG R_VERSION</code> default to the resolved version when it copies the Dockerfile into the build, so the built image tag and the <code>FROM</code> line stay in sync.</p>
+<p>The image’s <code>ENTRYPOINT</code> is the bundled <code>entrypoint.sh</code>. It honors <code>PORT</code> and <code>HOST</code> env vars (defaulting to <code>3838</code> / <code>0.0.0.0</code>) and launches the app via <code>Rscript</code>. R package dependencies are installed in the image at build time via <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code> using the P3M binary repository. System libraries (detected automatically via the Posit Package Manager system-requirements service) are also installed as apt packages at build time.</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">#!/bin/bash</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="bu">set</span> <span class="at">-e</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -372,7 +373,7 @@ Three ways an image is sourced for a containerized shinyelectron app. Each card 
 <span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a><span class="bu">exec</span> python3 <span class="at">-m</span> shiny run <span class="at">--port</span> <span class="st">"</span><span class="va">$PORT</span><span class="st">"</span> <span class="at">--host</span> <span class="st">"</span><span class="va">$HOST</span><span class="st">"</span> <span class="at">--app-dir</span> /app <span class="at">--no-dev-mode</span> app:app</span></code></pre></div>
 </section><section class="level3"><h3 id="system-dependency-baking">System dependency baking<a class="anchor" aria-label="anchor" href="#system-dependency-baking"></a>
 </h3>
-<p>When <code>runtime_strategy</code> is <code>"container"</code>, shinyelectron bakes both R/Python packages and their system dependencies into the image at build time. This means the container starts fast (no compile-or-install step at launch) and works offline after the first build.</p>
+<p>When <code>runtime_strategy</code> is <code>"container"</code>, shinyelectron installs both R/Python packages and their system dependencies into the image at build time. This means the container starts fast (no compile-or-install step at launch) and works offline after the first build.</p>
 <p><strong>For R apps</strong>, shinyelectron queries the Posit Package Manager system-requirements service to automatically detect the apt packages that your R packages need (for example, <code>libgdal-dev</code> for <code>sf</code>, <code>libcurl4-openssl-dev</code> for <code>curl</code>). Those are added to the Dockerfile as an <code>apt-get install</code> layer alongside the <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code> call. Use <code>dependencies.system_packages</code> in <code>_shinyelectron.yml</code> to add anything the auto-detection misses.</p>
 <p><strong>For Python apps</strong>, system-requirement auto-detection is not performed. Use <code>dependencies.system_packages</code> to list any C-level build dependencies your Python packages need.</p>
 <p>Both paths emit a Dockerfile layer like:</p>
@@ -404,7 +405,7 @@ Three ways an image is sourced for a containerized shinyelectron app. Each card 
 <li>
 <strong>Expose the port.</strong> Add <code>EXPOSE 3838</code> to the Dockerfile so the container engine maps the port correctly.</li>
 <li>
-<strong>Pass-through config.</strong> Any <code>container.env</code> entries in <code>_shinyelectron.yml</code> are forwarded as <code>-e</code> flags to <code>docker run</code>; any <code>container.volumes</code> entries are forwarded as <code>-v</code> flags. Your image receives them automatically and does not need to bake them in.</li>
+<strong>Pass-through config.</strong> Any <code>container.env</code> entries in <code>_shinyelectron.yml</code> are forwarded as <code>-e</code> flags to <code>docker run</code>; any <code>container.volumes</code> entries are forwarded as <code>-v</code> flags. Your image receives them automatically and does not need to include them.</li>
 </ol>
 <p>A reference R image with spatial libraries:</p>
 <div class="sourceCode" id="cb13"><pre class="sourceCode dockerfile"><code class="sourceCode dockerfile"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> rocker/r2u:24.04</span>

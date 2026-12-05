@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Anatomy of the error screen in a packaged shinyelectron app. On the left, a window titled My Dashboard shows a red circle with a white cross, the title Application crashed, the message R process exited unexpectedly (code 1), a Hide details link, an open pink details panel with the R output Error in library(DT): there is no package called DT, Execution halted, and two buttons, Retry and Quit. Numbered badges mark five parts, explained on the right. 1, Title: which of four things went wrong, one of Failed to start, Application crashed, Package installation failed, or The window stopped unexpectedly. 2, Message: the cause, in plain words. 3, Show details: the R or Python output; copy it for the developer. 4, Retry: starts the app's server again. 5, Quit: closes the app. A note at the bottom says developers can replace this screen with lifecycle.custom_error_html, so an app may show its own design instead.">
+  <defs>
+    <filter id="es-shadow">
+      <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.08"/>
+    </filter>
+    <clipPath id="es-window-clip"><rect x="40" y="30" width="420" height="340" rx="10"/></clipPath>
+  </defs>
+
+  <!-- Window -->
+  <g filter="url(#es-shadow)">
+    <rect x="40" y="30" width="420" height="340" rx="10" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+  </g>
+  <rect x="40" y="30" width="420" height="26" fill="#e2e8f0" clip-path="url(#es-window-clip)"/>
+  <circle cx="56" cy="43" r="4" fill="#f87171"/>
+  <circle cx="69" cy="43" r="4" fill="#fbbf24"/>
+  <circle cx="82" cy="43" r="4" fill="#34d399"/>
+  <text x="250" y="47" text-anchor="middle" font-size="11" fill="#475569">My Dashboard</text>
+
+  <!-- Error state, colours from lifecycle.html -->
+  <circle cx="250" cy="100" r="24" fill="#ef4444"/>
+  <path d="M241 91 L259 109 M259 91 L241 109" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <text x="250" y="152" text-anchor="middle" font-size="16" font-weight="600" fill="#991b1b">Application crashed</text>
+  <text x="250" y="176" text-anchor="middle" font-size="13" fill="#7f1d1d">R process exited unexpectedly (code 1)</text>
+  <text x="250" y="204" text-anchor="middle" font-size="12" fill="#64748b">Hide details</text>
+  <rect x="80" y="216" width="340" height="70" rx="6" fill="#fee2e2"/>
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" fill="#7f1d1d">
+    <text x="92" y="236">Error in library(DT) :</text>
+    <text x="92" y="252">  there is no package called ‘DT’</text>
+    <text x="92" y="268">Execution halted</text>
+  </g>
+  <rect x="182" y="306" width="64" height="30" rx="6" fill="#2563eb"/>
+  <text x="214" y="325" text-anchor="middle" font-size="13" font-weight="500" fill="#ffffff">Retry</text>
+  <rect x="258" y="306" width="60" height="30" rx="6" fill="#e2e8f0"/>
+  <text x="288" y="325" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">Quit</text>
+
+  <!-- Badges on the window -->
+  <g font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff">
+    <circle cx="348" cy="147" r="9" fill="#1e293b"/><text x="348" y="151">1</text>
+    <circle cx="392" cy="171" r="9" fill="#1e293b"/><text x="392" y="175">2</text>
+    <circle cx="304" cy="200" r="9" fill="#1e293b"/><text x="304" y="204">3</text>
+    <circle cx="166" cy="321" r="9" fill="#1e293b"/><text x="166" y="325">4</text>
+    <circle cx="334" cy="321" r="9" fill="#1e293b"/><text x="334" y="325">5</text>
+  </g>
+
+  <!-- Legend -->
+  <text x="500" y="44" font-size="13" font-weight="600" fill="#94a3b8">Parts of the error screen</text>
+  <g font-size="11" font-weight="700" text-anchor="middle" fill="#0f172a">
+    <circle cx="511" cy="76" r="11" fill="#e2e8f0"/><text x="511" y="80">1</text>
+    <circle cx="511" cy="166" r="11" fill="#e2e8f0"/><text x="511" y="170">2</text>
+    <circle cx="511" cy="214" r="11" fill="#e2e8f0"/><text x="511" y="218">3</text>
+    <circle cx="511" cy="276" r="11" fill="#e2e8f0"/><text x="511" y="280">4</text>
+    <circle cx="511" cy="324" r="11" fill="#e2e8f0"/><text x="511" y="328">5</text>
+  </g>
+  <g font-size="13" font-weight="600" fill="#e2e8f0">
+    <text x="532" y="81">Title</text>
+    <text x="532" y="171">Message</text>
+    <text x="532" y="219">Show details</text>
+    <text x="532" y="281">Retry</text>
+    <text x="532" y="329">Quit</text>
+  </g>
+  <g font-size="11" fill="#cbd5e1">
+    <text x="532" y="99">Which of four things went wrong:</text>
+    <text x="532" y="115" fill="#fca5a5">Failed to start · Application crashed ·</text>
+    <text x="532" y="131" fill="#fca5a5">Package installation failed ·</text>
+    <text x="532" y="147" fill="#fca5a5">The window stopped unexpectedly</text>
+    <text x="532" y="189">The cause, in plain words.</text>
+    <text x="532" y="237">The R or Python output.</text>
+    <text x="532" y="253">Copy it for the developer.</text>
+    <text x="532" y="299">Starts the app's server again.</text>
+    <text x="532" y="347">Closes the app.</text>
+  </g>
+
+  <!-- Note -->
+  <text x="40" y="402" font-size="11" fill="#94a3b8">Developers can replace this screen with lifecycle.custom_error_html, so an app may show its own design instead.</text>
+</svg>

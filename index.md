@@ -13,6 +13,11 @@ users double-click to open.
 > have rough edges. **Not recommended for production applications at
 > this time.**
 
+You can learn a bit more about the package in the following video:
+
+[![Watch shinyelectron: Turn a Shiny App into a Desktop App on
+YouTube](https://img.youtube.com/vi/YifE_USlYYE/maxresdefault.jpg)](https://www.youtube.com/watch?v=YifE_USlYYE)
+
 ## Install
 
 Install the released version from CRAN:
@@ -87,7 +92,7 @@ your `appdir`:
 Both types work with five **runtime strategies** for delivering the app
 to the end user:
 
-| Strategy | What Ships | First Launch | User Needs | Best For |
+| Strategy | Includes | First Launch | User Needs | Best For |
 |----|----|----|----|----|
 | `shinylive` | Electron + WASM bundle | Instant, offline | Nothing | Simple apps; deps that run in WebR or Pyodide (default) |
 | `bundled` | Electron + R/Python runtime | Instant, offline | Nothing | Offline distribution; predictable runtime |

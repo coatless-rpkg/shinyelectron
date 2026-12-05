@@ -139,7 +139,7 @@ dependencies:               # Runtime version pins and system packages
     version: null           # null = maintained pin; "latest" = live query; "3.12.0" = exact
   electron:
     version: null           # null = maintained pin; "latest" = live query from npm; "45.5.0" = exact
-  # system_packages: extra apt packages baked into the container image
+  # system_packages: extra apt packages installed in the container image
   # system_packages:
   #   - libgdal-dev
   #   - libpq-dev
@@ -270,7 +270,7 @@ copyright contains one, and warns when you build for other platforms.
 The same rule keeps electron-builder’s `${...}` macros out of the
 copyright.
 
-> **Settle the slug before you ship**
+> **Settle the slug before you release**
 >
 > `name` is what people see; `slug` is what the operating system tracks.
 > The slug names the package, the user data folder (window size, logs,
@@ -305,7 +305,7 @@ copyright.
 >   slug: "sales-dashboard"
 > ```
 >
-> Once an app has shipped, keep its slug.
+> Once an app is released, keep its slug.
 
 ### `build`
 
@@ -351,7 +351,7 @@ vignette for the full discussion.
 > macOS apps build only on macOS, so
 > [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
 > stops when a target is `mac` on Windows or Linux. The `bundled`
-> strategy ships a platform-specific runtime binary, so exporting for
+> strategy bundles a platform-specific runtime binary, so exporting for
 > Windows from macOS is not supported for bundled builds.
 > `auto-download`, `system`, and `container` sidestep that constraint. A
 > `bundled` or `auto-download` build targets one platform and one
@@ -395,8 +395,8 @@ multi-app suite, whatever the working directory (see [File
 paths](#file-paths)).
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
 uses `icon` when it is set, and otherwise the `icons` entry for the
-first target platform. A build for several platforms ships that one icon
-to every platform that can use it, and
+first target platform. A build for several platforms uses that one icon
+on every platform that can use it, and
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
 warns about the `icons` entries it leaves out. To give each platform its
 own artwork, export each platform separately with the `platform`
@@ -462,7 +462,7 @@ are accepted:
 
 | Value | Effect |
 |----|----|
-| `null` or omitted | R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin shipped with shinyelectron |
+| `null` or omitted | R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin included with shinyelectron |
 | `"latest"` | Queries the upstream source at build time for the newest available version. For R this is the same as `null` |
 | A version string such as `"4.6.1"` | Uses that exact version for the build |
 
@@ -497,7 +497,7 @@ is managed via the `nodejs` section below.
 `r.version` and `python.version` apply only to the `bundled`,
 `auto-download`, and `container` strategies. They have no effect under
 `shinylive`, where the R or Python runtime is the WebR or Pyodide
-version shipped by the `shinylive` package (set upstream, not
+version provided by the `shinylive` package (set upstream, not
 configurable here), or under `system`, where the app runs against the
 end user’s installed R or Python.
 
@@ -544,8 +544,8 @@ and the mirror lists that
 [`utils::getCRANmirrors()`](https://rdrr.io/r/utils/chooseCRANmirror.html)
 reads are kept too.
 
-Pruning is on by default. To ship the runtime exactly as installed, turn
-it off:
+Pruning is on by default. To bundle the runtime exactly as installed,
+turn it off:
 
 ``` yaml
 dependencies:
@@ -696,12 +696,12 @@ from the indexes in `python.index_urls`.
 
 #### `system_packages`
 
-A list of apt package names baked into the container image at build
+A list of apt package names installed in the container image at build
 time. Used only when `runtime_strategy` is `"container"`.
 
 For R apps, shinyelectron already queries the Posit Package Manager
 system-requirements service to auto-detect system libraries required by
-your R packages (for example, `libgdal-dev` for `sf`) and bakes them in
+your R packages (for example, `libgdal-dev` for `sf`) and installs them
 automatically. `system_packages` is the escape hatch for anything not
 covered by that auto-detection.
 
@@ -710,7 +710,7 @@ the only way to add system-level libraries to the image.
 
 | Key | Type | Default | Description |
 |----|----|----|----|
-| `system_packages` | list of strings | `null` | Extra apt packages baked into the container image (container strategy only) |
+| `system_packages` | list of strings | `null` | Extra apt packages installed in the container image (container strategy only) |
 
 **Example:**
 
@@ -890,7 +890,7 @@ installer:
 > shows an administrator prompt. Standard users cannot write to Program
 > Files, and R Shiny runs an app with its own folder as the working
 > directory, so an app that writes files next to `app.R` fails for them.
-> Turning `per_machine` on for an app that has already shipped per-user
+> Turning `per_machine` on for an app that was already released per-user
 > moves the next install there too. A standard user who approves that
 > prompt with an administrator’s credentials can end up with the old
 > per-user copy still installed next to the new one.
@@ -905,8 +905,8 @@ installer:
 ## Common recipes
 
 Each recipe sets `slug` next to `name`. When you copy one into an app
-that has already shipped, use the slug it shipped under, which is its
-directory name unless you set another.
+that is already released, use the slug it was released under, which is
+its directory name unless you set another.
 
 ### Development setup
 
@@ -964,7 +964,7 @@ workflow does; the arguments override these lists.
 
 ### Native R app with bundled runtime
 
-Ship R inside the app:
+Bundle R inside the app:
 
 ``` yaml
 app:
@@ -983,8 +983,8 @@ dependencies:
 
 A bundled build embeds R for one platform and architecture, so this
 recipe leaves out `platforms` and `architectures`, and each build
-targets the machine it runs on. Build on each operating system you ship
-to, as the [GitHub
+targets the machine it runs on. Build on each operating system you
+release for, as the [GitHub
 Actions](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/github-actions.md)
 workflow does.
 

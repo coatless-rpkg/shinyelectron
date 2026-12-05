@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,7 +36,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
@@ -60,11 +61,15 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.3.0" id="shinyelectron-030">shinyelectron 0.3.0<a class="anchor" aria-label="anchor" href="#shinyelectron-030"></a></h2>
+<h2 class="pkg-version" data-toc-text="development version" id="shinyelectron-development-version">shinyelectron (development version)<a class="anchor" aria-label="anchor" href="#shinyelectron-development-version"></a></h2>
+<ul><li>The troubleshooting guide is now two articles: Troubleshooting for App Users, which explains each error screen an installed app can show, and Troubleshooting for Developers (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/73" class="external-link">#73</a>).</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.0" id="shinyelectron-030">shinyelectron 0.3.0<a class="anchor" aria-label="anchor" href="#shinyelectron-030"></a></h2><p class="text-muted">CRAN release: 2026-12-03</p>
 <div class="section level3">
 <h3 id="breaking-changes-0-3-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-3-0"></a></h3>
 <ul><li><p>shinyelectron now requires R 4.5.0 or newer, though <code>system</code> apps still run with R 4.4.0 or newer on users’ machines (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/22" class="external-link">#22</a>, <a href="https://github.com/coatless-rpkg/shinyelectron/issues/26" class="external-link">#26</a>).</p></li>
@@ -119,7 +124,7 @@
 <li><p>Only the <code>dependencies</code> of the <code>[project]</code> table in <code>pyproject.toml</code> are now read, and an empty list gives a warning (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/41" class="external-link">#41</a>).</p></li>
 <li><p>Unknown keys in <code>_shinyelectron.yml</code>, such as <code>window.widht</code>, now give a <code>shinyelectron_unknown_config_key</code> warning. <code>nodejs.auto_install</code>, which has no effect yet, is one of them, and <code><a href="../reference/init_config.html">init_config()</a></code> no longer suggests it (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/27" class="external-link">#27</a>).</p></li>
 <li><p><code>installer.one_click</code>, <code>installer.allow_to_change_installation_directory</code>, <code>installer.per_machine</code>, and <code>dependencies.r.prune</code> now take only <code>true</code> or <code>false</code>. A quoted <code>"true"</code>, <code>"false"</code>, <code>"yes"</code>, or <code>"no"</code> is read with a warning, and anything else stops the build (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/30" class="external-link">#30</a>, <a href="https://github.com/coatless-rpkg/shinyelectron/issues/31" class="external-link">#31</a>).</p></li>
-<li><p><code><a href="../reference/read_config.html">read_config()</a></code> now stops when any other true/false setting, such as <code>updates.enabled</code>, holds anything else. Before, a quoted <code>"yes"</code> could turn on only part of a feature, and a quoted <code>"false"</code> could turn one on.</p></li>
+<li><p><code><a href="../reference/read_config.html">read_config()</a></code> now stops when any other true/false setting, such as <code>updates.enabled</code>, holds anything else. Before, a quoted <code>"yes"</code> could turn on only part of a feature, and a quoted <code>"false"</code> could turn one on (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/66" class="external-link">#66</a>).</p></li>
 <li><p><code>lifecycle.startup_timeout</code> and <code>lifecycle.shutdown_timeout</code> now fall back to the default with a warning unless they are whole numbers from 1000 to 2147483647 (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/29" class="external-link">#29</a>).</p></li>
 <li><p>Paths in <code>_shinyelectron.yml</code> now resolve against the app directory, or the suite root, instead of the working directory. A suite’s launcher now shows each app’s icon (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/38" class="external-link">#38</a>).</p></li>
 <li><p>A missing app icon now stops <code><a href="../reference/export.html">export()</a></code> and fails <code><a href="../reference/app_check.html">app_check()</a></code>, and other missing files, such as <code>splash.image</code>, give a warning (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/38" class="external-link">#38</a>).</p></li>
@@ -143,7 +148,7 @@
 <li><p>With <code>updates.auto_download</code> on, the update notification now says the update is downloading (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/33" class="external-link">#33</a>).</p></li>
 <li><p>Settings with quotes or backslashes, such as “Children’s Dashboard”, no longer break the generated app, and dialogs and the tray tooltip show <code>&amp;</code> instead of <code>&amp;amp;</code> (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/28" class="external-link">#28</a>).</p></li>
 <li><p>A suite’s launcher no longer breaks when an app name or description contains <code>&lt;!--</code> followed by <code>&lt;script&gt;</code> (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/28" class="external-link">#28</a>).</p></li>
-<li><p>Closing a suite from its launcher no longer asks to confirm after an app has been opened and left.</p></li>
+<li><p>Closing a suite from its launcher no longer asks to confirm after an app has been opened and left (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/66" class="external-link">#66</a>).</p></li>
 <li><p>Help &gt; Documentation now appears only when <code>menu.help_url</code> is set, and opens URLs with query strings correctly (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/28" class="external-link">#28</a>).</p></li>
 <li><p>shinyelectron now imports rlang, so its errors and warnings no longer turn into “there is no package called ‘rlang’” (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/26" class="external-link">#26</a>).</p></li>
 <li><p><code><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron()</a></code> and the other <code>sitrep_*()</code> functions no longer report Node.js, npm, or Python as missing when withr is not installed (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/34" class="external-link">#34</a>).</p></li>
@@ -210,7 +215,7 @@
 <li>
 <code><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron()</a></code> also checks the Python shinylive CLI and shiny package.</li>
 <li>Directory copying keeps consistent cross-platform semantics on Windows.</li>
-<li>Python subprocesses spawn without <code>LD_LIBRARY_PATH</code>, fixing a Linux <code>No module named shinylive</code> error.</li>
+<li>Python subprocesses start without <code>LD_LIBRARY_PATH</code>, fixing a Linux <code>No module named shinylive</code> error.</li>
 <li>Portable runtimes extract with the system <code>tar</code> on macOS and Linux and bsdtar on Windows, handling archives R’s internal tar cannot read.</li>
 <li>Native apps bind to an OS-assigned free port to avoid collisions, and native startup failures surface in the lifecycle splash.</li>
 <li>The <code>system</code> strategy checks for R &gt;= 4.4.0 or Python &gt;= 3.9.0 and fails with an actionable message.</li>

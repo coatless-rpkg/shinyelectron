@@ -1,8 +1,8 @@
 # Automatic Updates
 
-Auto-updates ship by publishing a signed artifact and a matching
-`latest.yml` to a place the app knows to check. shinyelectron wires your
-project up to
+You deliver an update by publishing a signed artifact and a matching
+`latest.yml` to a place the app knows to check. shinyelectron sets your
+project up to use
 [electron-updater](https://www.electron.build/docs/features/auto-update/),
 which does the checking, downloading, and swap-on-quit.
 
@@ -122,7 +122,7 @@ update cycle:
 
 Users can also check at any time from Help \> About \> Check for Updates
 on Windows and Linux, which reports the result in a dialog. The button
-is left out on macOS, where a build ships only a disk image and
+is left out on macOS, where a build includes only a disk image and
 electron-updater needs a zip archive to update the app.
 
 ## Try the update check locally
@@ -320,7 +320,7 @@ after changing it.
 
 On Windows and Linux you can try a whole update, download and install
 included, against a newer build served from your own machine. macOS is
-left out because a build ships only a disk image, as [What the user
+left out because a build includes only a disk image, as [What the user
 sees](#what-the-user-sees) explains. The rehearsal does not use the feed
 from [Try the update check locally](#try-the-update-check-locally),
 which holds no installer.
@@ -370,7 +370,7 @@ download finishes, the app asks to restart; choose Restart to install
 Uninstall the rehearsal build afterwards (on Linux, delete its
 AppImage). It keeps asking `http://127.0.0.1:8080/` for updates at every
 launch, and any program on that machine that listens on port 8080 could
-offer it one. Before shipping, set the real `https://` address with
+offer it one. Before you release, set the real `https://` address with
 [`enable_auto_updates()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/enable_auto_updates.md)
 and export again.
 
@@ -507,6 +507,6 @@ for the full template.
   full reference for `_shinyelectron.yml`.
 - [GitHub
   Actions](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/github-actions.md):
-  the CI template that ships releases.
+  the CI template that builds and publishes releases.
 - [Customizations](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/customizations.md):
   splash screen, system tray, application menu.

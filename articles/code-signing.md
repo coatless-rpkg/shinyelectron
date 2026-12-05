@@ -4,7 +4,7 @@ Signing tells the operating system who built this. Notarization tells
 the OS that Apple has seen it. Without either, macOS Gatekeeper blocks
 your app as an “unidentified developer” and Windows SmartScreen warns on
 every download. This guide covers what you need, what it costs, and how
-to wire it up. For the wider security picture, see [Security
+to set it up. For the wider security picture, see [Security
 Considerations](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/security.md).
 
 ![Four-stage horizontal flow diagram. Stage 1 is a blue Certificate card
@@ -206,7 +206,7 @@ commercial CA. Common options:
 - [GlobalSign](https://www.globalsign.com/en/code-signing-certificate)
 - [SSL.com](https://www.ssl.com/products/software-integrity/code-signing/)
 
-EV certificates ship on a hardware token (USB dongle or HSM) and require
+EV certificates come on a hardware token (USB dongle or HSM) and require
 a different signing workflow when used from CI; plan for that up front.
 
 **Wiring it up.**

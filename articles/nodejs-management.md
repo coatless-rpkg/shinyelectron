@@ -2,7 +2,7 @@
 
 Packaging a Shiny app into an installer needs Node.js. Most R and Python
 users do not have Node.js on their machines and do not want to install
-it system-wide just to ship one app. shinyelectron solves the awkward
+it system-wide just to build one app. shinyelectron solves the awkward
 middle by downloading a copy of Node into your user cache: no admin
 rights, no conflict with anything else, and you can pin or remove it
 cleanly later.

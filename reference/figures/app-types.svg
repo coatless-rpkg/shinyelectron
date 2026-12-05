@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Architecture comparison of three execution modes: Shinylive runs in-browser via WebR or Pyodide, Native spawns an R or Python child process, and Container runs inside Docker or Podman">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Architecture comparison of three execution modes: Shinylive runs in-browser via WebR or Pyodide, Native starts an R or Python child process, and Container runs inside Docker or Podman">
   <defs>
     <filter id="s1">
       <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.06"/>

@@ -1,6 +1,6 @@
-# Copy the Dockerfile for the container strategy and bake in app dependencies
+# Copy the Dockerfile for the container strategy and add the app's dependencies
 
-Copy the Dockerfile for the container strategy and bake in app
+Copy the Dockerfile for the container strategy and add the app's
 dependencies
 
 ## Usage
@@ -22,8 +22,8 @@ copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
 - config:
 
   List of configuration values from the config file, or NULL. Used to
-  resolve the runtime version that is baked into the `ARG` default line
-  of the copied Dockerfile.
+  resolve the runtime version that is written into the `ARG` default
+  line of the copied Dockerfile.
 
 - verbose:
 

@@ -4,7 +4,7 @@ A configured icon that does not exist stops the export, as a missing
 `icon` argument does in
 [`validate_icon()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/validate_icon.md):
 a build that quietly fell back to the default Electron icon would be
-easy to ship by mistake.
+easy to release by mistake.
 
 ## Usage
 

@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/configuration.qmd" class="external-link"><code>vignettes/configuration.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/configuration.qmd" class="external-link"><code>vignettes/configuration.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -271,7 +272,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # null = maintained pin; "latest" = live query; "3.12.0" = exact</span></span>
 <span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">electron</span><span class="kw">:</span></span>
 <span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="ch">null</span><span class="co">           # null = maintained pin; "latest" = live query from npm; "45.5.0" = exact</span></span>
-<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a><span class="co">  # system_packages: extra apt packages baked into the container image</span></span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a><span class="co">  # system_packages: extra apt packages installed in the container image</span></span>
 <span id="cb7-33"><a href="#cb7-33" aria-hidden="true" tabindex="-1"></a><span class="co">  # system_packages:</span></span>
 <span id="cb7-34"><a href="#cb7-34" aria-hidden="true" tabindex="-1"></a><span class="co">  #   - libgdal-dev</span></span>
 <span id="cb7-35"><a href="#cb7-35" aria-hidden="true" tabindex="-1"></a><span class="co">  #   - libpq-dev</span></span>
@@ -419,14 +420,14 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <p>Line breaks in <code>description</code>, <code>author</code>, and <code>copyright</code> become spaces, because the installer metadata holds a single line. The Windows installer script keeps the app name, the author’s name, and the copyright in double-quoted strings, so their straight double quotes become typographic ones in the installer metadata, as electron-builder already does for the description. That script cannot hold a <code>$</code> at all: <code><a href="../reference/export.html">export()</a></code> stops a Windows build when the app name, description, author, or copyright contains one, and warns when you build for other platforms. The same rule keeps electron-builder’s <code>${...}</code> macros out of the copyright.</p>
 <div>
 <blockquote>
-<p><strong>Settle the slug before you ship</strong></p>
+<p><strong>Settle the slug before you release</strong></p>
 <p><code>name</code> is what people see; <code>slug</code> is what the operating system tracks. The slug names the package, the user data folder (window size, logs, and browser storage), and the installer files. Unless <code>installer.app_id</code> is set, it also gives the app ID, <code>com.shinyelectron.&lt;slug&gt;</code>, which Windows installers and macOS use to recognize an installed copy and update it. A build with a different slug is a different app: on Windows it installs next to the old one instead of updating it.</p>
 <p><code>app.name</code> sets only the display name. The slug comes from <code>app.slug</code>, else the <code>app_name</code> argument of <code><a href="../reference/export.html">export()</a></code>, else the directory name, as in earlier releases, so renaming the app never changes its identity. An <code>app_name</code> argument with no ASCII letters or digits, such as one written only in Chinese characters, gives no slug, so the directory’s is used. <code><a href="../reference/export.html">export()</a></code> prints the slug next to the display name, and <code><a href="../reference/init_config.html">init_config()</a></code> and <code><a href="../reference/wizard.html">wizard()</a></code> write the directory’s slug into the file, so the identity also survives a renamed or moved directory.</p>
 <p>To give a new app a slug that matches its display name, set it before the first release:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"Sales Dashboard"</span></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"sales-dashboard"</span></span></code></pre></div>
-<p>Once an app has shipped, keep its slug.</p>
+<p>Once an app is released, keep its slug.</p>
 </blockquote>
 </div>
 </section><section class="level3"><h3 id="build">
@@ -514,7 +515,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <div>
 <blockquote>
 <p><strong>Cross-platform caveats</strong></p>
-<p>macOS apps build only on macOS, so <code><a href="../reference/export.html">export()</a></code> stops when a target is <code>mac</code> on Windows or Linux. The <code>bundled</code> strategy ships a platform-specific runtime binary, so exporting for Windows from macOS is not supported for bundled builds. <code>auto-download</code>, <code>system</code>, and <code>container</code> sidestep that constraint. A <code>bundled</code> or <code>auto-download</code> build targets one platform and one architecture, so it stops when <code>platforms</code> or <code>architectures</code> lists more than one. See the Runtime Strategies vignette for the full story.</p>
+<p>macOS apps build only on macOS, so <code><a href="../reference/export.html">export()</a></code> stops when a target is <code>mac</code> on Windows or Linux. The <code>bundled</code> strategy bundles a platform-specific runtime binary, so exporting for Windows from macOS is not supported for bundled builds. <code>auto-download</code>, <code>system</code>, and <code>container</code> sidestep that constraint. A <code>bundled</code> or <code>auto-download</code> build targets one platform and one architecture, so it stops when <code>platforms</code> or <code>architectures</code> lists more than one. See the Runtime Strategies vignette for the full story.</p>
 </blockquote>
 </div>
 </section><section class="level3"><h3 id="icon-and-icons">
@@ -558,7 +559,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 </tr>
 </tbody>
 </table>
-<p>Paths are relative to the app directory, or to the suite root of a multi-app suite, whatever the working directory (see <a href="#file-paths">File paths</a>). <code><a href="../reference/export.html">export()</a></code> uses <code>icon</code> when it is set, and otherwise the <code>icons</code> entry for the first target platform. A build for several platforms ships that one icon to every platform that can use it, and <code><a href="../reference/export.html">export()</a></code> warns about the <code>icons</code> entries it leaves out. To give each platform its own artwork, export each platform separately with the <code>platform</code> argument. The <code>icon</code> argument of <code><a href="../reference/export.html">export()</a></code> overrides both, and is relative to the working directory. If the chosen file does not exist, <code><a href="../reference/export.html">export()</a></code> stops with an error that names the key and the path it checked. When no icon is set at all, the build uses the default Electron icon.</p>
+<p>Paths are relative to the app directory, or to the suite root of a multi-app suite, whatever the working directory (see <a href="#file-paths">File paths</a>). <code><a href="../reference/export.html">export()</a></code> uses <code>icon</code> when it is set, and otherwise the <code>icons</code> entry for the first target platform. A build for several platforms uses that one icon on every platform that can use it, and <code><a href="../reference/export.html">export()</a></code> warns about the <code>icons</code> entries it leaves out. To give each platform its own artwork, export each platform separately with the <code>platform</code> argument. The <code>icon</code> argument of <code><a href="../reference/export.html">export()</a></code> overrides both, and is relative to the working directory. If the chosen file does not exist, <code><a href="../reference/export.html">export()</a></code> stops with an error that names the key and the path it checked. When no icon is set at all, the build uses the default Electron icon.</p>
 <div>
 <blockquote>
 <p><strong>Creating icons</strong></p>
@@ -663,7 +664,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <tr class="odd">
 <td>
 <code>null</code> or omitted</td>
-<td>R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin shipped with shinyelectron</td>
+<td>R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin included with shinyelectron</td>
 </tr>
 <tr class="even">
 <td><code>"latest"</code></td>
@@ -716,7 +717,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 </tbody>
 </table>
 <p>The support toolchain (<code>electron-builder</code>, <code>electron-updater</code>, <code>electron-log</code>) is pinned internally by shinyelectron and is not user-configurable via <code>_shinyelectron.yml</code>. Node.js is the build toolchain taken from the system PATH and is not bundled in the app; it is managed via the <code>nodejs</code> section below.</p>
-<p><code>r.version</code> and <code>python.version</code> apply only to the <code>bundled</code>, <code>auto-download</code>, and <code>container</code> strategies. They have no effect under <code>shinylive</code>, where the R or Python runtime is the WebR or Pyodide version shipped by the <code>shinylive</code> package (set upstream, not configurable here), or under <code>system</code>, where the app runs against the end user’s installed R or Python.</p>
+<p><code>r.version</code> and <code>python.version</code> apply only to the <code>bundled</code>, <code>auto-download</code>, and <code>container</code> strategies. They have no effect under <code>shinylive</code>, where the R or Python runtime is the WebR or Pyodide version provided by the <code>shinylive</code> package (set upstream, not configurable here), or under <code>system</code>, where the app runs against the end user’s installed R or Python.</p>
 </section><section class="level4"><h4 id="detection-and-extra-packages">Detection and extra packages<a class="anchor" aria-label="anchor" href="#detection-and-extra-packages"></a>
 </h4>
 <table class="table caption-top">
@@ -798,7 +799,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <li>R’s PDF and HTML manuals and its news and FAQ files.</li>
 </ul>
 <p>Everything else stays. Package code, data, help pages, <code>examples/</code>, <code>demo/</code>, NEWS files, and <code>include/</code> headers are kept, because some packages and apps read them at runtime: <code>shinyjs::runExample()</code> reads its examples, a “What’s new” panel may show a package’s <code>NEWS.md</code>, and <code><a href="https://rdrr.io/pkg/Rcpp/man/sourceCpp.html" class="external-link">Rcpp::sourceCpp()</a></code> needs the headers. R’s license files (<code>COPYING</code>, and <code>COPYRIGHTS</code> with the notices that binary distributions of R must include), its author list, and the mirror lists that <code><a href="https://rdrr.io/r/utils/chooseCRANmirror.html" class="external-link">utils::getCRANmirrors()</a></code> reads are kept too.</p>
-<p>Pruning is on by default. To ship the runtime exactly as installed, turn it off:</p>
+<p>Pruning is on by default. To bundle the runtime exactly as installed, turn it off:</p>
 <div class="sourceCode" id="cb10"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">dependencies</span><span class="kw">:</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">r</span><span class="kw">:</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">prune</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span></code></pre></div>
@@ -882,8 +883,8 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 </ul></section><section class="level4"><h4 id="system_packages">
 <code>system_packages</code><a class="anchor" aria-label="anchor" href="#system_packages"></a>
 </h4>
-<p>A list of apt package names baked into the container image at build time. Used only when <code>runtime_strategy</code> is <code>"container"</code>.</p>
-<p>For R apps, shinyelectron already queries the Posit Package Manager system-requirements service to auto-detect system libraries required by your R packages (for example, <code>libgdal-dev</code> for <code>sf</code>) and bakes them in automatically. <code>system_packages</code> is the escape hatch for anything not covered by that auto-detection.</p>
+<p>A list of apt package names installed in the container image at build time. Used only when <code>runtime_strategy</code> is <code>"container"</code>.</p>
+<p>For R apps, shinyelectron already queries the Posit Package Manager system-requirements service to auto-detect system libraries required by your R packages (for example, <code>libgdal-dev</code> for <code>sf</code>) and installs them automatically. <code>system_packages</code> is the escape hatch for anything not covered by that auto-detection.</p>
 <p>For Python apps, auto-detection is not performed. <code>system_packages</code> is the only way to add system-level libraries to the image.</p>
 <table class="table caption-top">
 <colgroup>
@@ -902,7 +903,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <td><code>system_packages</code></td>
 <td>list of strings</td>
 <td><code>null</code></td>
-<td>Extra apt packages baked into the container image (container strategy only)</td>
+<td>Extra apt packages installed in the container image (container strategy only)</td>
 </tr></tbody>
 </table>
 <p><strong>Example:</strong></p>
@@ -1284,7 +1285,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <div>
 <blockquote>
 <p><strong>Decide on <code>per_machine</code> before the first release</strong></p>
-<p>A per-machine install goes to Program Files, and every later update shows an administrator prompt. Standard users cannot write to Program Files, and R Shiny runs an app with its own folder as the working directory, so an app that writes files next to <code>app.R</code> fails for them. Turning <code>per_machine</code> on for an app that has already shipped per-user moves the next install there too. A standard user who approves that prompt with an administrator’s credentials can end up with the old per-user copy still installed next to the new one.</p>
+<p>A per-machine install goes to Program Files, and every later update shows an administrator prompt. Standard users cannot write to Program Files, and R Shiny runs an app with its own folder as the working directory, so an app that writes files next to <code>app.R</code> fails for them. Turning <code>per_machine</code> on for an app that was already released per-user moves the next install there too. A standard user who approves that prompt with an administrator’s credentials can end up with the old per-user copy still installed next to the new one.</p>
 </blockquote>
 </div>
 <div>
@@ -1295,7 +1296,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 </div>
 </section></section><section class="level2"><h2 id="common-recipes">Common recipes<a class="anchor" aria-label="anchor" href="#common-recipes"></a>
 </h2>
-<p>Each recipe sets <code>slug</code> next to <code>name</code>. When you copy one into an app that has already shipped, use the slug it shipped under, which is its directory name unless you set another.</p>
+<p>Each recipe sets <code>slug</code> next to <code>name</code>. When you copy one into an app that is already released, use the slug it was released under, which is its directory name unless you set another.</p>
 <section class="level3"><h3 id="development-setup">Development setup<a class="anchor" aria-label="anchor" href="#development-setup"></a>
 </h3>
 <p>Fast iteration while you work:</p>
@@ -1337,7 +1338,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <p>Run this recipe on a Mac: macOS apps build only on macOS, and <code><a href="../reference/export.html">export()</a></code> stops when <code>platforms</code> lists <code>mac</code> on Windows or Linux. To build each installer on its own operating system instead, pass <code>platform</code> and <code>arch</code> on each CI runner, as the <a href="github-actions.html">GitHub Actions</a> workflow does; the arguments override these lists.</p>
 </section><section class="level3"><h3 id="native-r-app-with-bundled-runtime">Native R app with bundled runtime<a class="anchor" aria-label="anchor" href="#native-r-app-with-bundled-runtime"></a>
 </h3>
-<p>Ship R inside the app:</p>
+<p>Bundle R inside the app:</p>
 <div class="sourceCode" id="cb20"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"Analytics Tool"</span></span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"analytics-tool"</span></span>
@@ -1350,7 +1351,7 @@ Every <code>_shinyelectron.yml</code> section at a glance: nine knobs that shape
 <span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a><span class="fu">dependencies</span><span class="kw">:</span></span>
 <span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">r</span><span class="kw">:</span></span>
 <span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"4.4.1"</span></span></code></pre></div>
-<p>A bundled build embeds R for one platform and architecture, so this recipe leaves out <code>platforms</code> and <code>architectures</code>, and each build targets the machine it runs on. Build on each operating system you ship to, as the <a href="github-actions.html">GitHub Actions</a> workflow does.</p>
+<p>A bundled build embeds R for one platform and architecture, so this recipe leaves out <code>platforms</code> and <code>architectures</code>, and each build targets the machine it runs on. Build on each operating system you release for, as the <a href="github-actions.html">GitHub Actions</a> workflow does.</p>
 </section><section class="level3"><h3 id="multi-app-suite">Multi-app suite<a class="anchor" aria-label="anchor" href="#multi-app-suite"></a>
 </h3>
 <p>Several apps behind one launcher:</p>

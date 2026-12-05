@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Troubleshooting Guide • shinyelectron</title>
+<title>Troubleshooting for Developers • shinyelectron</title>
 <script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Inter-0.5.0/font.css" rel="stylesheet">
@@ -108,7 +108,7 @@
     }
   })();
   </script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
-<script src="../extra.js"></script><meta property="og:title" content="Troubleshooting Guide">
+<script src="../extra.js"></script><meta property="og:title" content="Troubleshooting for Developers">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -179,12 +180,12 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>Troubleshooting Guide</h1>
+      <h1>Troubleshooting for Developers</h1>
 
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/troubleshooting.qmd" class="external-link"><code>vignettes/troubleshooting.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/troubleshooting.qmd" class="external-link"><code>vignettes/troubleshooting.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -193,16 +194,17 @@
 
 
 
-    <p>shinyelectron problems break down into three phases: install, build, and runtime. The <code>sitrep_*</code> (situation report) functions check the environment first, so you can narrow the search before reading error messages. This guide covers the diagnostics, then walks through the common failures in each phase.</p>
-<figure><img class="only-light" src="../reference/figures/troubleshooting-phases.svg" alt="Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column has an amber stripe and the heading Before any build, with the diagnostic functions sitrep_electron_system, sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four error pills: Node.js not found, R package missing, Build tools missing, and Python or shinylive CLI. The BUILD column has a blue stripe and the heading During export(), with the diagnostic function sitrep_electron_project (checks package.json, main.js, node_modules, build scripts) and four error pills: package.json or node_modules, Container pull failure, tar or EBUSY (Windows), and Slow npm install. The RUNTIME column has a green stripe and the heading After packaging, when the app launches, noting that there is no sitrep at this stage and the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to read its own log output, plus four error pills: Gatekeeper (macOS), SmartScreen (Windows), R not on PATH (Windows), and App crashes on launch. A caption at the bottom reads: Run the matching sitrep first. If every check is green, scroll to the phase that contains your error." style="width: 100%;"><img class="only-dark" src="../reference/figures/troubleshooting-phases-dark.svg" alt="Three columns side by side, labelled INSTALL, BUILD, and RUNTIME. The INSTALL column has an amber stripe and the heading Before any build, with the diagnostic functions sitrep_electron_system, sitrep_electron_dependencies, and sitrep_electron_build_tools, plus four error pills: Node.js not found, R package missing, Build tools missing, and Python or shinylive CLI. The BUILD column has a blue stripe and the heading During export(), with the diagnostic function sitrep_electron_project (checks package.json, main.js, node_modules, build scripts) and four error pills: package.json or node_modules, Container pull failure, tar or EBUSY (Windows), and Slow npm install. The RUNTIME column has a green stripe and the heading After packaging, when the app launches, noting that there is no sitrep at this stage and the only diagnostic is launching the app with SHINYELECTRON_DEBUG=1 to read its own log output, plus four error pills: Gatekeeper (macOS), SmartScreen (Windows), R not on PATH (Windows), and App crashes on launch. A caption at the bottom reads: Run the matching sitrep first. If every check is green, scroll to the phase that contains your error." style="width: 100%;"><figcaption>
-Three-phase troubleshooting map. Each phase lists the matching sitrep functions and the common errors users hit there.
+    <p>This guide is for developers building apps with shinyelectron: the diagnostic functions, and the install, build, signing and debugging problems they find. Start with the situation report, then go to the card for the stage that failed. For the screens people see when they run your app, and what to ask them for, see <a href="troubleshooting-app-users.html">Troubleshooting for App Users</a>.</p>
+<figure><img class="only-light" src="../reference/figures/troubleshooting-phases.svg" alt="Troubleshooting map in two parts. Top, Running an app, for anyone using the app: what you see is an error screen, an app that crashed, the app blocked by macOS or Windows, or the Packages Required screen; send the developer the Show details text and Help, View Logs. Below, Building an app, for developers, in four cards. Developer tools, before the first build: sitrep_electron_system(), sitrep_electron_dependencies(), and sitrep_electron_build_tools(); common problems Node.js not found, R package missing, build tools missing, and Python or shinylive CLI. Building, during export(): sitrep_electron_project(); common problems node_modules missing, container pull failure, EBUSY on Windows, and slow npm install. Signing, on macOS and Windows: warnings from export(sign = TRUE) and app_check(sign = TRUE); common problems missing credentials, the Apple agreement error HTTP 403, timestamp not found, and signed but not notarized. Debugging, after packaging: SHINYELECTRON_DEBUG=1 and cache_clear(); common problems R not on PATH on Windows, --inspect doing nothing, and a stale or partial cache. Caption: start from what you see; developers run sitrep_shinyelectron() first." style="width: 100%;"><img class="only-dark" src="../reference/figures/troubleshooting-phases-dark.svg" alt="Troubleshooting map in two parts. Top, Running an app, for anyone using the app: what you see is an error screen, an app that crashed, the app blocked by macOS or Windows, or the Packages Required screen; send the developer the Show details text and Help, View Logs. Below, Building an app, for developers, in four cards. Developer tools, before the first build: sitrep_electron_system(), sitrep_electron_dependencies(), and sitrep_electron_build_tools(); common problems Node.js not found, R package missing, build tools missing, and Python or shinylive CLI. Building, during export(): sitrep_electron_project(); common problems node_modules missing, container pull failure, EBUSY on Windows, and slow npm install. Signing, on macOS and Windows: warnings from export(sign = TRUE) and app_check(sign = TRUE); common problems missing credentials, the Apple agreement error HTTP 403, timestamp not found, and signed but not notarized. Debugging, after packaging: SHINYELECTRON_DEBUG=1 and cache_clear(); common problems R not on PATH on Windows, --inspect doing nothing, and a stale or partial cache. Caption: start from what you see; developers run sitrep_shinyelectron() first." style="width: 100%;"><figcaption>
+People using an app start at the top, in <a href="troubleshooting-app-users.html">Troubleshooting for App Users</a>. Developers start below with a situation report, then the card for the stage that went wrong.
 </figcaption></figure><section class="level2"><h2 id="start-with-a-full-report">Start with a full report<a class="anchor" aria-label="anchor" href="#start-with-a-full-report"></a>
 </h2>
-<p>When you hit a problem, run the full diagnostic first.</p>
+<p>When something goes wrong, run the full diagnostic first.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
+<p>On a working Mac it starts and ends like this:</p>
 <pre><code>-- Complete shinyelectron Diagnostic Report ----------------------------------
 -------------------------------------------------------------------------------
 
@@ -214,52 +216,12 @@ v Active Node.js: v22.12.0 (local)
 v npm: v11.5.0
 v R: v4.6.1
 
--- Python
-v Python 3.12.4
-v Python shinylive: 0.7.0 (ready)
-v Python shiny: 1.2.1 (ready)
-
--- Container Engine
-v Container engine: docker
-
--- Cached Runtimes
-i No cached runtimes found
-
-v All system requirements satisfied
--------------------------------------------------------------------------------
-
--- Dependencies Report ------------------------------------------------------
--- Required Packages
-v cli: v3.6.6
-v fs: v2.1.0
-v jsonlite: v2.0.0
-v rappdirs: v0.3.4
-v rlang: v1.2.0
-v whisker: v0.4.1
-v processx: v3.9.0
-v yaml: v2.3.12
-v utils: v4.6.1
-v tools: v4.6.1
-
--- Optional Packages
-v shinylive: v0.5.0
-v DT: v0.34.0
-v ggplot2: v4.0.3
-v All required dependencies satisfied
--------------------------------------------------------------------------------
-
--- Build Tools Report -------------------------------------------------------
-i Checking build tools for platform: mac
-v Xcode Command Line Tools: Found
-v Build tools ready
--------------------------------------------------------------------------------
-
 -- Overall Summary ----------------------------------------------------------
 v All systems ready! You should be able to build Electron apps successfully</code></pre>
 <p>This runs every check and ranks any issues by priority. A red <code>x</code> is a hard failure; a yellow <code>!</code> is a warning the build will probably get past.</p>
-</section><section class="level2"><h2 id="targeted-diagnostics">Targeted diagnostics<a class="anchor" aria-label="anchor" href="#targeted-diagnostics"></a>
-</h2>
-<p>Once you know which subsystem is unhappy, run its check directly.</p>
+<section class="level3"><h3 id="targeted-diagnostics">Targeted diagnostics<a class="anchor" aria-label="anchor" href="#targeted-diagnostics"></a>
+</h3>
+<p>To check one area, run its function directly.</p>
 <table class="table caption-top">
 <colgroup>
 <col style="width: 38%">
@@ -294,11 +256,163 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <p>shinyelectron prefers its own Node.js install whenever one exists. See <a href="nodejs-management.html">Node.js Management</a> for the full resolution order.</p>
 </blockquote>
 </div>
-</section><section class="level2"><h2 id="reading-sitrep-results-in-code">Reading sitrep results in code<a class="anchor" aria-label="anchor" href="#reading-sitrep-results-in-code"></a>
+</section></section><section class="level2"><h2 id="developer-tools">Developer tools<a class="anchor" aria-label="anchor" href="#developer-tools"></a>
 </h2>
-<p>Every <code>sitrep_*</code> function returns its results invisibly. Capture them when you want to automate checks (CI, custom dashboards, pre-flight scripts):</p>
+<p>These break before you run a build. The figure pairs each message from <code><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron()</a></code> or <code><a href="../reference/export.html">export()</a></code> with its fix, for this section and the next.</p>
+<figure><img class="only-light" src="../reference/figures/build-problems.svg" alt="Common install and build problems and their fixes, in two cards. Developer tools, before the first build: x Node.js: Not found, run install_nodejs() or install from nodejs.org. Node.js 18.20.0 is too old; 22.12.0 or newer is required, install_nodejs() gets the latest LTS. x npm: Not found, install_nodejs(force = TRUE) reinstalls Node.js and npm. x fs: Not installed, install.packages() the package it names. Xcode Command Line Tools: Not found, xcode-select --install. Visual Studio Build Tools: Not found, install the Desktop development with C++ workload. Build tools: Incomplete, build-essential on Debian or Development Tools on Fedora. Python: not found, Python 3.9 or newer on PATH. No module named shinylive.__main__, reinstall shinylive and put pip's Scripts folder on PATH. Python shiny: not usable, pip install shiny. Docker/Podman: not found, install Docker Desktop or Podman, then docker info. Building, during export() and npm install: first run_electron_app() offline, connect once because Electron downloads on the first run. x package.json: Not found, point sitrep_electron_project() at electron-app. node_modules: Not found, npm install in the electron-app folder. manifest unknown or image not found, check container.image, docker pull, docker login. Cannot connect to C: resolve failed, put C:\Windows\System32\tar.exe first, check with where tar. EBUSY: resource busy or locked, close the running app, then rebuild. Slow builds on Windows, exclude the project and cache folders from Defender. Footer: run sitrep_shinyelectron() to see which of these apply." style="width: 100%;"><img class="only-dark" src="../reference/figures/build-problems-dark.svg" alt="Common install and build problems and their fixes, in two cards. Developer tools, before the first build: x Node.js: Not found, run install_nodejs() or install from nodejs.org. Node.js 18.20.0 is too old; 22.12.0 or newer is required, install_nodejs() gets the latest LTS. x npm: Not found, install_nodejs(force = TRUE) reinstalls Node.js and npm. x fs: Not installed, install.packages() the package it names. Xcode Command Line Tools: Not found, xcode-select --install. Visual Studio Build Tools: Not found, install the Desktop development with C++ workload. Build tools: Incomplete, build-essential on Debian or Development Tools on Fedora. Python: not found, Python 3.9 or newer on PATH. No module named shinylive.__main__, reinstall shinylive and put pip's Scripts folder on PATH. Python shiny: not usable, pip install shiny. Docker/Podman: not found, install Docker Desktop or Podman, then docker info. Building, during export() and npm install: first run_electron_app() offline, connect once because Electron downloads on the first run. x package.json: Not found, point sitrep_electron_project() at electron-app. node_modules: Not found, npm install in the electron-app folder. manifest unknown or image not found, check container.image, docker pull, docker login. Cannot connect to C: resolve failed, put C:\Windows\System32\tar.exe first, check with where tar. EBUSY: resource busy or locked, close the running app, then rebuild. Slow builds on Windows, exclude the project and cache folders from Defender. Footer: run sitrep_shinyelectron() to see which of these apply." style="width: 100%;"><figcaption>
+Install and build problems as <code><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron()</a></code> and <code><a href="../reference/export.html">export()</a></code> report them, with the fix for each.
+</figcaption></figure><ul>
+<li>
+<strong>Node.js not found, or too old.</strong> shinyelectron needs Node.js 22.12.0 or newer, because Electron 45 does. <code><a href="../reference/sitrep_electron_system.html">sitrep_electron_system()</a></code> warns <code>! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)</code>; <code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> stop before they run npm, and <code><a href="../reference/app_check.html">app_check()</a></code> reports the same error. Install a local copy with <code><a href="../reference/install_nodejs.html">install_nodejs()</a></code> for the latest LTS, or <code>install_nodejs(version = "22.12.0")</code> to pin one, or install from <a href="https://nodejs.org/" class="external-link uri">https://nodejs.org/</a>.</li>
+<li>
+<strong>npm not found.</strong> Node.js includes npm, so the install is broken. Reinstall it with <code>install_nodejs(force = TRUE)</code>.</li>
+<li>
+<strong>Missing R packages.</strong> A required package shows as <code>x &lt;package&gt;: Not installed</code>: install it, for example <code>install.packages("fs")</code>. <code>i shinylive: Not installed (optional)</code> matters only for the shinylive strategy: <code>install.packages("shinylive")</code>.</li>
+<li>
+<strong>Xcode Command Line Tools missing (macOS).</strong> Run <code>xcode-select --install</code> in Terminal.</li>
+<li>
+<strong>Visual Studio Build Tools missing (Windows).</strong> Install them from <a href="https://visualstudio.microsoft.com/downloads/" class="external-link uri">https://visualstudio.microsoft.com/downloads/</a> with the “Desktop development with C++” workload, then restart R.</li>
+<li>
+<strong>Build tools missing (Linux).</strong> Run <code>sudo apt-get update &amp;&amp; sudo apt-get install build-essential</code> on Ubuntu and Debian, or <code>sudo dnf groupinstall "Development Tools"</code> on Fedora and RHEL.</li>
+<li>
+<strong>Python <code>shiny</code> package not installed.</strong> Run <code>pip install shiny</code>. <code>py-shiny</code> apps need it under every strategy except <code>shinylive</code>, which uses the <code>shinylive</code> Python package instead.</li>
+<li>
+<strong>Docker or Podman not found.</strong> Install <a href="https://docs.docker.com/get-started/get-docker/" class="external-link">Docker Desktop</a> or <a href="https://podman.io/getting-started/installation" class="external-link">Podman</a>, then confirm the engine runs with <code>docker info</code> or <code>podman info</code>.</li>
+</ul>
+<section class="level3"><h3 id="python-not-found">Python not found<a class="anchor" aria-label="anchor" href="#python-not-found"></a>
+</h3>
+<p><code>py-shiny</code> apps need Python 3.9 or newer from <a href="https://www.python.org/downloads/" class="external-link uri">https://www.python.org/downloads/</a>. On Windows, tick “Add python.exe to PATH” when installing, or add the install folder yourself (usually <code>C:\Users\&lt;you&gt;\AppData\Local\Programs\Python\Python3XX\</code>). On macOS, the <code>python3</code> from the Xcode Command Line Tools usually works; otherwise run <code>brew install python</code>. Check that R can see it:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Sys.which.html" class="external-link">Sys.which</a></span><span class="op">(</span><span class="st">"python3"</span><span class="op">)</span></span>
+<span><span class="co"># On Windows, Sys.which("python") is also checked</span></span></code></pre></div>
+</div>
+</section><section class="level3"><h3 id="python-shinylive-cli-not-working">Python <code>shinylive</code> CLI not working<a class="anchor" aria-label="anchor" href="#python-shinylive-cli-not-working"></a>
+</h3>
+<pre><code>x The shinylive Python package CLI is required for the shinylive strategy with Python apps
+  ... cannot be directly executed
+  ... No module named shinylive.__main__</code></pre>
+<p><code>shinylive</code> provides a console script, not a <code>__main__.py</code>, so <code>python -m shinylive</code> fails. The real problem is that the script is not on <code>PATH</code>. Reinstall it with <code>pip install --upgrade --force-reinstall shinylive</code>. On Windows, also add pip’s scripts folder to your user <code>PATH</code> and restart R:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">$scriptsDir</span> <span class="op">=</span> python <span class="op">-</span>c <span class="st">"import sysconfig; print(sysconfig.get_path('scripts'))"</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="op">[</span>Environment<span class="op">]::</span>SetEnvironmentVariable<span class="op">(</span><span class="st">'Path'</span><span class="op">,</span> <span class="st">"</span><span class="va">$env</span><span class="op">:</span><span class="va">Path</span><span class="st">;</span><span class="va">$scriptsDir</span><span class="st">"</span><span class="op">,</span> <span class="st">'User'</span><span class="op">)</span></span></code></pre></div>
+<p>Then check with <code>shinylive --version</code>.</p>
+<div>
+<blockquote>
+<p><strong>Docker on Parallels and other nested virtualization</strong></p>
+<p>Docker Desktop needs hardware virtualization, which a Parallels VM (common on Apple Silicon) does not pass to the guest. Use the <code>system</code>, <code>bundled</code>, or <code>auto-download</code> runtime strategy instead, or run the Docker build on the host.</p>
+</blockquote>
+</div>
+</section></section><section class="level2"><h2 id="building">Building<a class="anchor" aria-label="anchor" href="#building"></a>
+</h2>
+<p>These appear during <code><a href="../reference/export.html">export()</a></code>, <code>npm install</code>, or packaging. The figure above lists them; the notes below add what it leaves out.</p>
+<ul>
+<li>
+<strong>The first <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> needs the network.</strong> The <code>electron</code> npm package downloads its binary on first use, not during <code>npm install</code>, so a first run offline or behind a proxy can fail.</li>
+<li>
+<strong><code>package.json</code> not found.</strong> Point the check at the Electron sub-project: <code>sitrep_electron_project("my-export/electron-app")</code>.</li>
+<li>
+<strong><code>node_modules</code> not found.</strong> Run <code>npm install</code> in <code>my-export/electron-app</code>.</li>
+<li>
+<strong><code>EBUSY: resource busy or locked</code> (Windows).</strong> A running Electron app locks <code>electron.exe</code> and its DLLs. Close it, end <code>electron.exe</code> in Task Manager if it lingers, and build again.</li>
+</ul>
+<section class="level3"><h3 id="container-image-pull-failure">Container image pull failure<a class="anchor" aria-label="anchor" href="#container-image-pull-failure"></a>
+</h3>
+<pre><code>Error: ... manifest unknown ... or image not found</code></pre>
+<p>Check <code>container.image</code> and <code>container.tag</code> in <code>_shinyelectron.yml</code>, then pull the image by hand to rule out the network or a login: <code>docker pull shinyelectron/r-shiny:latest</code>. For a private registry, run <code>docker login</code> first.</p>
+</section><section class="level3"><h3 id="gnu-tar-versus-bsdtar-on-windows">GNU <code>tar</code> versus <code>bsdtar</code> on Windows<a class="anchor" aria-label="anchor" href="#gnu-tar-versus-bsdtar-on-windows"></a>
+</h3>
+<p>A runtime archive fails to extract with <code>Cannot connect to C: resolve failed</code>. Git for Windows puts GNU <code>tar</code> on the <code>PATH</code>, and GNU <code>tar</code> reads <code>C:\...</code> as a remote host, not a drive. shinyelectron already calls Windows’ own <code>tar</code> by its full path, so if you still see this, check what <code>where tar</code> lists first: it should be <code>C:\Windows\System32\tar.exe</code>, not <code>C:\Program Files\Git\usr\bin\tar.exe</code>.</p>
+</section><section class="level3"><h3 id="slow-builds-windows">Slow builds (Windows)<a class="anchor" aria-label="anchor" href="#slow-builds-windows"></a>
+</h3>
+<p>Windows Defender scans every one of the thousands of files <code>npm</code> writes into <code>node_modules</code>. Add Defender exclusions (Settings &gt; Privacy &amp; Security &gt; Virus &amp; threat protection &gt; Manage settings &gt; Exclusions) for the project folder and for the shinyelectron cache, which <code><a href="../reference/cache_dir.html">cache_dir()</a></code> shows (on Windows, usually under <code>%LOCALAPPDATA%\shinyelectron\Cache\assets\</code>).</p>
+</section></section><section class="level2"><h2 id="signing">Signing<a class="anchor" aria-label="anchor" href="#signing"></a>
+</h2>
+<p>Unsigned apps work, but macOS and Windows warn your users before opening them (see <a href="troubleshooting-app-users.html#your-computer-blocked-the-app">Your computer blocked the app</a>). To set signing up, see <a href="code-signing.html">Code Signing and Distribution</a>; this section covers what goes wrong.</p>
+<figure><img class="only-light" src="../reference/figures/signing-failures.svg" alt="Map from each code signing warning or failure to what is missing and how to fix it. Columns: source, you see, what is missing, fix. macOS rows: from export(), APPLE_APP_SPECIFIC_PASSWORD is not set, so notarization will fail: half of the Apple ID pair is missing; set both APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD. From export(), no Apple team ID, so notarization will fail: set signing.mac.team_id or APPLE_TEAM_ID. From export(), APPLE_API_KEY_ID and APPLE_API_ISSUER are not set, so notarization will fail: part of the API key set is missing; set APPLE_API_KEY, APPLE_API_KEY_ID, and APPLE_API_ISSUER. From export(), no notarization credentials, so notarization will be skipped: the app is signed but not notarized, so downloads are still blocked; add one set of credentials. From export(), no signing identity configured, electron-builder will attempt keychain auto-discovery: set signing.mac.identity, or let CSC_LINK supply the certificate. From Apple, HTTP status code 403, a required agreement is missing or has expired: not a credential problem; the Account Holder accepts the agreement at developer.apple.com. From codesign, a timestamp was expected but was not found: nothing is missing; Apple's timestamp server failed briefly, so re-run the build. Windows rows: from export(), no signing certificate, so Windows builds will be unsigned: set signing.win.certificate_file, WIN_CSC_LINK, or CSC_LINK. From export(), CSC_LINK is set but empty: an empty variable hides the next one; unset it or give it the certificate. From export(), no certificate password, so signing may fail: set WIN_CSC_KEY_PASSWORD or CSC_KEY_PASSWORD. From export(), CSC_KEY_PASSWORD is set but empty, so signing may fail: an empty variable hides the next one; unset it or give it the password. Footer: the warnings come from export(sign = TRUE) and app_check(sign = TRUE); setup is in the Code Signing article." style="width: 100%;"><img class="only-dark" src="../reference/figures/signing-failures-dark.svg" alt="Map from each code signing warning or failure to what is missing and how to fix it. Columns: source, you see, what is missing, fix. macOS rows: from export(), APPLE_APP_SPECIFIC_PASSWORD is not set, so notarization will fail: half of the Apple ID pair is missing; set both APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD. From export(), no Apple team ID, so notarization will fail: set signing.mac.team_id or APPLE_TEAM_ID. From export(), APPLE_API_KEY_ID and APPLE_API_ISSUER are not set, so notarization will fail: part of the API key set is missing; set APPLE_API_KEY, APPLE_API_KEY_ID, and APPLE_API_ISSUER. From export(), no notarization credentials, so notarization will be skipped: the app is signed but not notarized, so downloads are still blocked; add one set of credentials. From export(), no signing identity configured, electron-builder will attempt keychain auto-discovery: set signing.mac.identity, or let CSC_LINK supply the certificate. From Apple, HTTP status code 403, a required agreement is missing or has expired: not a credential problem; the Account Holder accepts the agreement at developer.apple.com. From codesign, a timestamp was expected but was not found: nothing is missing; Apple's timestamp server failed briefly, so re-run the build. Windows rows: from export(), no signing certificate, so Windows builds will be unsigned: set signing.win.certificate_file, WIN_CSC_LINK, or CSC_LINK. From export(), CSC_LINK is set but empty: an empty variable hides the next one; unset it or give it the certificate. From export(), no certificate password, so signing may fail: set WIN_CSC_KEY_PASSWORD or CSC_KEY_PASSWORD. From export(), CSC_KEY_PASSWORD is set but empty, so signing may fail: an empty variable hides the next one; unset it or give it the password. Footer: the warnings come from export(sign = TRUE) and app_check(sign = TRUE); setup is in the Code Signing article." style="width: 100%;"><figcaption>
+The macOS and Windows signing warnings shinyelectron prints, and the two failures Apple’s tools add, with what is missing and how to fix it.
+</figcaption></figure><section class="level3"><h3 id="warnings-from-export">Warnings from <code>export()</code>
+<a class="anchor" aria-label="anchor" href="#warnings-from-export"></a>
+</h3>
+<p><code>export(sign = TRUE)</code> and <code>app_check(sign = TRUE)</code> check your credentials before electron-builder runs, following its own lookup, and warn about anything missing:</p>
+<pre><code>macOS: `APPLE_APP_SPECIFIC_PASSWORD` is not set, so notarization will fail.
+ℹ Notarizing with an Apple ID needs both `APPLE_ID` and
+  `APPLE_APP_SPECIFIC_PASSWORD`.</code></pre>
+<p>The figure pairs each warning with its fix. Most mean the build will fail at signing or come out unsigned. Three need a closer look:</p>
+<ul>
+<li>
+<code>macOS: No signing identity configured -- electron-builder will attempt keychain auto-discovery</code> is often harmless: electron-builder usually finds the identity in your keychain or in the certificate <code>CSC_LINK</code> points to. Set <code>signing.mac.identity</code> when you have more than one Developer ID certificate.</li>
+<li>
+<code>macOS: no notarization credentials, so notarization will be skipped.</code> The app is signed but not notarized, so Gatekeeper still blocks downloaded copies, as it does for an unsigned build.</li>
+<li>
+<code>Windows: `CSC_LINK` is set but empty, so Windows builds will be unsigned.</code> electron-builder reads <code>WIN_CSC_LINK</code> before <code>CSC_LINK</code> and stops at the first one that is set, even an empty one. Unset the empty variable or fill it.</li>
+</ul>
+<p>On Linux, <code>Linux: `GPG_KEY` not set</code> appears when <code>signing.linux.gpg_sign</code> is true. GPG signing has no effect yet, so the build is unaffected.</p>
+</section><section class="level3"><h3 id="notarization-stops-with-http-403">Notarization stops with HTTP 403<a class="anchor" aria-label="anchor" href="#notarization-stops-with-http-403"></a>
+</h3>
+<pre><code>HTTP status code: 403. A required agreement is missing or has expired.</code></pre>
+<p>This is not a credential problem: your team has not accepted Apple’s updated Program License Agreement. The Account Holder, not any other team member, signs in at <a href="https://developer.apple.com/account" class="external-link uri">https://developer.apple.com/account</a>, accepts it, and checks Agreements in App Store Connect. Then build again.</p>
+</section><section class="level3"><h3 id="signing-stops-with-a-timestamp-was-expected-but-was-not-found">Signing stops with “A timestamp was expected but was not found”<a class="anchor" aria-label="anchor" href="#signing-stops-with-a-timestamp-was-expected-but-was-not-found"></a>
+</h3>
+<p><code>codesign</code> asks Apple’s timestamp server for a time for each of the hundreds of files in the Electron framework, and now and then one request fails. Your certificate is fine: run the build again. In GitHub Actions, rerun only the failed jobs with <code>gh run rerun &lt;run-id&gt; --failed</code>.</p>
+</section><section class="level3"><h3 id="check-a-signed-build">Check a signed build<a class="anchor" aria-label="anchor" href="#check-a-signed-build"></a>
+</h3>
+<p>On a Mac, confirm the app is signed, notarized, and has its notarization ticket attached:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">codesign</span> <span class="at">-dvvv</span> <span class="st">"My App.app"</span>          <span class="co"># Authority=Developer ID Application: ...</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">spctl</span> <span class="at">-a</span> <span class="at">-vvv</span> <span class="st">"My App.app"</span>           <span class="co"># accepted, source=Notarized Developer ID</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">xcrun</span> stapler validate <span class="st">"My App.app"</span>  <span class="co"># The validate action worked!</span></span></code></pre></div>
+<p>If <code>spctl</code> reports <code>rejected</code> with <code>source=Unnotarized Developer ID</code>, the app is signed but notarization did not run or did not finish.</p>
+</section><section class="level3"><h3 id="unsigned-builds-while-you-test">Unsigned builds while you test<a class="anchor" aria-label="anchor" href="#unsigned-builds-while-you-test"></a>
+</h3>
+<p>Downloaded copies of your unsigned build, such as CI artifacts or files sent by email or chat, get the same dialogs as your users. A build you made on the same computer opens without them. For a downloaded copy, follow <a href="troubleshooting-app-users.html#your-computer-blocked-the-app">Your computer blocked the app</a>; on a Mac you can also clear the quarantine mark:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">xattr</span> <span class="at">-dr</span> com.apple.quarantine <span class="st">"/Applications/My App.app"</span></span></code></pre></div>
+<p>To distribute, sign: <a href="code-signing.html">Code Signing and Distribution</a> has the <code>_shinyelectron.yml</code> settings. Keep certificate passwords out of that file, in <code>CSC_KEY_PASSWORD</code>. Signed installers build SmartScreen reputation over time; whether an EV certificate skips that wait has changed over time, so check Microsoft’s current guidance before paying extra for one.</p>
+</section></section><section class="level2"><h2 id="debugging">Debugging<a class="anchor" aria-label="anchor" href="#debugging"></a>
+</h2>
+<p>A packaged app prints only warnings and errors. To watch it find a runtime, install packages, and start the server, launch it with <code>SHINYELECTRON_DEBUG=1</code>:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># macOS / Linux</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="va">SHINYELECTRON_DEBUG</span><span class="op">=</span>1 <span class="ex">/path/to/YourApp.app/Contents/MacOS/YourApp</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Windows (PowerShell)</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="ex">:SHINYELECTRON_DEBUG</span> = <span class="st">"1"</span><span class="kw">;</span> <span class="kw">&amp;</span> <span class="st">"C:\Path\To\YourApp.exe"</span></span></code></pre></div>
+<p>Debug lines start with <code>[shinyelectron]</code> and show the runtime found, the command that started R or Python, port retries, and when the server was ready. Without the variable, each status the app shows is still written to the log files under Help &gt; View Logs, as <code>[lifecycle] &lt;phase&gt;: &lt;message&gt;</code>.</p>
+<section class="level3"><h3 id="inspect-does-nothing-on-the-packaged-app">
+<code>--inspect</code> does nothing on the packaged app<a class="anchor" aria-label="anchor" href="#inspect-does-nothing-on-the-packaged-app"></a>
+</h3>
+<p>The packaged app is built with the debugger switch turned off, so <code>--inspect</code> and <code>--inspect-brk</code> print no “Debugger listening” line and nothing can attach. It also ignores <code>ELECTRON_RUN_AS_NODE</code> and <code>NODE_OPTIONS</code>. This is intended.</p>
+<p>Debug the unpackaged app instead, which still accepts <code>--inspect</code>. From the <code>electron-app</code> folder that <code><a href="../reference/export.html">export()</a></code> wrote, run <code>npx electron --inspect=9229 .</code> and attach your debugger to port 9229.</p>
+</section><section class="level3"><h3 id="r-not-on-path-windows">R not on <code>PATH</code> (Windows)<a class="anchor" aria-label="anchor" href="#r-not-on-path-windows"></a>
+</h3>
+<p>A packaged app using the <code>system</code> runtime looks for <code>Rscript</code> on <code>PATH</code> and in the standard install folders, <code>C:\Program Files\R\R-*\bin</code> and <code>C:\Program Files (x86)\R\R-*\bin</code>. R installed anywhere else, such as a per-user install under <code>AppData</code>, is found only through <code>PATH</code>; without it the app shows <code>Failed to start Rscript</code>.</p>
+<ol type="1">
+<li><p>During R installation, tick the option to add R to <code>PATH</code>.</p></li>
+<li>
+<p>After installation, add the R <code>bin</code> directory manually, for example:</p>
+<pre><code>C:\Users\&lt;you&gt;\AppData\Local\Programs\R\R-4.4.2\bin</code></pre>
+</li>
+<li><p>For production, use the <code>bundled</code> or <code>auto-download</code> runtime strategy so end users do not need R pre-installed.</p></li>
+</ol></section><section class="level3"><h3 id="clear-the-cache">Clear the cache<a class="anchor" aria-label="anchor" href="#clear-the-cache"></a>
+</h3>
+<p>When nothing else explains a problem, clear the cache: a stale or partial download of Node.js, a runtime, or npm assets often causes failures with no clear error.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Clear everything</span></span>
+<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"all"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Or only the relevant subset</span></span>
+<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"nodejs"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"npm"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>Reinstall Node.js after a clear:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+</div>
+<p>Run <code><a href="../reference/cache_dir.html">cache_dir()</a></code> to see the exact path on your machine. See the <a href="nodejs-management.html">Node.js Management</a> vignette for the full layout.</p>
+</section></section><section class="level2"><h2 id="reading-sitrep-results-in-code">Reading sitrep results in code<a class="anchor" aria-label="anchor" href="#reading-sitrep-results-in-code"></a>
+</h2>
+<p>Every <code>sitrep_*</code> function returns its results invisibly. Capture them to automate checks, for example in CI:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">results</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span>verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Surface system issues</span></span>
@@ -312,335 +426,10 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Node.js version:"</span>, <span class="va">results</span><span class="op">$</span><span class="va">system</span><span class="op">$</span><span class="va">node</span><span class="op">$</span><span class="va">version</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
 </div>
-<p>The structure mirrors what gets printed: each <code>sitrep_*</code> family returns a list with <code>installed</code>, <code>version</code>, <code>issues</code>, and <code>recommendations</code> slots where they apply.</p>
-</section><section class="level2"><h2 id="install-time-problems">Install-time problems<a class="anchor" aria-label="anchor" href="#install-time-problems"></a>
+<p>Each result is a list with <code>installed</code>, <code>version</code>, <code>issues</code>, and <code>recommendations</code> slots where they apply.</p>
+</section><section class="level2"><h2 id="note-shinylive-as-an-app-type">Note: shinylive as an app type<a class="anchor" aria-label="anchor" href="#note-shinylive-as-an-app-type"></a>
 </h2>
-<p>These break before you run a build: missing runtimes, missing R packages, missing compilers.</p>
-<section class="level3"><h3 id="node-js-not-found">Node.js not found<a class="anchor" aria-label="anchor" href="#node-js-not-found"></a>
-</h3>
-<pre><code>x Node.js: Not found</code></pre>
-<p>Pick one:</p>
-<ol type="1">
-<li>
-<p>Install locally with shinyelectron (recommended).</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-</div>
-</li>
-<li><p>Install from <a href="https://nodejs.org/" class="external-link uri">https://nodejs.org/</a>.</p></li>
-</ol></section><section class="level3"><h3 id="node-js-version-too-old">Node.js version too old<a class="anchor" aria-label="anchor" href="#node-js-version-too-old"></a>
-</h3>
-<pre><code>! Node.js: v18.20.0 (version 22.12.0 or higher required by Electron 45)</code></pre>
-<p><code><a href="../reference/sitrep_electron_system.html">sitrep_electron_system()</a></code> shows the warning above. <code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> stop with <code>Node.js 18.20.0 is too old; 22.12.0 or newer is required</code> before they run npm, and <code><a href="../reference/app_check.html">app_check()</a></code> reports the same error.</p>
-<p>shinyelectron requires Node.js 22.12.0 or newer because Electron 45 requires it. Every older release is rejected: the 18.x and 20.x lines, and 22.0 to 22.11 as well.</p>
-<p>Install a newer local copy:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Latest LTS (currently 26.x)</span></span>
-<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Or pin a specific version</span></span>
-<span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>version <span class="op">=</span> <span class="st">"22.12.0"</span><span class="op">)</span></span></code></pre></div>
-</div>
-</section><section class="level3"><h3 id="npm-not-found">npm not found<a class="anchor" aria-label="anchor" href="#npm-not-found"></a>
-</h3>
-<pre><code>x npm: Not found</code></pre>
-<p>npm ships with Node.js. If Node is installed but npm is gone, the install is broken; reinstall it.</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span>force <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
-</div>
-</section><section class="level3"><h3 id="missing-r-packages">Missing R packages<a class="anchor" aria-label="anchor" href="#missing-r-packages"></a>
-</h3>
-<pre><code>x shinylive: Not installed</code></pre>
-<p>Install whichever package is missing:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"shinylive"</span><span class="op">)</span></span></code></pre></div>
-</div>
-<p>Multiple at once:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"shinylive"</span>, <span class="st">"cli"</span>, <span class="st">"fs"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-</div>
-</section><section class="level3"><h3 id="xcode-command-line-tools-missing-macos">Xcode Command Line Tools missing (macOS)<a class="anchor" aria-label="anchor" href="#xcode-command-line-tools-missing-macos"></a>
-</h3>
-<pre><code>! Xcode Command Line Tools: Not found</code></pre>
-<p>In Terminal:</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">xcode-select</span> <span class="at">--install</span></span></code></pre></div>
-</section><section class="level3"><h3 id="visual-studio-build-tools-missing-windows">Visual Studio Build Tools missing (Windows)<a class="anchor" aria-label="anchor" href="#visual-studio-build-tools-missing-windows"></a>
-</h3>
-<pre><code>! Visual Studio Build Tools: Not found</code></pre>
-<ol type="1">
-<li>Download from <a href="https://visualstudio.microsoft.com/downloads/" class="external-link uri">https://visualstudio.microsoft.com/downloads/</a>.</li>
-<li>Install the “Desktop development with C++” workload.</li>
-<li>Restart your R session so the new tools are picked up.</li>
-</ol></section><section class="level3"><h3 id="build-tools-missing-linux">Build tools missing (Linux)<a class="anchor" aria-label="anchor" href="#build-tools-missing-linux"></a>
-</h3>
-<pre><code>! Build tools: Incomplete</code></pre>
-<p>Ubuntu and Debian:</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get update</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install build-essential</span></code></pre></div>
-<p>Fedora and RHEL:</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> dnf groupinstall <span class="st">"Development Tools"</span></span></code></pre></div>
-</section><section class="level3"><h3 id="python-not-found">Python not found<a class="anchor" aria-label="anchor" href="#python-not-found"></a>
-</h3>
-<pre><code>i Python: not found (needed for py-shiny apps)</code></pre>
-<ol type="1">
-<li><p>Install Python 3.9 or newer from <a href="https://www.python.org/downloads/" class="external-link uri">https://www.python.org/downloads/</a>.</p></li>
-<li><p>On <strong>Windows</strong>, tick “Add python.exe to PATH” during install. If you skipped that step, add the install directory manually. It usually lives at <code>C:\Users\&lt;you&gt;\AppData\Local\Programs\Python\Python3XX\</code>.</p></li>
-<li><p>On <strong>macOS</strong>, the <code>python3</code> that ships with Xcode Command Line Tools usually works. If it does not, install via Homebrew: <code>brew install python</code>.</p></li>
-<li>
-<p>Verify it is reachable from R:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Sys.which.html" class="external-link">Sys.which</a></span><span class="op">(</span><span class="st">"python3"</span><span class="op">)</span></span>
-<span><span class="co"># On Windows, Sys.which("python") is also checked</span></span></code></pre></div>
-</div>
-</li>
-</ol></section><section class="level3"><h3 id="python-shinylive-cli-not-working">Python <code>shinylive</code> CLI not working<a class="anchor" aria-label="anchor" href="#python-shinylive-cli-not-working"></a>
-</h3>
-<pre><code>x The shinylive Python package CLI is required for the shinylive strategy with Python apps
-  ... cannot be directly executed
-  ... No module named shinylive.__main__</code></pre>
-<p>The <code>shinylive</code> package ships a console script, not a <code>__main__.py</code>, so <code>python -m shinylive</code> fails. The actual problem is that the console script is not on <code>PATH</code>.</p>
-<ol type="1">
-<li>
-<p>Reinstall to recreate the script.</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">--upgrade</span> <span class="at">--force-reinstall</span> shinylive</span></code></pre></div>
-</li>
-<li>
-<p>On <strong>Windows</strong>, pip installs scripts in <code>%APPDATA%\Python\Python3XX\Scripts</code>. Add that directory to <code>PATH</code>:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Find where pip installed the script</span></span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>c <span class="st">"import sysconfig; print(sysconfig.get_path('scripts'))"</span></span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Add it to your user PATH</span></span>
-<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a><span class="va">$scriptsDir</span> <span class="op">=</span> python <span class="op">-</span>c <span class="st">"import sysconfig; print(sysconfig.get_path('scripts'))"</span></span>
-<span id="cb23-6"><a href="#cb23-6" aria-hidden="true" tabindex="-1"></a><span class="op">[</span>Environment<span class="op">]::</span>SetEnvironmentVariable<span class="op">(</span><span class="st">'Path'</span><span class="op">,</span> <span class="st">"</span><span class="va">$env</span><span class="op">:</span><span class="va">Path</span><span class="st">;</span><span class="va">$scriptsDir</span><span class="st">"</span><span class="op">,</span> <span class="st">'User'</span><span class="op">)</span></span></code></pre></div>
-<p>Restart your R session.</p>
-</li>
-<li>
-<p>Verify:</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="ex">shinylive</span> <span class="at">--version</span></span></code></pre></div>
-</li>
-</ol></section><section class="level3"><h3 id="python-shiny-package-not-installed">Python <code>shiny</code> package not installed<a class="anchor" aria-label="anchor" href="#python-shiny-package-not-installed"></a>
-</h3>
-<pre><code>i Python shiny: not usable</code></pre>
-<div class="sourceCode" id="cb26"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install shiny</span></code></pre></div>
-<p>You need this for <code>py-shiny</code> apps under any non-shinylive strategy (<code>system</code>, <code>bundled</code>, <code>auto-download</code>, <code>container</code>). The <code>shinylive</code> strategy uses the <code>shinylive</code> Python package instead.</p>
-</section><section class="level3"><h3 id="docker-or-podman-not-found">Docker or Podman not found<a class="anchor" aria-label="anchor" href="#docker-or-podman-not-found"></a>
-</h3>
-<pre><code>i Docker/Podman: not found (needed for container strategy)</code></pre>
-<p>Install one:</p>
-<ul>
-<li>Docker Desktop: <a href="https://docs.docker.com/get-started/get-docker/" class="external-link uri">https://docs.docker.com/get-started/get-docker/</a>
-</li>
-<li>Podman: <a href="https://podman.io/getting-started/installation" class="external-link uri">https://podman.io/getting-started/installation</a>
-</li>
-</ul>
-<p>Confirm the engine is running:</p>
-<div class="sourceCode" id="cb28"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> info</span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="co"># or</span></span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="ex">podman</span> info</span></code></pre></div>
-<div>
-<blockquote>
-<p><strong>Docker on Parallels and other nested virtualization</strong></p>
-<p>Docker Desktop needs hardware virtualization. If you run macOS inside a Parallels VM (common on Apple Silicon), Docker Desktop will fail because Parallels does not expose nested virtualization to the guest.</p>
-<p>Workaround: use the <code>system</code>, <code>bundled</code>, or <code>auto-download</code> runtime strategy, or run the Docker build on the host.</p>
-</blockquote>
-</div>
-</section></section><section class="level2"><h2 id="build-time-problems">Build-time problems<a class="anchor" aria-label="anchor" href="#build-time-problems"></a>
-</h2>
-<p>These appear during <code><a href="../reference/export.html">export()</a></code>, <code>npm install</code>, or the electron-builder packaging step.</p>
-<section class="level3"><h3 id="first-run_electron_app-needs-the-network">First <code>run_electron_app()</code> needs the network<a class="anchor" aria-label="anchor" href="#first-run_electron_app-needs-the-network"></a>
-</h3>
-<p>The <code>electron</code> npm package no longer downloads its binary during <code>npm install</code>. The first <code><a href="../reference/run_electron_app.html">run_electron_app()</a></code> in a fresh project downloads Electron and needs the network, so a run behind a proxy or offline can fail at that step.</p>
-</section><section class="level3"><h3 id="package-json-not-found">
-<code>package.json</code> not found<a class="anchor" aria-label="anchor" href="#package-json-not-found"></a>
-</h3>
-<pre><code>x package.json: Not found</code></pre>
-<p>You pointed the diagnostic at the wrong directory. Point it at the Electron sub-project:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb30"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/sitrep_electron_project.html">sitrep_electron_project</a></span><span class="op">(</span><span class="st">"my-export/electron-app"</span><span class="op">)</span></span></code></pre></div>
-</div>
-</section><section class="level3"><h3 id="node_modules-not-found">
-<code>node_modules</code> not found<a class="anchor" aria-label="anchor" href="#node_modules-not-found"></a>
-</h3>
-<pre><code>i node_modules: Not found (run 'npm install')</code></pre>
-<p>Install the project’s dependencies:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb32"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/getwd.html" class="external-link">setwd</a></span><span class="op">(</span><span class="st">"my-export/electron-app"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/system.html" class="external-link">system</a></span><span class="op">(</span><span class="st">"npm install"</span><span class="op">)</span></span></code></pre></div>
-</div>
-<p>Or from a terminal:</p>
-<div class="sourceCode" id="cb33"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> my-export/electron-app</span>
-<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a><span class="ex">npm</span> install</span></code></pre></div>
-</section><section class="level3"><h3 id="container-image-pull-failure">Container image pull failure<a class="anchor" aria-label="anchor" href="#container-image-pull-failure"></a>
-</h3>
-<pre><code>Error: ... manifest unknown ... or image not found</code></pre>
-<ol type="1">
-<li>
-<p>Check the image name in <code>_shinyelectron.yml</code>.</p>
-<div class="sourceCode" id="cb35"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="fu">container</span><span class="kw">:</span></span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">image</span><span class="kw">:</span><span class="at"> </span><span class="st">"shinyelectron/r-shiny"</span></span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tag</span><span class="kw">:</span><span class="at"> </span><span class="st">"latest"</span></span></code></pre></div>
-</li>
-<li>
-<p>Pull the image manually to rule out a network or auth problem.</p>
-<div class="sourceCode" id="cb36"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> pull shinyelectron/r-shiny:latest</span></code></pre></div>
-</li>
-<li><p>For private registries, run <code>docker login</code> first.</p></li>
-</ol></section><section class="level3"><h3 id="container-port-conflict">Container port conflict<a class="anchor" aria-label="anchor" href="#container-port-conflict"></a>
-</h3>
-<pre><code>Error: ... bind: address already in use</code></pre>
-<p>Something else is on the port already, often a container you forgot to stop.</p>
-<ol type="1">
-<li>
-<p>Move to a different port in <code>_shinyelectron.yml</code>.</p>
-<div class="sourceCode" id="cb38"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="fu">server</span><span class="kw">:</span></span>
-<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">port</span><span class="kw">:</span><span class="at"> </span><span class="dv">3839</span></span></code></pre></div>
-</li>
-<li>
-<p>Or stop the offending container.</p>
-<div class="sourceCode" id="cb39"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> ps                     <span class="co"># find the running container</span></span>
-<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> stop <span class="op">&lt;</span>container-id<span class="op">&gt;</span>    <span class="co"># stop it</span></span></code></pre></div>
-</li>
-</ol></section><section class="level3"><h3 id="gnu-tar-versus-bsdtar-on-windows">GNU <code>tar</code> versus <code>bsdtar</code> on Windows<a class="anchor" aria-label="anchor" href="#gnu-tar-versus-bsdtar-on-windows"></a>
-</h3>
-<p>A runtime archive fails to extract with:</p>
-<pre><code>Cannot connect to C: resolve failed</code></pre>
-<p>Git for Windows puts GNU <code>tar</code> on the <code>PATH</code>. GNU <code>tar</code> reads <code>C:\...</code> as a remote host spec (<code>host:path</code>), not a drive letter. The runtime downloader needs Windows 10’s bundled bsdtar at <code>%SystemRoot%\System32\tar.exe</code>, which understands drive letters.</p>
-<p>shinyelectron already handles this: the JavaScript downloader resolves the full path to <code>System32\tar.exe</code>, and the R-side extraction uses R’s internal tar. If you still hit the error, check what is actually on <code>PATH</code>:</p>
-<div class="sourceCode" id="cb41"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="ex">where</span> tar</span></code></pre></div>
-<p>The first hit should be <code>C:\Windows\System32\tar.exe</code>, not <code>C:\Program Files\Git\usr\bin\tar.exe</code>.</p>
-</section><section class="level3"><h3 id="ebusy-file-locks-when-rebuilding-windows">
-<code>EBUSY</code> file locks when rebuilding (Windows)<a class="anchor" aria-label="anchor" href="#ebusy-file-locks-when-rebuilding-windows"></a>
-</h3>
-<pre><code>Error: EBUSY: resource busy or locked, unlink '...\electron.exe'</code></pre>
-<p>A running Electron process on Windows holds a lock on its own executable and DLLs, so a rebuild cannot overwrite the locked files.</p>
-<ol type="1">
-<li>Close the running Electron app.</li>
-<li>If the process lingers, kill <code>electron.exe</code> from Task Manager.</li>
-<li>Re-run the build.</li>
-</ol></section><section class="level3"><h3 id="slow-builds-windows">Slow builds (Windows)<a class="anchor" aria-label="anchor" href="#slow-builds-windows"></a>
-</h3>
-<p>Symptom: builds crawl, especially the <code>npm install</code> step and the final packaging.</p>
-<p>Cause: Windows Defender real-time scanning inspects every file <code>npm</code> writes inside <code>node_modules</code>, and there are thousands of small files.</p>
-<ol type="1">
-<li>
-<p>Add a Defender exclusion for the project directory.</p>
-<p>Settings &gt; Privacy &amp; Security &gt; Virus &amp; threat protection &gt; Manage settings &gt; Exclusions &gt; Add an exclusion &gt; Folder.</p>
-</li>
-<li><p>Add an exclusion for the shinyelectron cache directory. Run <code><a href="../reference/cache_dir.html">cache_dir()</a></code> in R to see the exact path on your machine; on Windows it is typically under <code>%LOCALAPPDATA%\shinyelectron\Cache\assets\</code>.</p></li>
-</ol></section></section><section class="level2"><h2 id="runtime-problems">Runtime problems<a class="anchor" aria-label="anchor" href="#runtime-problems"></a>
-</h2>
-<p>These show up after the app is packaged, when the end user (or you) launches it.</p>
-<section class="level3"><h3 id="the-window-stopped-unexpectedly">The window stopped unexpectedly<a class="anchor" aria-label="anchor" href="#the-window-stopped-unexpectedly"></a>
-</h3>
-<p>Symptom: the app gives way to an error screen titled “The window stopped unexpectedly”, with a reason such as <code>Reason: crashed</code> or <code>Reason: oom</code>.</p>
-<p>Cause: the process that draws the window ended, for example because the page ran out of memory or the graphics driver failed. The app’s R or Python server runs in a process of its own and usually keeps running. The app log (Help &gt; View Logs) records <code>[renderer] process gone: &lt;reason&gt;</code>.</p>
-<p>Fix: click Retry. When the server still answers, the app comes back from that server without restarting it, and the page starts over as it would after a reload. When the server does not answer within two seconds, because it stopped as well or is still busy with work for the page that crashed, Retry stops it and starts a new one. If the window keeps stopping with <code>Reason: oom</code>, the page is running out of memory, often from drawing a very large table or plot at once. If the error screen itself cannot load, the window stays blank and the log records <code>[renderer] The recovery screen could not be shown</code>; quit and start the app again.</p>
-</section><section class="level3"><h3 id="the-app-feels-slow">The app feels slow<a class="anchor" aria-label="anchor" href="#the-app-feels-slow"></a>
-</h3>
-<p>Symptom: the app is slow to respond, or the computer’s fan runs while the app is open.</p>
-<p>Cause: the window or the app’s server is busy, or holds more and more memory. Help &gt; Resource Usage shows which. It lists the CPU and memory used by the App window and by the R or Python server or container, and refreshes every 2 seconds. CPU reads as it does in Activity Monitor or <code>top</code>: 100 % is one full core, so work on several cores reads above 100 %.</p>
-<p>Fix: keep Resource Usage open while you use the app. A busy App window points at the page, often a very large table or plot drawn at once. A busy server row points at the app’s R or Python code. Memory that keeps growing means the app holds data it no longer needs. A server row that reads “not running” means the server is starting or has stopped. It also reads “not running” while a first launch installs packages, when the computer is busy but the server has not started yet. A server row that reads “unavailable” means the server may be running, but its usage could not be measured on this machine. The app log (Help &gt; View Logs) records why, as <code>[usage] Could not read resource usage: &lt;reason&gt;</code>. A shinylive app has no server row, since R or Python runs inside the window.</p>
-</section><section class="level3"><h3 id="opening-the-app-again-does-not-open-a-second-window">Opening the app again does not open a second window<a class="anchor" aria-label="anchor" href="#opening-the-app-again-does-not-open-a-second-window"></a>
-</h3>
-<p>Symptom: launching the app while it is already running brings the existing window forward, or does nothing visible if the first copy is still starting.</p>
-<p>Cause: the app allows one copy per user. A second copy would start its own R or Python server against the same profile folder, which breaks browser storage and can corrupt a runtime download. The second launch prints <code>&lt;app name&gt; is already running.</code> and exits, and the first copy shows and focuses its window.</p>
-<p>To see two copies side by side, for example when comparing versions, close the first one and give the second its own profile folder with <code>--user-data-dir=&lt;folder&gt;</code>.</p>
-</section><section class="level3"><h3 id="a-link-opened-in-my-browser">A link opened in my browser<a class="anchor" aria-label="anchor" href="#a-link-opened-in-my-browser"></a>
-</h3>
-<p>Symptom: clicking a link in the app opens your default browser, and the app window stays where it was.</p>
-<p>Cause: this is intended. Links to other sites (<code>http:</code>, <code>https:</code>) and <code>mailto:</code> addresses open outside the app, so the app is never replaced by a page it does not control. Links to the app’s own address stay in the window.</p>
-<p>Fix: to show outside content inside the app, embed it in an <code>&lt;iframe&gt;</code> instead of linking to it.</p>
-</section><section class="level3"><h3 id="a-tel-or-app-link-does-nothing">A <code>tel:</code> or app link does nothing<a class="anchor" aria-label="anchor" href="#a-tel-or-app-link-does-nothing"></a>
-</h3>
-<p>Symptom: clicking a <code>tel:</code> link, or a link to a custom scheme such as <code>myapp://open</code>, has no effect.</p>
-<p>Cause: the shell passes only <code>http:</code>, <code>https:</code>, and <code>mailto:</code> addresses to the operating system, and blocks every other scheme. The log records <code>Blocked navigation to &lt;address&gt;</code>, or <code>Blocked a new window for &lt;address&gt;</code> when the link asks for a new window.</p>
-<p>Fix: show the phone number as text, or link to a <code>mailto:</code> or <code>https:</code> address instead.</p>
-</section><section class="level3"><h3 id="inspect-does-nothing-on-the-packaged-app">
-<code>--inspect</code> does nothing on the packaged app<a class="anchor" aria-label="anchor" href="#inspect-does-nothing-on-the-packaged-app"></a>
-</h3>
-<p>Symptom: starting the packaged app with <code>--inspect</code> or <code>--inspect-brk</code> prints no “Debugger listening” line, and no debugger can attach.</p>
-<p>Cause: this is intended. The packaged app is built with the debugger switch turned off, so it ignores <code>--inspect</code>. The same build also ignores <code>ELECTRON_RUN_AS_NODE</code> and <code>NODE_OPTIONS</code>.</p>
-<p>Fix: debug the unpackaged app, which still accepts <code>--inspect</code>. From the <code>electron-app</code> folder that <code><a href="../reference/export.html">export()</a></code> wrote, run <code>npx electron --inspect=9229 .</code> and attach your debugger to port 9229.</p>
-</section><section class="level3"><h3 id="macos-version-too-old">macOS version too old<a class="anchor" aria-label="anchor" href="#macos-version-too-old"></a>
-</h3>
-<p>Symptom: a packaged app does not open on an older Mac.</p>
-<p>Cause: apps built with Electron 45 need macOS 13 (Ventura) or newer on the end user’s machine.</p>
-<p>Fix: update macOS to version 13 or newer.</p>
-</section><section class="level3"><h3 id="r-not-on-path-windows">R not on <code>PATH</code> (Windows)<a class="anchor" aria-label="anchor" href="#r-not-on-path-windows"></a>
-</h3>
-<p>Symptom: a packaged app using the <code>system</code> runtime cannot find <code>Rscript</code> on the user’s machine.</p>
-<p>Cause: the default R installer on Windows puts R under <code>C:\Program Files</code> (or <code>C:\Program Files (x86)</code> for 32-bit) and does not add it to <code>PATH</code>.</p>
-<ol type="1">
-<li><p>During R installation, tick the option to add R to <code>PATH</code>.</p></li>
-<li>
-<p>After installation, add the R <code>bin</code> directory manually, for example:</p>
-<pre><code>C:\Program Files\R\R-4.4.2\bin</code></pre>
-</li>
-<li><p>For production, use the <code>bundled</code> or <code>auto-download</code> runtime strategy so end users do not need R pre-installed.</p></li>
-</ol></section><section class="level3"><h3 id="gatekeeper-blocks-the-app-macos">Gatekeeper blocks the app (macOS)<a class="anchor" aria-label="anchor" href="#gatekeeper-blocks-the-app-macos"></a>
-</h3>
-<p>Symptom: users see “app is damaged and can’t be opened” or “app can’t be opened because Apple cannot check it for malicious software”.</p>
-<p>Cause: Gatekeeper blocks unsigned or unnotarized apps.</p>
-<p>For <strong>distribution</strong>, sign and notarize. Configure in <code>_shinyelectron.yml</code>:</p>
-<div class="sourceCode" id="cb44"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="fu">signing</span><span class="kw">:</span></span>
-<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sign</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">mac</span><span class="kw">:</span></span>
-<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">identity</span><span class="kw">:</span><span class="at"> </span><span class="st">"Developer ID Application: Your Name (TEAMID)"</span></span>
-<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">team_id</span><span class="kw">:</span><span class="at"> </span><span class="st">"TEAMID"</span></span>
-<span id="cb44-6"><a href="#cb44-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">notarize</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
-<p>Set <code>APPLE_ID</code> and <code>APPLE_APP_SPECIFIC_PASSWORD</code> before building. The team ID comes from <code>team_id</code>, or from <code>APPLE_TEAM_ID</code> when that is set.</p>
-<p>For <strong>local testing</strong>, right-click the app and choose Open, then confirm. That bypasses Gatekeeper for that app only. Or strip the quarantine attribute:</p>
-<div class="sourceCode" id="cb45"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="ex">xattr</span> <span class="at">-cr</span> /Applications/MyApp.app</span></code></pre></div>
-</section><section class="level3"><h3 id="smartscreen-blocks-the-installer-windows">SmartScreen blocks the installer (Windows)<a class="anchor" aria-label="anchor" href="#smartscreen-blocks-the-installer-windows"></a>
-</h3>
-<p>Symptom: SmartScreen shows “Windows protected your PC” when the installer or app is run.</p>
-<p>Cause: the executable is unsigned or lacks SmartScreen reputation.</p>
-<p>For <strong>distribution</strong>, sign the app with a code signing certificate.</p>
-<div class="sourceCode" id="cb46"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="fu">signing</span><span class="kw">:</span></span>
-<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sign</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">win</span><span class="kw">:</span></span>
-<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">certificate_file</span><span class="kw">:</span><span class="at"> </span><span class="st">"path/to/cert.pfx"</span></span></code></pre></div>
-<p>Keep the certificate password out of the file: set <code>CSC_KEY_PASSWORD</code> before building. Without <code>certificate_file</code>, electron-builder reads the certificate from <code>CSC_LINK</code> instead.</p>
-<p>For <strong>local testing</strong>, click “More info” then “Run anyway”.</p>
-<p>EV certificates receive SmartScreen reputation immediately. Standard certificates build reputation over time, as more users run the signed installer.</p>
-</section></section><section class="level2"><h2 id="clear-the-cache">Clear the cache<a class="anchor" aria-label="anchor" href="#clear-the-cache"></a>
-</h2>
-<p>When nothing else explains a problem, clear the cache. shinyelectron stores downloaded Node.js, runtimes, and npm assets under your user cache directory; a stale or partial download in there is a common silent failure.</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb47"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Clear everything</span></span>
-<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"all"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Or only the relevant subset</span></span>
-<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"nodejs"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"npm"</span><span class="op">)</span></span></code></pre></div>
-</div>
-<p>Reinstall Node.js after a clear:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb48"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-</div>
-<p>Run <code><a href="../reference/cache_dir.html">cache_dir()</a></code> to see the exact path on your machine. See the <a href="nodejs-management.html">Node.js Management</a> vignette for the full layout.</p>
-</section><section class="level2"><h2 id="debugging-a-packaged-app">Debugging a packaged app<a class="anchor" aria-label="anchor" href="#debugging-a-packaged-app"></a>
-</h2>
-<p>A packaged Electron app is quiet by default; only warnings and errors print. To watch runtime detection, dependency installation, and server startup, launch the app with <code>SHINYELECTRON_DEBUG=1</code>:</p>
-<div class="sourceCode" id="cb49"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="co"># macOS / Linux</span></span>
-<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a><span class="va">SHINYELECTRON_DEBUG</span><span class="op">=</span>1 <span class="ex">/path/to/YourApp.app/Contents/MacOS/YourApp</span></span>
-<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Windows (PowerShell)</span></span>
-<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="ex">:SHINYELECTRON_DEBUG</span> = <span class="st">"1"</span><span class="kw">;</span> <span class="kw">&amp;</span> <span class="st">"C:\Path\To\YourApp.exe"</span></span></code></pre></div>
-<p>Debug messages are prefixed with <code>[shinyelectron]</code> and include which runtime was found, the spawn command for R or Python, port retries, and server-ready events. Include this output when you file a bug report.</p>
-</section><section class="level2"><h2 id="deprecation-warnings-shinylive-as-an-app-type">Deprecation warnings: shinylive as an app type<a class="anchor" aria-label="anchor" href="#deprecation-warnings-shinylive-as-an-app-type"></a>
-</h2>
-<p>Earlier releases treated shinylive as an app type. <code>app_type</code> accepted <code>r-shinylive</code> and <code>py-shinylive</code> alongside <code>r-shiny</code> and <code>py-shiny</code>. That is gone. shinylive is now a runtime strategy.</p>
+<p>Earlier releases treated shinylive as an app type; it is now a runtime strategy, and the default when nothing sets <code>runtime_strategy</code>. <code>app_type</code> is optional, since shinyelectron detects <code>r-shiny</code> or <code>py-shiny</code> from the files in <code>appdir</code>. The old values still work but print a deprecation warning. Rewrite calls as below, and in <code>_shinyelectron.yml</code> replace <code>build.type: "r-shinylive"</code> with <code>build.runtime_strategy: "shinylive"</code>, or set <code>build.type: "r-shiny"</code> alongside it if you want the type explicit.</p>
 <table class="table caption-top">
 <colgroup>
 <col style="width: 50%">
@@ -674,21 +463,18 @@ v All systems ready! You should be able to build Electron apps successfully</cod
 <code>app_type = "py-shiny"</code> (pick any <code>runtime_strategy</code>)</td>
 </tr>
 </tbody>
-</table>
-<p><code>app_type</code> is now optional. shinyelectron autodetects <code>r-shiny</code> or <code>py-shiny</code> from the files in <code>appdir</code>, and <code>runtime_strategy</code> defaults to <code>"shinylive"</code> when neither the function argument nor the config sets one.</p>
-<p>The legacy values still work, but they emit a deprecation warning. If you see a warning about <code>r-shinylive</code> or <code>py-shinylive</code>, rewrite the call to the new two-axis form. Update <code>_shinyelectron.yml</code> the same way: replace <code>build.type: "r-shinylive"</code> with either <code>build.runtime_strategy: "shinylive"</code> (relying on autodetect) or <code>build.type: "r-shiny"</code> plus <code>build.runtime_strategy: "shinylive"</code> (explicit).</p>
-</section><section class="level2"><h2 id="getting-help">Getting help<a class="anchor" aria-label="anchor" href="#getting-help"></a>
+</table></section><section class="level2"><h2 id="getting-help">Getting help<a class="anchor" aria-label="anchor" href="#getting-help"></a>
 </h2>
 <p>If every diagnostic is green but something still breaks:</p>
 <ol type="1">
-<li>Read the console output for the exact error message. Enable <code>SHINYELECTRON_DEBUG=1</code> for verbose backend logs.</li>
+<li>Read the exact error message, turn on <code>SHINYELECTRON_DEBUG=1</code>, and ask the person who had the problem for the items in <a href="troubleshooting-app-users.html#what-to-send-the-developer">What to send the developer</a>.</li>
 <li>Confirm your Shiny app runs locally with <code>shiny::runApp()</code> (R) or <code>shiny run</code> (Python).</li>
 <li>Check file permissions on your project directory.</li>
 <li>Open an issue at <a href="https://github.com/coatless-rpkg/shinyelectron/issues" class="external-link uri">https://github.com/coatless-rpkg/shinyelectron/issues</a>.</li>
 </ol>
 <p>When you file an issue, include the output of:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb50"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level2"><h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>

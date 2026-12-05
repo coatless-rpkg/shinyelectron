@@ -55,7 +55,7 @@ A typical layout:
 
 ## Use the bundled workflow
 
-shinyelectron ships a ready-to-run workflow at
+shinyelectron includes a ready-to-run workflow at
 `inst/templates/github-actions-build.yml`. It leans on the
 [`coatless-actions/shiny-to-electron`](https://github.com/coatless-actions/shiny-to-electron)
 action, which sets up R and Node.js, installs shinyelectron, runs
@@ -233,8 +233,8 @@ Point `appdir` at your app:
 
 ### Narrower platform list
 
-Trim the matrix to what you ship. Each entry corresponds to one runner;
-remove the rest:
+Trim the matrix to the platforms you release for. Each entry corresponds
+to one runner; remove the rest:
 
 ``` yaml
     strategy:

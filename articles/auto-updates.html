@@ -118,7 +118,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">shinyelectron</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9999</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -149,7 +149,8 @@
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Reference</h6></li>
     <li><a class="dropdown-item" href="../articles/nodejs-management.html">Node.js Management</a></li>
-    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting-app-users.html">Troubleshooting for App Users</a></li>
+    <li><a class="dropdown-item" href="../articles/troubleshooting.html">Troubleshooting for Developers</a></li>
     <li><a class="dropdown-item" href="../articles/download-demos.html">Download Prebuilt Demos</a></li>
   </ul>
 </li>
@@ -184,7 +185,7 @@
 
 
 
-      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/v0.3.0/vignettes/auto-updates.qmd" class="external-link"><code>vignettes/auto-updates.qmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/coatless-rpkg/shinyelectron/blob/main/vignettes/auto-updates.qmd" class="external-link"><code>vignettes/auto-updates.qmd</code></a></small>
       <div class="d-none name"><code></code></div>
     </div>
 
@@ -193,7 +194,7 @@
 
 
 
-    <p>Auto-updates ship by publishing a signed artifact and a matching <code>latest.yml</code> to a place the app knows to check. shinyelectron wires your project up to <a href="https://www.electron.build/docs/features/auto-update/" class="external-link">electron-updater</a>, which does the checking, downloading, and swap-on-quit.</p>
+    <p>You deliver an update by publishing a signed artifact and a matching <code>latest.yml</code> to a place the app knows to check. shinyelectron sets your project up to use <a href="https://www.electron.build/docs/features/auto-update/" class="external-link">electron-updater</a>, which does the checking, downloading, and swap-on-quit.</p>
 <figure><img class="only-light" src="../reference/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0."><img class="only-dark" src="../reference/figures/update-flow-dark.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0."><figcaption>
 Update flow: the installed app reads a manifest, fetches a signed artifact, then swaps in on the next quit.
 </figcaption></figure><section class="level2"><h2 id="pick-a-publish-host">Pick a publish host<a class="anchor" aria-label="anchor" href="#pick-a-publish-host"></a>
@@ -312,7 +313,7 @@ Update flow: the installed app reads a manifest, fetches a signed artifact, then
 <li>The installer downloads, silently if <code>auto_download = TRUE</code>, otherwise on consent.</li>
 <li>The app prompts to restart and install.</li>
 </ol>
-<p>Users can also check at any time from Help &gt; About &gt; Check for Updates on Windows and Linux, which reports the result in a dialog. The button is left out on macOS, where a build ships only a disk image and electron-updater needs a zip archive to update the app.</p>
+<p>Users can also check at any time from Help &gt; About &gt; Check for Updates on Windows and Linux, which reports the result in a dialog. The button is left out on macOS, where a build includes only a disk image and electron-updater needs a zip archive to update the app.</p>
 </section></section><section class="level2"><h2 id="try-the-update-check-locally">Try the update check locally<a class="anchor" aria-label="anchor" href="#try-the-update-check-locally"></a>
 </h2>
 <p>See what the app says when an update exists, without publishing a release. Export with updates on, then run the app against a local feed that offers a higher version.</p>
@@ -438,7 +439,7 @@ Update flow: the installed app reads a manifest, fetches a signed artifact, then
 <p>The address is written into the app when you export, so export again after changing it.</p>
 <section class="level3"><h3 id="rehearse-an-update-locally">Rehearse an update locally<a class="anchor" aria-label="anchor" href="#rehearse-an-update-locally"></a>
 </h3>
-<p>On Windows and Linux you can try a whole update, download and install included, against a newer build served from your own machine. macOS is left out because a build ships only a disk image, as <a href="#what-the-user-sees">What the user sees</a> explains. The rehearsal does not use the feed from <a href="#try-the-update-check-locally">Try the update check locally</a>, which holds no installer.</p>
+<p>On Windows and Linux you can try a whole update, download and install included, against a newer build served from your own machine. macOS is left out because a build includes only a disk image, as <a href="#what-the-user-sees">What the user sees</a> explains. The rehearsal does not use the feed from <a href="#try-the-update-check-locally">Try the update check locally</a>, which holds no installer.</p>
 <p>Point the app at your machine and export it with <code>app.version</code> at <code>"1.0.0"</code>, the default.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
@@ -454,7 +455,7 @@ Update flow: the installed app reads a manifest, fetches a signed artifact, then
 <div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">npx</span> <span class="at">--yes</span> http-server build-1.1.0/electron-app/dist <span class="at">-a</span> 127.0.0.1 <span class="at">-p</span> 8080 <span class="at">-c-1</span></span></code></pre></div>
 <p>If PowerShell refuses to run <code>npx</code> because running scripts is disabled, type <code>npx.cmd</code> in its place.</p>
 <p>In the installed 1.0.0 app, choose Help &gt; About &gt; Check for Updates. It answers “Version 1.1.0 is available”; choose Download. When the download finishes, the app asks to restart; choose Restart to install 1.1.0. Then stop the server with Ctrl+C.</p>
-<p>Uninstall the rehearsal build afterwards (on Linux, delete its AppImage). It keeps asking <code>http://127.0.0.1:8080/</code> for updates at every launch, and any program on that machine that listens on port 8080 could offer it one. Before shipping, set the real <code>https://</code> address with <code><a href="../reference/enable_auto_updates.html">enable_auto_updates()</a></code> and export again.</p>
+<p>Uninstall the rehearsal build afterwards (on Linux, delete its AppImage). It keeps asking <code>http://127.0.0.1:8080/</code> for updates at every launch, and any program on that machine that listens on port 8080 could offer it one. Before you release, set the real <code>https://</code> address with <code><a href="../reference/enable_auto_updates.html">enable_auto_updates()</a></code> and export again.</p>
 </section></section><section class="level2"><h2 id="code-signing">Code signing<a class="anchor" aria-label="anchor" href="#code-signing"></a>
 </h2>
 <div>
@@ -559,7 +560,7 @@ Update flow: the installed app reads a manifest, fetches a signed artifact, then
 <li>
 <a href="configuration.html">Configuration</a>: full reference for <code>_shinyelectron.yml</code>.</li>
 <li>
-<a href="github-actions.html">GitHub Actions</a>: the CI template that ships releases.</li>
+<a href="github-actions.html">GitHub Actions</a>: the CI template that builds and publishes releases.</li>
 <li>
 <a href="customizations.html">Customizations</a>: splash screen, system tray, application menu.</li>
 </ul></section><script id="quarto-html-after-body" type="application/javascript">
