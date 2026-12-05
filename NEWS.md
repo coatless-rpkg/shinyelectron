@@ -1,3 +1,9 @@
+# shinyelectron (development version)
+
+* The troubleshooting guide is now two articles: Troubleshooting for App Users,
+  which explains each error screen an installed app can show, and
+  Troubleshooting for Developers (#73).
+
 # shinyelectron 0.3.0
 
 ## Breaking changes
