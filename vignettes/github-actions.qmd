@@ -18,7 +18,7 @@ knitr:
 library(shinyelectron)
 
 # Show the bundled workflow verbatim so the vignette stays in sync with what
-# shinyelectron actually ships.
+# shinyelectron actually includes.
 show_template <- function() {
   path <- system.file(
     "templates", "github-actions-build.yml",
@@ -67,7 +67,7 @@ my-shiny-project/
 
 ## Use the bundled workflow
 
-shinyelectron ships a ready-to-run workflow at `inst/templates/github-actions-build.yml`. It leans on the [`coatless-actions/shiny-to-electron`](https://github.com/coatless-actions/shiny-to-electron) action, which sets up R and Node.js, installs shinyelectron, runs `export()`, and uploads the installer. That keeps the workflow itself short:
+shinyelectron includes a ready-to-run workflow at `inst/templates/github-actions-build.yml`. It leans on the [`coatless-actions/shiny-to-electron`](https://github.com/coatless-actions/shiny-to-electron) action, which sets up R and Node.js, installs shinyelectron, runs `export()`, and uploads the installer. That keeps the workflow itself short:
 
 ```{r}
 #| echo: false
@@ -158,7 +158,7 @@ Point `appdir` at your app:
 
 ### Narrower platform list
 
-Trim the matrix to what you ship. Each entry corresponds to one runner; remove the rest:
+Trim the matrix to the platforms you release for. Each entry corresponds to one runner; remove the rest:
 
 ```yaml
     strategy:

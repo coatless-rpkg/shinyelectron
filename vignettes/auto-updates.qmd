@@ -18,7 +18,7 @@ knitr:
 library(shinyelectron)
 ```
 
-Auto-updates ship by publishing a signed artifact and a matching `latest.yml` to a place the app knows to check. shinyelectron wires your project up to [electron-updater](https://www.electron.build/docs/features/auto-update/), which does the checking, downloading, and swap-on-quit.
+You deliver an update by publishing a signed artifact and a matching `latest.yml` to a place the app knows to check. shinyelectron sets your project up to use [electron-updater](https://www.electron.build/docs/features/auto-update/), which does the checking, downloading, and swap-on-quit.
 
 <figure><img class="only-light" src="../man/figures/update-flow.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0." /><img class="only-dark" src="../man/figures/update-flow-dark.svg" alt="Three panels. A version 1.0.0 app on the left requests latest.yml from a publish host in the middle, which lists a manifest and signed installers. An arrow on the right shows the app updated to version 1.1.0." /><figcaption>Update flow: the installed app reads a manifest, fetches a signed artifact, then swaps in on the next quit.</figcaption></figure>
 
@@ -109,7 +109,7 @@ On the next launch, a version higher than the installed one triggers the update 
 3. The installer downloads, silently if `auto_download = TRUE`, otherwise on consent.
 4. The app prompts to restart and install.
 
-Users can also check at any time from Help > About > Check for Updates on Windows and Linux, which reports the result in a dialog. The button is left out on macOS, where a build ships only a disk image and electron-updater needs a zip archive to update the app.
+Users can also check at any time from Help > About > Check for Updates on Windows and Linux, which reports the result in a dialog. The button is left out on macOS, where a build includes only a disk image and electron-updater needs a zip archive to update the app.
 
 ## Try the update check locally
 
@@ -261,7 +261,7 @@ The address is written into the app when you export, so export again after chang
 
 ### Rehearse an update locally
 
-On Windows and Linux you can try a whole update, download and install included, against a newer build served from your own machine. macOS is left out because a build ships only a disk image, as [What the user sees](#what-the-user-sees) explains. The rehearsal does not use the feed from [Try the update check locally](#try-the-update-check-locally), which holds no installer.
+On Windows and Linux you can try a whole update, download and install included, against a newer build served from your own machine. macOS is left out because a build includes only a disk image, as [What the user sees](#what-the-user-sees) explains. The rehearsal does not use the feed from [Try the update check locally](#try-the-update-check-locally), which holds no installer.
 
 Point the app at your machine and export it with `app.version` at `"1.0.0"`, the default.
 
@@ -288,7 +288,7 @@ If PowerShell refuses to run `npx` because running scripts is disabled, type `np
 
 In the installed 1.0.0 app, choose Help > About > Check for Updates. It answers "Version 1.1.0 is available"; choose Download. When the download finishes, the app asks to restart; choose Restart to install 1.1.0. Then stop the server with Ctrl+C.
 
-Uninstall the rehearsal build afterwards (on Linux, delete its AppImage). It keeps asking `http://127.0.0.1:8080/` for updates at every launch, and any program on that machine that listens on port 8080 could offer it one. Before shipping, set the real `https://` address with `enable_auto_updates()` and export again.
+Uninstall the rehearsal build afterwards (on Linux, delete its AppImage). It keeps asking `http://127.0.0.1:8080/` for updates at every launch, and any program on that machine that listens on port 8080 could offer it one. Before you release, set the real `https://` address with `enable_auto_updates()` and export again.
 
 ## Code signing
 
@@ -412,5 +412,5 @@ See the [GitHub Actions vignette](github-actions.html) for the full template.
 ## Next steps
 
 - [Configuration](configuration.html): full reference for `_shinyelectron.yml`.
-- [GitHub Actions](github-actions.html): the CI template that ships releases.
+- [GitHub Actions](github-actions.html): the CI template that builds and publishes releases.
 - [Customizations](customizations.html): splash screen, system tray, application menu.

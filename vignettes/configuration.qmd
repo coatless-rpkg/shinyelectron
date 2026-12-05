@@ -118,7 +118,7 @@ dependencies:               # Runtime version pins and system packages
     version: null           # null = maintained pin; "latest" = live query; "3.12.0" = exact
   electron:
     version: null           # null = maintained pin; "latest" = live query from npm; "45.5.0" = exact
-  # system_packages: extra apt packages baked into the container image
+  # system_packages: extra apt packages installed in the container image
   # system_packages:
   #   - libgdal-dev
   #   - libpq-dev
@@ -214,7 +214,7 @@ Application metadata.
 Line breaks in `description`, `author`, and `copyright` become spaces, because the installer metadata holds a single line. The Windows installer script keeps the app name, the author's name, and the copyright in double-quoted strings, so their straight double quotes become typographic ones in the installer metadata, as electron-builder already does for the description. That script cannot hold a `$` at all: `export()` stops a Windows build when the app name, description, author, or copyright contains one, and warns when you build for other platforms. The same rule keeps electron-builder's `${...}` macros out of the copyright.
 
 ::: {.callout-important}
-## Settle the slug before you ship
+## Settle the slug before you release
 
 `name` is what people see; `slug` is what the operating system tracks. The slug names the package, the user data folder (window size, logs, and browser storage), and the installer files. Unless `installer.app_id` is set, it also gives the app ID, `com.shinyelectron.<slug>`, which Windows installers and macOS use to recognize an installed copy and update it. A build with a different slug is a different app: on Windows it installs next to the old one instead of updating it.
 
@@ -228,7 +228,7 @@ app:
   slug: "sales-dashboard"
 ```
 
-Once an app has shipped, keep its slug.
+Once an app is released, keep its slug.
 :::
 
 ### `build`
@@ -261,7 +261,7 @@ All five strategies work with both `r-shiny` and `py-shiny`. See the [Runtime St
 ::: {.callout-note}
 ## Cross-platform caveats
 
-macOS apps build only on macOS, so `export()` stops when a target is `mac` on Windows or Linux. The `bundled` strategy ships a platform-specific runtime binary, so exporting for Windows from macOS is not supported for bundled builds. `auto-download`, `system`, and `container` sidestep that constraint. A `bundled` or `auto-download` build targets one platform and one architecture, so it stops when `platforms` or `architectures` lists more than one. See the Runtime Strategies vignette for the full story.
+macOS apps build only on macOS, so `export()` stops when a target is `mac` on Windows or Linux. The `bundled` strategy bundles a platform-specific runtime binary, so exporting for Windows from macOS is not supported for bundled builds. `auto-download`, `system`, and `container` sidestep that constraint. A `bundled` or `auto-download` build targets one platform and one architecture, so it stops when `platforms` or `architectures` lists more than one. See the Runtime Strategies vignette for the full story.
 :::
 
 ### `icon` and `icons`
@@ -280,7 +280,7 @@ If you genuinely need different artwork on different platforms (for example, a m
 | `win` | string | `.ico` | Windows icon, with a 256×256 image (multi-resolution recommended) |
 | `linux` | string | `.png` | Linux icon (512×512 recommended) |
 
-Paths are relative to the app directory, or to the suite root of a multi-app suite, whatever the working directory (see [File paths](#file-paths)). `export()` uses `icon` when it is set, and otherwise the `icons` entry for the first target platform. A build for several platforms ships that one icon to every platform that can use it, and `export()` warns about the `icons` entries it leaves out. To give each platform its own artwork, export each platform separately with the `platform` argument. The `icon` argument of `export()` overrides both, and is relative to the working directory. If the chosen file does not exist, `export()` stops with an error that names the key and the path it checked. When no icon is set at all, the build uses the default Electron icon.
+Paths are relative to the app directory, or to the suite root of a multi-app suite, whatever the working directory (see [File paths](#file-paths)). `export()` uses `icon` when it is set, and otherwise the `icons` entry for the first target platform. A build for several platforms uses that one icon on every platform that can use it, and `export()` warns about the `icons` entries it leaves out. To give each platform its own artwork, export each platform separately with the `platform` argument. The `icon` argument of `export()` overrides both, and is relative to the working directory. If the chosen file does not exist, `export()` stops with an error that names the key and the path it checked. When no icon is set at all, the build uses the default Electron icon.
 
 ::: {.callout-tip}
 ## Creating icons
@@ -331,7 +331,7 @@ Each runtime has a `version` key under its own sub-section. Three values are acc
 
 | Value | Effect |
 |-------|--------|
-| `null` or omitted | R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin shipped with shinyelectron |
+| `null` or omitted | R: the newest portable R build for the target platform, looked up at build time. Python and Electron: the maintained latest pin included with shinyelectron |
 | `"latest"` | Queries the upstream source at build time for the newest available version. For R this is the same as `null` |
 | A version string such as `"4.6.1"` | Uses that exact version for the build |
 
@@ -349,7 +349,7 @@ A custom version must correspond to a build the upstream source actually publish
 
 The support toolchain (`electron-builder`, `electron-updater`, `electron-log`) is pinned internally by shinyelectron and is not user-configurable via `_shinyelectron.yml`. Node.js is the build toolchain taken from the system PATH and is not bundled in the app; it is managed via the `nodejs` section below.
 
-`r.version` and `python.version` apply only to the `bundled`, `auto-download`, and `container` strategies. They have no effect under `shinylive`, where the R or Python runtime is the WebR or Pyodide version shipped by the `shinylive` package (set upstream, not configurable here), or under `system`, where the app runs against the end user's installed R or Python.
+`r.version` and `python.version` apply only to the `bundled`, `auto-download`, and `container` strategies. They have no effect under `shinylive`, where the R or Python runtime is the WebR or Pyodide version provided by the `shinylive` package (set upstream, not configurable here), or under `system`, where the app runs against the end user's installed R or Python.
 
 #### Detection and extra packages
 
@@ -380,7 +380,7 @@ With the `bundled` strategy, shinyelectron trims the embedded R runtime after in
 
 Everything else stays. Package code, data, help pages, `examples/`, `demo/`, NEWS files, and `include/` headers are kept, because some packages and apps read them at runtime: `shinyjs::runExample()` reads its examples, a "What's new" panel may show a package's `NEWS.md`, and `Rcpp::sourceCpp()` needs the headers. R's license files (`COPYING`, and `COPYRIGHTS` with the notices that binary distributions of R must include), its author list, and the mirror lists that `utils::getCRANmirrors()` reads are kept too.
 
-Pruning is on by default. To ship the runtime exactly as installed, turn it off:
+Pruning is on by default. To bundle the runtime exactly as installed, turn it off:
 
 ```yaml
 dependencies:
@@ -454,15 +454,15 @@ shinyelectron reads the app's `requirements.txt`, or the `dependencies` of the `
 
 #### `system_packages`
 
-A list of apt package names baked into the container image at build time. Used only when `runtime_strategy` is `"container"`.
+A list of apt package names installed in the container image at build time. Used only when `runtime_strategy` is `"container"`.
 
-For R apps, shinyelectron already queries the Posit Package Manager system-requirements service to auto-detect system libraries required by your R packages (for example, `libgdal-dev` for `sf`) and bakes them in automatically. `system_packages` is the escape hatch for anything not covered by that auto-detection.
+For R apps, shinyelectron already queries the Posit Package Manager system-requirements service to auto-detect system libraries required by your R packages (for example, `libgdal-dev` for `sf`) and installs them automatically. `system_packages` is the escape hatch for anything not covered by that auto-detection.
 
 For Python apps, auto-detection is not performed. `system_packages` is the only way to add system-level libraries to the image.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `system_packages` | list of strings | `null` | Extra apt packages baked into the container image (container strategy only) |
+| `system_packages` | list of strings | `null` | Extra apt packages installed in the container image (container strategy only) |
 
 **Example:**
 
@@ -612,7 +612,7 @@ installer:
 ::: {.callout-warning}
 ## Decide on `per_machine` before the first release
 
-A per-machine install goes to Program Files, and every later update shows an administrator prompt. Standard users cannot write to Program Files, and R Shiny runs an app with its own folder as the working directory, so an app that writes files next to `app.R` fails for them. Turning `per_machine` on for an app that has already shipped per-user moves the next install there too. A standard user who approves that prompt with an administrator's credentials can end up with the old per-user copy still installed next to the new one.
+A per-machine install goes to Program Files, and every later update shows an administrator prompt. Standard users cannot write to Program Files, and R Shiny runs an app with its own folder as the working directory, so an app that writes files next to `app.R` fails for them. Turning `per_machine` on for an app that was already released per-user moves the next install there too. A standard user who approves that prompt with an administrator's credentials can end up with the old per-user copy still installed next to the new one.
 :::
 
 ::: {.callout-tip}
@@ -623,7 +623,7 @@ Build the Windows installer on a Windows machine, as the [GitHub Actions](github
 
 ## Common recipes
 
-Each recipe sets `slug` next to `name`. When you copy one into an app that has already shipped, use the slug it shipped under, which is its directory name unless you set another.
+Each recipe sets `slug` next to `name`. When you copy one into an app that is already released, use the slug it was released under, which is its directory name unless you set another.
 
 ### Development setup
 
@@ -675,7 +675,7 @@ Run this recipe on a Mac: macOS apps build only on macOS, and `export()` stops w
 
 ### Native R app with bundled runtime
 
-Ship R inside the app:
+Bundle R inside the app:
 
 ```yaml
 app:
@@ -692,7 +692,7 @@ dependencies:
     version: "4.4.1"
 ```
 
-A bundled build embeds R for one platform and architecture, so this recipe leaves out `platforms` and `architectures`, and each build targets the machine it runs on. Build on each operating system you ship to, as the [GitHub Actions](github-actions.html) workflow does.
+A bundled build embeds R for one platform and architecture, so this recipe leaves out `platforms` and `architectures`, and each build targets the machine it runs on. Build on each operating system you release for, as the [GitHub Actions](github-actions.html) workflow does.
 
 ### Multi-app suite
 

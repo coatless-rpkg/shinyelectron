@@ -228,7 +228,7 @@ menu:
 
 Turning the menu off with `menu.enabled: false` also removes Help > Resource Usage, which is the only way to open that window.
 
-### What each template ships
+### What each template includes
 
 <figure><img class="only-light" src="../man/figures/menu-templates.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;" /><img class="only-dark" src="../man/figures/menu-templates-dark.svg" alt="Two stacked menu visualisations. The top half is labelled Default template and shows a horizontal menu bar with six entries (App, File, Edit, View, Window, Help) above six drop-down panels listing each menu's items: App with About, Services, Hide, Hide Others, Quit (macOS only); File with Close on macOS or Quit on Windows or Linux; Edit with Undo, Redo, Cut, Copy, Paste, Select All; View with Reload, Force Reload, Reset Zoom, Zoom In, Zoom Out, Fullscreen; Window with Minimize and Zoom; Help with Documentation (when help_url set), View Logs, Resource Usage, About. The bottom half is labelled Minimal template with the same layout but the View and Window menus are shown as faded dashed-outline cards labelled removed, and the Edit menu is trimmed to only Cut, Copy, Paste, Select All. App, File, and Help are unchanged. A caption notes that DevTools adds to View when menu.show_dev_tools is true." style="width: 100%;" /><figcaption>Side-by-side comparison of the default and minimal menu templates, with each top-level menu drawn as a drop-down beneath the menu bar.</figcaption></figure>
 
@@ -283,13 +283,13 @@ Buttons appear for the settings that apply:
 | Visit Website | `app.homepage` is set |
 | Email | `app.author` includes an email address |
 
-Check for Updates answers in a dialog: the app is up to date, a newer version is ready to download (or already downloading when `updates.auto_download` is on), or the check failed, with the reason. It is left out on macOS, where a build ships only a disk image and electron-updater needs a zip archive to update the app.
+Check for Updates answers in a dialog: the app is up to date, a newer version is ready to download (or already downloading when `updates.auto_download` is on), or the check failed, with the reason. It is left out on macOS, where a build includes only a disk image and electron-updater needs a zip archive to update the app.
 
 On macOS, the App menu's About item opens the system About panel instead, and it shows the same name, version, copyright, description, and author. The [Configuration Guide](configuration.html) describes each `app` key.
 
 ### DevTools
 
-Set `menu.show_dev_tools: true` during development to add **View → Toggle Developer Tools**. Users open it with Cmd+Option+I (macOS) or Ctrl+Shift+I (Windows, Linux). Leave it off in production builds: DevTools lets anyone in the page inspect and execute JavaScript, which is exactly what you do not want a shipped app to allow. See [Security Considerations](security.html) for the longer version.
+Set `menu.show_dev_tools: true` during development to add **View → Toggle Developer Tools**. Users open it with Cmd+Option+I (macOS) or Ctrl+Shift+I (Windows, Linux). Leave it off in production builds: DevTools lets anyone in the page inspect and execute JavaScript, which is exactly what you do not want a released app to allow. See [Security Considerations](security.html) for the longer version.
 
 While iterating on the lifecycle window itself, you can also set the environment variable `ELECTRON_DEV_TOOLS=true` at launch. The Electron shell opens DevTools automatically as soon as the window is ready, regardless of `menu.show_dev_tools`. Useful when the lifecycle splash flashes by too quickly to inspect the menu first.
 
@@ -350,5 +350,5 @@ Useful for project setup scripts, CI templating, or any case where you want the 
 
 - **[Configuration](configuration.html)** for the full `_shinyelectron.yml` reference.
 - **[Auto Updates](auto-updates.html)** to keep installed apps current.
-- **[Security Considerations](security.html)** for the rules around DevTools and shipped builds.
+- **[Security Considerations](security.html)** for the rules around DevTools and released builds.
 - **[Troubleshooting](troubleshooting.html)** when something is not behaving the way the docs say it should.

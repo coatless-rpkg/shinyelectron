@@ -18,7 +18,7 @@ knitr:
 library(shinyelectron)
 ```
 
-Ship a Shiny app as a desktop application. R or Python, macOS, Windows, or Linux. Your users double-click an `.app`, `.exe`, or AppImage. No server, no browser tab, no deployment.
+Turn a Shiny app into a desktop application. R or Python, macOS, Windows, or Linux. Your users double-click an `.app`, `.exe`, or AppImage. No server, no browser tab, no deployment.
 
 <figure><img class="only-light" src="../man/figures/pipeline-overview.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;" /><img class="only-dark" src="../man/figures/pipeline-overview-dark.svg" alt="Flow diagram showing three steps: Shiny App containing app.R or app.py passes through shinyelectron (convert and package via electron-builder) to produce a Desktop App distributed as .app, .exe, or AppImage." style="width: 100%;" /><figcaption>The shinyelectron export pipeline: a Shiny app (R or Python) is converted and packaged into a standalone desktop application.</figcaption></figure>
 
@@ -58,7 +58,7 @@ install_nodejs()
 
 ## Build a demo end to end
 
-Ship a bundled example before touching your own app. It confirms the toolchain works.
+Build a bundled example before touching your own app. It confirms the toolchain works.
 
 ```{r}
 #| eval: false
@@ -106,7 +106,7 @@ export(
 
 ### Native: runs a real R or Python process
 
-Some packages do not compile to WebAssembly. For those, spawn a real R or Python process behind the Electron window by picking a non-shinylive `runtime_strategy`.
+Some packages do not compile to WebAssembly. For those, run a real R or Python process behind the Electron window by picking a non-shinylive `runtime_strategy`.
 
 ```{r}
 #| eval: false
@@ -117,7 +117,7 @@ export(
   runtime_strategy = "auto-download"
 )
 
-# Python Shiny with a bundled runtime (ships Python inside the app)
+# Python Shiny with a bundled runtime (includes Python inside the app)
 export(
   appdir = "path/to/my-py-app",
   destdir = "my-bundled-py-app",
@@ -125,7 +125,7 @@ export(
 )
 ```
 
-<figure><img class="only-light" src="../man/figures/app-types.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><img class="only-dark" src="../man/figures/app-types-dark.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><figcaption>Three execution modes: Shinylive runs entirely in-browser, Native spawns a real R or Python process, and Container runs inside Docker or Podman.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/app-types.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><img class="only-dark" src="../man/figures/app-types-dark.svg" alt="Architecture diagram comparing three modes. Shinylive: Electron window contains a Chromium browser running WebR or Pyodide with the app compiled to WebAssembly. Native: Electron window loads localhost, a child R or Python process runs the Shiny server, runtime sourced from bundled, auto-download, or system install. Container: Electron window loads localhost, a Docker or Podman container runs the app with full isolation and all system dependencies." style="width: 100%;" /><figcaption>Three execution modes: Shinylive runs entirely in-browser, Native starts a real R or Python process, and Container runs inside Docker or Podman.</figcaption></figure>
 
 ## Choose an app type and runtime strategy
 
@@ -142,7 +142,7 @@ Two dials drive every shinyelectron build: the app language (`app_type`) and how
 |----------|----------|----------|--------------|----------|
 | `shinylive` | Compiles app to WebAssembly, runs in-browser | Medium | Instant, offline | Simple apps whose deps run in WebR or Pyodide (default) |
 | `auto-download` | Downloads R/Python on first launch | Small | Needs internet | Public distribution, smaller download |
-| `bundled` | Ships R/Python inside the app | Large (~200MB+) | Instant, offline | Public distribution, offline first run |
+| `bundled` | Bundles R/Python inside the app | Large (~200MB+) | Instant, offline | Public distribution, offline first run |
 | `system` | Uses R/Python already installed | Smallest | Requires pre-install | Internal tools for users who already have R or Python |
 | `container` | Runs inside Docker/Podman | Small | Needs Docker | Complex system dependencies, reproducibility |
 
@@ -170,7 +170,7 @@ my-electron-app/
         └── my-app-1.0.0-x86_64.AppImage    # Linux app
 ```
 
-Ship `dist/`. The rest is build scaffolding, though the sibling app directory is useful when you want to inspect exactly what Electron is serving. Installer names use the app's slug (`my-app`, derived from `"My App"`), its version, and the architecture; the installed app shows the display name.
+Give your users the installer in `dist/`. The rest is build scaffolding, though the sibling app directory is useful when you want to inspect exactly what Electron is serving. Installer names use the app's slug (`my-app`, derived from `"My App"`), its version, and the architecture; the installed app shows the display name.
 
 ## Build for several platforms in one call
 

@@ -16,6 +16,6 @@ resolve_r_prune(config)
 Returns whether a bundled R runtime is pruned: the configured value, or
 \code{TRUE} when it is unset. A quoted \code{"true"} or \code{"false"} is read as the
 matching logical with a warning, and any other value aborts (see
-\code{\link[=config_flag]{config_flag()}}), so a typo never silently decides which files ship.
+\code{\link[=config_flag]{config_flag()}}), so a typo never silently decides which files the app includes.
 }
 \keyword{internal}

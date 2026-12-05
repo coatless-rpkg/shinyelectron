@@ -92,7 +92,7 @@ your `appdir`:
 Both types work with five **runtime strategies** for delivering the app
 to the end user:
 
-| Strategy        | What Ships                  | First Launch           | User Needs                | Best For                                                |
+| Strategy        | Includes                    | First Launch           | User Needs                | Best For                                                |
 |-----------------|-----------------------------|------------------------|---------------------------|---------------------------------------------------------|
 | `shinylive`     | Electron + WASM bundle      | Instant, offline       | Nothing                   | Simple apps; deps that run in WebR or Pyodide (default) |
 | `bundled`       | Electron + R/Python runtime | Instant, offline       | Nothing                   | Offline distribution; predictable runtime               |

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 634" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Map from each code signing warning or failure to what is missing and how to fix it. Columns: source, you see, what is missing, fix. macOS rows: from export(), APPLE_APP_SPECIFIC_PASSWORD is not set, so notarization will fail: half of the Apple ID pair is missing; set both APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD. From export(), no Apple team ID, so notarization will fail: set signing.mac.team_id or APPLE_TEAM_ID. From export(), APPLE_API_KEY_ID and APPLE_API_ISSUER are not set, so notarization will fail: part of the API key set is missing; set APPLE_API_KEY, APPLE_API_KEY_ID, and APPLE_API_ISSUER. From export(), no notarization credentials, so notarization will be skipped: the app is signed but not notarized, so downloads are still blocked; add one set of credentials. From export(), no signing identity configured, electron-builder will attempt keychain auto-discovery: set signing.mac.identity, or let CSC_LINK supply the certificate. From Apple, HTTP status code 403, a required agreement is missing or has expired: not a credential problem; the Account Holder accepts the agreement at developer.apple.com. From codesign, a timestamp was expected but was not found: nothing is missing; Apple's timestamp server failed briefly, so re-run the build. Windows rows: from export(), no signing certificate, so Windows builds will be unsigned: set signing.win.certificate_file, WIN_CSC_LINK, or CSC_LINK. From export(), CSC_LINK is set but empty: an empty variable hides the next one; unset it or give it the certificate. From export(), no certificate password, so signing may fail: set WIN_CSC_KEY_PASSWORD or CSC_KEY_PASSWORD. From export(), CSC_KEY_PASSWORD is set but empty, so signing may fail: an empty variable hides the next one; unset it or give it the password. Footer: the warnings come from export(sign = TRUE) and app_check(sign = TRUE); setup is in the Code Signing article.">
+  <text x="440" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8">Signing warnings and failures</text>
+  <g font-size="12" font-weight="600" fill="#94a3b8">
+    <text x="30" y="56">Source</text>
+    <text x="104" y="56">You see</text>
+    <text x="472" y="56">What is missing</text>
+    <text x="624" y="56">Fix</text>
+  </g>
+  <line x1="30" y1="64" x2="860" y2="64" stroke="#334155" stroke-width="1.5"/>
+  <rect x="30" y="75" width="4" height="14" fill="#60a5fa"/>
+  <text x="42" y="86" font-size="12" font-weight="700" fill="#e2e8f0">macOS</text>
+  <rect x="30" y="103" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="116" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="138" x2="860" y2="138" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="145" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="158" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="180" x2="860" y2="180" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="187" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="200" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="222" x2="860" y2="222" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="229" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="242" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="264" x2="860" y2="264" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="271" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="284" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="306" x2="860" y2="306" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="313" width="64" height="18" rx="9" fill="#422006"/>
+  <text x="62" y="326" text-anchor="middle" font-size="10" font-weight="700" fill="#fcd34d">Apple</text>
+  <line x1="30" y1="348" x2="860" y2="348" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="355" width="64" height="18" rx="9" fill="#2e1065"/>
+  <text x="62" y="368" text-anchor="middle" font-size="10" font-weight="700" fill="#c4b5fd">codesign</text>
+  <line x1="30" y1="390" x2="860" y2="390" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="403" width="4" height="14" fill="#38bdf8"/>
+  <text x="42" y="414" font-size="12" font-weight="700" fill="#e2e8f0">Windows</text>
+  <rect x="30" y="431" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="444" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="466" x2="860" y2="466" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="473" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="486" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="508" x2="860" y2="508" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="515" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="528" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="550" x2="860" y2="550" stroke="#334155" stroke-width="1"/>
+  <rect x="30" y="557" width="64" height="18" rx="9" fill="#1e3a8a"/>
+  <text x="62" y="570" text-anchor="middle" font-size="10" font-weight="700" fill="#bfdbfe">export()</text>
+  <line x1="30" y1="592" x2="860" y2="592" stroke="#334155" stroke-width="1"/>
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10" fill="#e2e8f0">
+    <text x="104" y="115">macOS: APPLE_APP_SPECIFIC_PASSWORD is not set,</text>
+    <text x="104" y="128">so notarization will fail.</text>
+    <text x="104" y="157">macOS: no Apple team ID, so notarization</text>
+    <text x="104" y="170">will fail.</text>
+    <text x="104" y="199">macOS: APPLE_API_KEY_ID and APPLE_API_ISSUER are</text>
+    <text x="104" y="212">not set, so notarization will fail.</text>
+    <text x="104" y="241">macOS: no notarization credentials, so</text>
+    <text x="104" y="254">notarization will be skipped.</text>
+    <text x="104" y="283">macOS: No signing identity configured --</text>
+    <text x="104" y="296">electron-builder will attempt keychain auto-discovery</text>
+    <text x="104" y="325">HTTP status code: 403. A required agreement is</text>
+    <text x="104" y="338">missing or has expired.</text>
+    <text x="104" y="367">A timestamp was expected but was not found</text>
+    <text x="104" y="443">Windows: no signing certificate, so Windows</text>
+    <text x="104" y="456">builds will be unsigned.</text>
+    <text x="104" y="485">Windows: CSC_LINK is set but empty, so Windows</text>
+    <text x="104" y="498">builds will be unsigned.</text>
+    <text x="104" y="527">Windows: no certificate password, so signing</text>
+    <text x="104" y="540">may fail.</text>
+    <text x="104" y="569">Windows: CSC_KEY_PASSWORD is set but empty, so</text>
+    <text x="104" y="582">signing may fail.</text>
+  </g>
+  <g font-size="11" fill="#cbd5e1">
+    <text x="472" y="115">Half of the</text>
+    <text x="472" y="128">Apple ID pair</text>
+    <text x="472" y="157">Team ID</text>
+    <text x="472" y="199">Part of the</text>
+    <text x="472" y="212">API key set</text>
+    <text x="472" y="241">All notarization</text>
+    <text x="472" y="254">credentials</text>
+    <text x="472" y="283">signing.mac.identity</text>
+    <text x="472" y="325">Not a credential</text>
+    <text x="472" y="367">Nothing</text>
+    <text x="472" y="443">Certificate</text>
+    <text x="472" y="485">An empty variable</text>
+    <text x="472" y="498">hides the next one</text>
+    <text x="472" y="527">Password</text>
+    <text x="472" y="569">An empty variable</text>
+    <text x="472" y="582">hides the next one</text>
+  </g>
+  <g font-size="11" fill="#e2e8f0">
+    <text x="624" y="115">Set both APPLE_ID and</text>
+    <text x="624" y="128">APPLE_APP_SPECIFIC_PASSWORD</text>
+    <text x="624" y="157">Set signing.mac.team_id</text>
+    <text x="624" y="170">or APPLE_TEAM_ID</text>
+    <text x="624" y="199">Set APPLE_API_KEY, APPLE_API_KEY_ID,</text>
+    <text x="624" y="212">and APPLE_API_ISSUER</text>
+    <text x="624" y="241">Signed but not notarized, so downloads</text>
+    <text x="624" y="254">are still blocked. Add one set.</text>
+    <text x="624" y="283">Set it, or let CSC_LINK</text>
+    <text x="624" y="296">supply the certificate</text>
+    <text x="624" y="325">The Account Holder accepts the</text>
+    <text x="624" y="338">agreement at developer.apple.com</text>
+    <text x="624" y="367">Apple's timestamp server failed</text>
+    <text x="624" y="380">briefly. Re-run the build.</text>
+    <text x="624" y="443">signing.win.certificate_file,</text>
+    <text x="624" y="456">WIN_CSC_LINK, or CSC_LINK</text>
+    <text x="624" y="485">Unset it, or give it</text>
+    <text x="624" y="498">the certificate</text>
+    <text x="624" y="527">Set WIN_CSC_KEY_PASSWORD</text>
+    <text x="624" y="540">or CSC_KEY_PASSWORD</text>
+    <text x="624" y="569">Unset it, or give it</text>
+    <text x="624" y="582">the password</text>
+  </g>
+  <text x="440" y="620" text-anchor="middle" font-size="11" fill="#94a3b8">Warnings come from export(sign = TRUE) and app_check(sign = TRUE). For setup, see the Code Signing article.</text>
+</svg>

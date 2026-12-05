@@ -2,7 +2,7 @@
 % Please edit documentation in R/build-templates.R
 \name{copy_and_bake_dockerfiles}
 \alias{copy_and_bake_dockerfiles}
-\title{Copy the Dockerfile for the container strategy and bake in app dependencies}
+\title{Copy the Dockerfile for the container strategy and add the app's dependencies}
 \usage{
 copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
 }
@@ -12,12 +12,12 @@ copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
 \item{app_type}{Character. Application type (e.g. \code{"r-shiny"}, \code{"py-shiny"}).}
 
 \item{config}{List of configuration values from the config file, or NULL.
-Used to resolve the runtime version that is baked into the \code{ARG} default
+Used to resolve the runtime version that is written into the \code{ARG} default
 line of the copied Dockerfile.}
 
 \item{verbose}{Logical. Whether to show progress messages.}
 }
 \description{
-Copy the Dockerfile for the container strategy and bake in app dependencies
+Copy the Dockerfile for the container strategy and add the app's dependencies
 }
 \keyword{internal}

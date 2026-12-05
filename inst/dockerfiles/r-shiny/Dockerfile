@@ -1,7 +1,7 @@
 # R + Shiny image for the shinyelectron container strategy.
 # rocker/r-ver pins an exact R version and pre-wires P3M binaries, so
 # install.packages() pulls precompiled binaries. System libraries those
-# binaries need are baked in by the build (via the Posit Package Manager
+# binaries need are added by the build (via the Posit Package Manager
 # system-requirements API).
 ARG R_VERSION=latest
 FROM rocker/r-ver:${R_VERSION}
