@@ -9,37 +9,68 @@
 #' resolver returns an empty mapping in common configurations even when the
 #' underlying data is available.
 #'
+#' Package Manager rejects a whole query that names one package it does not
+#' know, and its CRAN and Bioconductor sources each know only their own
+#' packages. With `bioc_release`, the packages on that Bioconductor release
+#' are asked of the Bioconductor source, and the rest of CRAN. The
+#' Bioconductor source does not include the CRAN packages that Bioconductor
+#' packages need, so those are added to the CRAN query.
+#'
 #' @param pkgs Character vector of R package names.
 #' @param distribution Linux distribution, e.g. `"ubuntu"` or `"redhat"`.
 #' @param release Distribution release, e.g. `"24.04"` or `"9"`.
+#' @param bioc_release Bioconductor release, such as `"3.24"`, whose packages
+#'   are among `pkgs`, or `NULL` when the app uses no Bioconductor packages.
 #' @return Character vector of system package names (sorted, de-duplicated).
 #' @keywords internal
-query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04") {
+query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
+                          bioc_release = NULL) {
   pkgs <- unique(pkgs[nzchar(pkgs)])
   if (length(pkgs) == 0) return(character(0))
 
-  url <- paste0(
-    "https://packagemanager.posit.co/__api__/repos/cran/sysreqs",
-    "?all=false&distribution=", distribution, "&release=", release,
-    paste0("&pkgname=", utils::URLencode(pkgs, reserved = TRUE), collapse = "")
-  )
+  # The system packages Package Manager's `source` gives for `names`, or NULL
+  # when the request fails or the source rejects a name.
+  ask <- function(source, names, query = "") {
+    if (length(names) == 0) return(character(0))
+    url <- paste0(
+      "https://packagemanager.posit.co/__api__/repos/", source, "/sysreqs",
+      "?all=false&distribution=", distribution, "&release=", release, query,
+      paste0("&pkgname=", utils::URLencode(names, reserved = TRUE), collapse = "")
+    )
+    tmp <- tempfile(fileext = ".json")
+    on.exit(unlink(tmp), add = TRUE)
+    ok <- tryCatch(
+      identical(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"), 0L),
+      error = function(e) FALSE
+    )
+    if (!ok) return(NULL)
+    parsed <- tryCatch(
+      jsonlite::fromJSON(tmp, simplifyVector = FALSE),
+      error = function(e) NULL
+    )
+    reqs <- parsed$requirements
+    if (is.null(reqs)) return(NULL)
+    as.character(unlist(lapply(reqs, function(r) r$requirements$packages)))
+  }
 
-  tmp <- tempfile(fileext = ".json")
-  on.exit(unlink(tmp), add = TRUE)
-  ok <- tryCatch(
-    identical(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"), 0L),
-    error = function(e) FALSE
-  )
-  if (!ok) return(character(0))
+  cran <- pkgs
+  bioc <- character(0)
+  needed <- character(0)
+  if (!is.null(bioc_release)) {
+    db <- read_repo_indexes(unname(bioc_repo_urls(bioc_release)))$db
+    bioc <- intersect(pkgs, db[, "Package"])
+    cran <- setdiff(pkgs, bioc)
+    needed <- setdiff(names(r_package_needs(bioc, db)), c(cran, db[, "Package"]))
+  }
 
-  parsed <- tryCatch(
-    jsonlite::fromJSON(tmp, simplifyVector = FALSE),
-    error = function(e) NULL
-  )
-  reqs <- parsed$requirements
-  if (is.null(reqs)) return(character(0))
+  from_cran <- ask("cran", c(cran, needed))
+  if (is.null(from_cran) && length(needed) > 0) {
+    # A package that only Bioconductor packages need may have left CRAN.
+    from_cran <- ask("cran", cran)
+  }
+  from_bioc <- ask("bioconductor", bioc, paste0("&bioc_version=", bioc_release))
 
-  sys <- unlist(lapply(reqs, function(r) r$requirements$packages))
+  sys <- as.character(c(from_cran, from_bioc))
   sort(unique(sys[nzchar(sys)]))
 }
 
@@ -63,7 +94,8 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04") {
 #' @param bioconductor `NULL` or the `bioconductor` list that
 #'   [resolve_app_dependencies()] returns. When its `per_user` is `TRUE`, the
 #'   file lists the Bioconductor releases and their R versions, so each user's
-#'   R can pick its release.
+#'   R can pick its release. Its `release` tells the system-requirements
+#'   lookup which packages are on Bioconductor.
 #' @return Character string of JSON content.
 #' @keywords internal
 generate_dependency_manifest <- function(packages, language,
@@ -108,9 +140,10 @@ generate_dependency_manifest <- function(packages, language,
   # a distro has exactly one system package.
   if (language == "r" && length(packages) > 0) {
     sysreq_packages <- setdiff(packages, local_packages)
+    bioc_release <- bioconductor$release
     manifest$system_deps <- list(
-      debian = as.list(query_sysreqs(sysreq_packages, "ubuntu", "24.04")),
-      fedora = as.list(query_sysreqs(sysreq_packages, "redhat", "9"))
+      debian = as.list(query_sysreqs(sysreq_packages, "ubuntu", "24.04", bioc_release)),
+      fedora = as.list(query_sysreqs(sysreq_packages, "redhat", "9", bioc_release))
     )
   }
 

@@ -35,7 +35,8 @@ install, with their versions and environment markers. \code{NULL} installs
 \item{bioconductor}{\code{NULL} or the \code{bioconductor} list that
 \code{\link[=resolve_app_dependencies]{resolve_app_dependencies()}} returns. When its \code{per_user} is \code{TRUE}, the
 file lists the Bioconductor releases and their R versions, so each user's
-R can pick its release.}
+R can pick its release. Its \code{release} tells the system-requirements
+lookup which packages are on Bioconductor.}
 }
 \value{
 Character string of JSON content.

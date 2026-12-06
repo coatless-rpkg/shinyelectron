@@ -15,5 +15,7 @@ compile/install packages on the user's machine.
 \details{
 For R apps the base image is \code{rocker/r-ver}, which pre-wires P3M
 binaries; packages are therefore installed via \code{install.packages()}.
+Bioconductor packages install from Package Manager's Linux builds of
+their release (see \code{\link[=bioc_p3m_repo_url]{bioc_p3m_repo_url()}}).
 }
 \keyword{internal}

@@ -361,7 +361,7 @@ test_that("export() resolves suite local packages against the suite root", {
 
 test_that("generate_dependency_manifest keeps local packages out of the sysreqs lookup", {
   sysreqs <- mockery::mock()
-  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release) {
+  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release, ...) {
     sysreqs(pkgs = pkgs)
     character(0)
   })
@@ -390,7 +390,7 @@ test_that("export() keeps local packages out of the sysreqs lookup", {
   writeLines(c("library(shiny)", "library(MyPkg)"), file.path(appdir, "app.R"))
 
   sysreqs <- mockery::mock()
-  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release) {
+  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release, ...) {
     sysreqs(pkgs = pkgs)
     character(0)
   })
@@ -441,7 +441,7 @@ local_offline_export <- function(frame = parent.frame()) {
     resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
       list(language = "r", packages = c("shiny", "DirPkg", "TarPkg"), repos = list())
     },
-    query_sysreqs = function(pkgs, distribution, release) character(0),
+    query_sysreqs = function(pkgs, distribution, release, ...) character(0),
     embed_r_runtime = embed,
     resolve_runtime_version = function(runtime, ...) {
       if (identical(runtime, "electron")) "45.5.0" else "4.6.1"

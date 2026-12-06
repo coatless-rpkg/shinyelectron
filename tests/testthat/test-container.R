@@ -213,3 +213,152 @@ test_that("query_sysreqs returns character(0) when the lookup fails", {
   mockery::stub(query_sysreqs, "utils::download.file", function(...) stop("network down"))
   expect_equal(query_sysreqs("fs"), character(0))
 })
+
+# Stand in for Package Manager's system-requirements service. Like the real
+# one, its CRAN and Bioconductor sources each answer only for their own
+# packages and reject a whole query that names another, and the Bioconductor
+# source needs a release. `cran` and `bioc` give each package's system
+# libraries. Returns a download.file() for the service and a recorder of the
+# addresses asked.
+fake_sysreqs_service <- function(cran, bioc = list()) {
+  asked <- mockery::mock()
+  download <- function(url, destfile, ...) {
+    asked(url)
+    pkgs <- regmatches(url, gregexpr("(?<=pkgname=)[^&]+", url, perl = TRUE))[[1]]
+    known <- cran
+    if (grepl("/repos/bioconductor/", url, fixed = TRUE)) {
+      if (!grepl("bioc_version=3.24", url, fixed = TRUE)) stop("HTTP status was '400 Bad Request'")
+      known <- bioc
+    }
+    if (!all(pkgs %in% names(known))) stop("HTTP status was '500 Internal Server Error'")
+    hits <- pkgs[lengths(known[pkgs]) > 0]
+    reqs <- lapply(hits, function(n) list(name = n, requirements = list(packages = I(known[[n]]))))
+    jsonlite::write_json(list(requirements = reqs), destfile, auto_unbox = TRUE)
+    0L
+  }
+  list(download = download, asked = function() {
+    vapply(mockery::mock_args(asked), `[[`, character(1), 1)
+  })
+}
+
+# Use the real query_sysreqs(), asking `service`, wherever it is called.
+local_sysreqs_service <- function(service, env = parent.frame()) {
+  sysreqs <- query_sysreqs
+  mockery::stub(sysreqs, "utils::download.file", service$download)
+  testthat::local_mocked_bindings(query_sysreqs = sysreqs, .env = env)
+}
+
+bioc_3_24 <- paste0("https://bioconductor.org/packages/3.24/",
+                    c("bioc", "data/annotation", "data/experiment"))
+
+# An export folder with a dependency file and a minimal Dockerfile for
+# bake_dockerfile_dependencies().
+local_bake_inputs <- function(packages, repos, env = parent.frame()) {
+  out <- withr::local_tempdir(.local_envir = env)
+  fs::dir_create(fs::path(out, "src", "app"))
+  jsonlite::write_json(
+    list(language = "r", packages = as.list(packages), repos = as.list(repos)),
+    fs::path(out, "src", "app", "dependencies.json"), auto_unbox = TRUE
+  )
+  fs::dir_create(fs::path(out, "dockerfiles"))
+  writeLines(c("FROM rocker/r-ver:4.6.2", "", "EXPOSE 3838"),
+             fs::path(out, "dockerfiles", "Dockerfile"))
+  out
+}
+
+test_that("a Bioconductor package does not empty the system-library lookup", {
+  local_fake_bioc(soft = c("Biostrings", "S4Vectors"),
+                  fields = c(Biostrings = "Depends: S4Vectors"))
+  service <- fake_sysreqs_service(
+    cran = list(shiny = character(0), xml2 = "libxml2-dev"),
+    bioc = list(Biostrings = character(0), S4Vectors = character(0))
+  )
+  out <- local_bake_inputs(c("xml2", "Biostrings"), c("https://cloud.r-project.org", bioc_3_24))
+  local_sysreqs_service(service)
+
+  bake_dockerfile_dependencies(out, fs::path(out, "dockerfiles"))
+
+  dockerfile <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("apt-get install .* libxml2-dev", dockerfile)))
+  bioc_asked <- grep("/repos/bioconductor/", service$asked(), value = TRUE, fixed = TRUE)
+  expect_length(bioc_asked, 1)
+  expect_match(bioc_asked, "pkgname=Biostrings", fixed = TRUE)
+})
+
+test_that("the image installs Bioconductor packages from their repositories", {
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  out <- local_bake_inputs("Biostrings", c("https://cloud.r-project.org", bioc_3_24))
+
+  bake_dockerfile_dependencies(out, fs::path(out, "dockerfiles"))
+
+  run <- grep("install.packages", readLines(fs::path(out, "dockerfiles", "Dockerfile")),
+              value = TRUE, fixed = TRUE)
+  expect_length(run, 1)
+  # Package Manager serves Linux builds of the release. The RUN line names the
+  # image's Ubuntu release, which it reads from /etc/os-release.
+  expect_match(run, '^RUN \\. /etc/os-release && R -e "')
+  code <- sub('^RUN \\. /etc/os-release && R -e "(.*)"$', "\\1", run)
+  code <- gsub("${VERSION_CODENAME}", "noble", code, fixed = TRUE)
+  withr::local_options(repos = c(CRAN = "https://p3m.example/cran"))
+  got <- eval(parse(text = code)[[1]], list(
+    install.packages = function(pkgs, repos = getOption("repos"), ...) {
+      list(pkgs = pkgs, repos = unname(repos))
+    }
+  ), baseenv())
+  expect_equal(got$pkgs, "Biostrings")
+  expect_equal(got$repos, c(
+    "https://p3m.example/cran",
+    paste0("https://packagemanager.posit.co/bioconductor/__linux__/noble/latest/packages/3.24/",
+           c("bioc", "data/annotation", "data/experiment"))
+  ))
+})
+
+test_that("query_sysreqs asks Bioconductor for its packages and CRAN for the CRAN packages they need", {
+  local_fake_bioc(soft = c("rtracklayer", "Rsamtools"),
+                  fields = c(rtracklayer = "Imports: Rsamtools, XML"))
+  # rtracklayer's answer stands for the libraries of the Bioconductor
+  # packages it needs, which the real service includes.
+  service <- fake_sysreqs_service(
+    cran = list(shiny = character(0), XML = "libxml2-dev"),
+    bioc = list(rtracklayer = c("libbz2-dev", "liblzma-dev"), Rsamtools = character(0))
+  )
+  mockery::stub(query_sysreqs, "utils::download.file", service$download)
+
+  sys <- query_sysreqs(c("shiny", "rtracklayer"), bioc_release = "3.24")
+
+  expect_equal(sys, c("libbz2-dev", "liblzma-dev", "libxml2-dev"))
+  asked <- service$asked()
+  expect_length(asked, 2)
+  expect_match(asked[[1]], "/repos/cran/.*pkgname=shiny&pkgname=XML$")
+  expect_match(asked[[2]], "/repos/bioconductor/.*bioc_version=3.24&pkgname=rtracklayer$")
+})
+
+test_that("a package CRAN does not have, needed by a Bioconductor package, does not empty the lookup", {
+  local_fake_bioc(soft = "rtracklayer", fields = c(rtracklayer = "Imports: XML, GoneFromCRAN"))
+  service <- fake_sysreqs_service(
+    cran = list(curl = "libcurl4-openssl-dev", XML = "libxml2-dev"),
+    bioc = list(rtracklayer = character(0))
+  )
+  mockery::stub(query_sysreqs, "utils::download.file", service$download)
+
+  expect_equal(query_sysreqs(c("curl", "rtracklayer"), bioc_release = "3.24"),
+               "libcurl4-openssl-dev")
+})
+
+test_that("a Bioconductor package does not empty the dependency file's system libraries", {
+  local_fake_bioc(soft = "Biostrings")
+  service <- fake_sysreqs_service(
+    cran = list(xml2 = "libxml2-dev"),
+    bioc = list(Biostrings = character(0))
+  )
+  local_sysreqs_service(service)
+
+  manifest <- jsonlite::fromJSON(generate_dependency_manifest(
+    c("xml2", "Biostrings"), "r",
+    repos = c("https://cloud.r-project.org", bioc_3_24),
+    bioconductor = list(release = "3.24", per_user = FALSE)
+  ))
+
+  expect_equal(manifest$system_deps$debian, "libxml2-dev")
+  expect_equal(manifest$system_deps$fedora, "libxml2-dev")
+})

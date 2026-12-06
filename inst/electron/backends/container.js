@@ -1,6 +1,7 @@
 // Container backend -- runs Shiny app inside Docker/Podman container
 const { EventEmitter } = require('events');
 const { spawn, spawnSync, execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -8,6 +9,48 @@ const {
   waitForServer, startupTimeoutMs, formatSeconds, startSupersededError, logDebug
 } = require('./utils');
 const { containerStatsArgs, parseContainerStats } = require('./resource-usage');
+
+// The image label that holds the hash of the Dockerfile the image was built from.
+const DOCKERFILE_LABEL = 'io.shinyelectron.dockerfile';
+
+/**
+ * Name of the image an app builds from its own Dockerfile. Each installed app
+ * (a suite counts as one) has its own, so two apps never share an image, and
+ * a new version of an app keeps the name.
+ * @param {string} appSlug - The app's slug; when empty, the name of the
+ *   app's language is used, as before apps had their own images.
+ * @param {string} appType - "r-shiny", "py-shiny" or another app type.
+ * @param {string} tag - Image tag, the R or Python version.
+ * @returns {string} Image reference.
+ */
+function localImageName(appSlug, appType, tag) {
+  let name = appSlug;
+  if (!name) {
+    if (!appType || appType === 'r-shiny') name = 'r-shiny';
+    else if (appType === 'py-shiny') name = 'py-shiny';
+    else name = 'r-py-shiny';
+  }
+  return `shinyelectron/${name}:${tag}`;
+}
+
+/**
+ * Short hash of a Dockerfile, recorded on the image built from it.
+ * @param {string} text - The Dockerfile's contents.
+ * @returns {string} The first 12 hex characters of its SHA-256.
+ */
+function dockerfileHash(text) {
+  return crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/**
+ * Whether a local image must be built again from the app's Dockerfile.
+ * @param {?string} labelValue - The hash recorded on the image, or null.
+ * @param {string} hash - The hash of the app's Dockerfile.
+ * @returns {boolean} True when the image records no hash or another one.
+ */
+function needsRebuild(labelValue, hash) {
+  return !labelValue || labelValue !== hash;
+}
 
 class ContainerBackend extends EventEmitter {
   constructor() {
@@ -148,7 +191,8 @@ class ContainerBackend extends EventEmitter {
   }
 
   /**
-   * Select the appropriate container image for the app type.
+   * Select the container image: the configured `container_image`, or else
+   * the app's own image, built from its Dockerfile (see localImageName()).
    * @param {object} config - Backend configuration.
    * @returns {string} Full image reference.
    */
@@ -166,25 +210,47 @@ class ContainerBackend extends EventEmitter {
       return `${image}:${tag}`;
     }
 
-    const appType = (config && config.app_type) || 'r-shiny';
     const tag = (config && config.container_tag) || 'latest';
+    return localImageName(config && config.app_slug, config && config.app_type, tag);
+  }
 
-    let image;
-    if (appType === 'r-shiny') {
-      image = 'shinyelectron/r-shiny';
-    } else if (appType === 'py-shiny') {
-      image = 'shinyelectron/py-shiny';
-    } else {
-      image = 'shinyelectron/r-py-shiny';
+  /**
+   * The folder holding the Dockerfile inside the app, outside the ASAR
+   * archive when it was unpacked.
+   * @returns {string} Folder path.
+   */
+  dockerfileDir() {
+    let appBasePath = path.join(__dirname, '..');
+    const unpackedBase = appBasePath.replace('app.asar', 'app.asar.unpacked');
+    if (unpackedBase !== appBasePath && fs.existsSync(unpackedBase)) {
+      appBasePath = unpackedBase;
     }
+    return path.join(appBasePath, 'dockerfiles');
+  }
 
-    return `${image}:${tag}`;
+  /**
+   * The Dockerfile hash recorded on a local image.
+   * @param {string} image - Image reference.
+   * @param {object} env - Environment with the engine host set.
+   * @returns {?string} The hash, or null when there is no such image or it
+   *   records no hash.
+   */
+  imageDockerfileHash(image, env) {
+    try {
+      const value = execFileSync(this.containerEngine, [
+        'image', 'inspect', '--format', `{{ index .Config.Labels "${DOCKERFILE_LABEL}" }}`, image
+      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env, timeout: 10000 }).trim();
+      return value && value !== '<no value>' ? value : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
    * Ensure the container image is available locally.
-   * Tries local inspect first, then builds from an embedded Dockerfile,
-   * or pulls from a registry as a fallback.
+   * An app with an embedded Dockerfile reuses its local image only when the
+   * image was built from that Dockerfile, and builds it otherwise. A
+   * configured image is pulled, or used from the local copy.
    * @param {string} image - Full image reference (name:tag).
    * @param {object} config - Backend configuration.
    * @param {function} [isSuperseded] - Returns true once the start that needs
@@ -223,43 +289,57 @@ class ContainerBackend extends EventEmitter {
       }
     }
 
-    // Check if image exists locally
-    try {
-      execFileSync(this.containerEngine, ['image', 'inspect', image], {
-        stdio: 'ignore', env, timeout: 10000
-      });
-      logDebug(`Image ${image} found locally`);
-      return;
-    } catch {
-      // Image not found locally
+    // An app without a configured image builds its own from the Dockerfile
+    // inside the app, and the image records that Dockerfile's hash. The
+    // Dockerfile installs the app's packages, so a new version of the app
+    // that changes them rebuilds the image under the same name. Images built
+    // before are left in place.
+    const dockerfileDir = this.dockerfileDir();
+    const dockerfilePath = path.join(dockerfileDir, 'Dockerfile');
+    const buildsOwnImage = !config?.container_image && fs.existsSync(dockerfilePath);
+    let hash = null;
+    let builtFrom = null;
+
+    if (buildsOwnImage) {
+      hash = dockerfileHash(fs.readFileSync(dockerfilePath, 'utf8'));
+      builtFrom = this.imageDockerfileHash(image, env);
+      if (!needsRebuild(builtFrom, hash)) {
+        logDebug(`Image ${image} found locally, built from this Dockerfile`);
+        return;
+      }
+      if (builtFrom) logDebug(`Image ${image} was built from another Dockerfile; rebuilding`);
+    } else {
+      // Check if image exists locally
+      try {
+        execFileSync(this.containerEngine, ['image', 'inspect', image], {
+          stdio: 'ignore', env, timeout: 10000
+        });
+        logDebug(`Image ${image} found locally`);
+        return;
+      } catch {
+        // Image not found locally
+      }
     }
 
-    // Check if we have an embedded Dockerfile (local build)
-    // Resolve ASAR-unpacked path for Dockerfile access
-    let appBasePath = path.join(__dirname, '..');
-    const unpackedBase = appBasePath.replace('app.asar', 'app.asar.unpacked');
-    if (unpackedBase !== appBasePath && fs.existsSync(unpackedBase)) {
-      appBasePath = unpackedBase;
-    }
-    const dockerfilePath = path.join(appBasePath, 'dockerfiles', 'Dockerfile');
-
-    if (!config?.container_image && fs.existsSync(dockerfilePath)) {
+    if (buildsOwnImage) {
       this.emit('status', {
         phase: 'downloading_runtime',
-        message: 'Building container image (first launch)...',
+        message: builtFrom
+          ? 'Rebuilding container image for this version of the app...'
+          : 'Building container image (first launch)...',
         percent: -1
       });
 
-      const dockerfileDir = path.join(appBasePath, 'dockerfiles');
       const platform = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
+      const label = ['--label', `${DOCKERFILE_LABEL}=${hash}`];
 
       // Use buildx for reliable multi-platform builds
       let buildArgs;
       try {
         execFileSync(this.containerEngine, ['buildx', 'version'], { stdio: 'ignore', env });
-        buildArgs = ['buildx', 'build', '--platform', platform, '--load', '--pull', '--progress=plain', '-t', image, dockerfileDir];
+        buildArgs = ['buildx', 'build', '--platform', platform, '--load', '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
       } catch {
-        buildArgs = ['build', '--platform', platform, '--pull', '--progress=plain', '-t', image, dockerfileDir];
+        buildArgs = ['build', '--platform', platform, '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
       }
 
       // Use spawn (not execFileSync) so the event loop stays alive and
@@ -750,3 +830,4 @@ class ContainerBackend extends EventEmitter {
 }
 
 module.exports = new ContainerBackend();
+Object.assign(module.exports, { DOCKERFILE_LABEL, localImageName, dockerfileHash, needsRebuild });

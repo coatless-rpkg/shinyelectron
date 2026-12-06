@@ -121,6 +121,26 @@ bioc_repo_release <- function(url) {
   out
 }
 
+#' Package Manager address for a Bioconductor repository
+#'
+#' Bioconductor's own repositories serve only sources on Linux. Posit Package
+#' Manager serves Linux builds of each Bioconductor release for each Ubuntu
+#' release, when R asks with its Linux user agent. The address names the
+#' Ubuntu release with the shell variable `VERSION_CODENAME`, which a
+#' Dockerfile `RUN` line sets by reading `/etc/os-release` before it starts R.
+#'
+#' @param url Bioconductor repository addresses, such as
+#'   `"https://bioconductor.org/packages/3.24/bioc"`.
+#' @return The same repositories on Package Manager.
+#' @keywords internal
+bioc_p3m_repo_url <- function(url) {
+  sub(
+    bioc_repo_pattern,
+    "https://packagemanager.posit.co/bioconductor/__linux__/${VERSION_CODENAME}/latest/packages/\\2/",
+    url
+  )
+}
+
 #' Bioconductor releases for the dependency file
 #'
 #' Drops `future` rows and releases for R versions older than `min_r`.

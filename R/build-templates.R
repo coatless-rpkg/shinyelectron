@@ -224,6 +224,8 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
 #'
 #' For R apps the base image is `rocker/r-ver`, which pre-wires P3M
 #' binaries; packages are therefore installed via `install.packages()`.
+#' Bioconductor packages install from Package Manager's Linux builds of
+#' their release (see [bioc_p3m_repo_url()]).
 #' @keywords internal
 bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = NULL) {
   dep_manifest <- fs::path(output_dir, "src", "app", "dependencies.json")
@@ -237,9 +239,13 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
   dockerfile_lines <- readLines(dockerfile_path)
 
   if (deps$language == "r") {
+    repos <- unlist(deps$repos)
+    bioc_releases <- stats::na.omit(bioc_repo_release(repos))
+
     # Gather system deps: Posit sysreqs API (ubuntu 24.04, matching the
     # rocker/r-ver base) + the config escape hatch.
-    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", "24.04")
+    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", "24.04",
+                         bioc_release = if (length(bioc_releases) > 0) bioc_releases[[1]])
     sys <- unique(c(sys, config$dependencies$system_packages))
 
     if (length(sys) > 0) {
@@ -257,9 +263,13 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     # rocker/r-ver + P3M binaries: install via install.packages(). CRAN
     # packages come from the image's own CRAN repository, which serves Linux
     # binaries; other configured repositories, such as an r-universe, are
-    # added to it.
+    # added to it. Bioconductor packages come from Package Manager's Linux
+    # builds of the release, for the image's Ubuntu release, which the RUN
+    # line reads from /etc/os-release.
     extra_repos <- grep("^https?://(cloud|cran)\\.r-project\\.org/?$",
-                        unlist(deps$repos), value = TRUE, invert = TRUE)
+                        repos, value = TRUE, invert = TRUE)
+    is_bioc <- is_bioc_repo_url(extra_repos)
+    extra_repos[is_bioc] <- bioc_p3m_repo_url(extra_repos[is_bioc])
     repos_arg <- if (length(extra_repos) > 0) {
       paste0(", repos = c(getOption('repos'), ",
              paste0("'", extra_repos, "'", collapse = ", "), ")")
@@ -267,7 +277,8 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
       ""
     }
     r_line <- paste0(
-      "RUN R -e \"install.packages(c(",
+      if (any(is_bioc)) "RUN . /etc/os-release && " else "RUN ",
+      "R -e \"install.packages(c(",
       paste0("'", pkgs, "'", collapse = ", "),
       ")", repos_arg, ")\""
     )
