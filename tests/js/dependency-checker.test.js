@@ -1,7 +1,7 @@
 // tests/js/dependency-checker.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -100,37 +100,34 @@ test('checkMissingPy: one spec that applies here is enough to check the name', n
 const repos = ['https://cloud.r-project.org'];
 
 test('rInstallCode installs what a package needs to run, not its suggestions', () => {
-  const code = rInstallCode('DESeq2', repos, null, 'linux');
-  assert.ok(code.includes('dependencies = c("Depends", "Imports", "LinkingTo")'));
-  assert.ok(!code.includes('dependencies=TRUE'));
-});
-
-test('rInstallCode prefers ready-made builds and falls back to source on macOS and Windows', () => {
-  for (const platform of ['darwin', 'win32']) {
-    const code = rInstallCode('DESeq2', repos, null, platform);
-    assert.ok(code.includes('type = "both"'), platform);
-    assert.ok(code.includes('options(install.packages.compile.from.source = "never")'), platform);
-  }
-  const linux = rInstallCode('DESeq2', repos, null, 'linux');
-  assert.ok(!linux.includes('type = "both"'));
-  assert.ok(!linux.includes('compile.from.source'));
+  const code = rInstallCode('DESeq2', repos, null);
+  assert.ok(code.includes('which = c("Depends", "Imports", "LinkingTo")'));
+  assert.ok(code.includes('recursive = TRUE'));
+  assert.ok(!code.includes('Suggests'));
+  assert.ok(!code.includes('dependencies = TRUE'));
 });
 
 test('rInstallCode fails when the package did not install', () => {
-  const withLib = rInstallCode('DESeq2', repos, '/tmp/my lib', 'linux');
+  const withLib = rInstallCode('DESeq2', repos, '/tmp/my lib');
   assert.ok(withLib.includes('installed.packages(lib.loc = "/tmp/my lib")'));
   assert.ok(withLib.includes('quit(status = 1)'));
-  const noLib = rInstallCode('DESeq2', repos, null, 'linux');
+  const noLib = rInstallCode('DESeq2', repos, null);
   assert.ok(noLib.includes('installed.packages()'));
   assert.ok(noLib.endsWith('quit(status = 1)'));
 });
 
 test('rInstallCode drops unsafe characters from the package name', () => {
-  const code = rInstallCode('a"); system("x"); ("b', repos, null, 'linux');
+  const code = rInstallCode('a"); system("x"); ("b', repos, null);
   assert.ok(!code.includes('system("x")'));
 });
 
-// The check below runs the install code in a real R.
+test("rInstallCode keeps R's own site libraries for the processes it starts", () => {
+  const code = rInstallCode('DESeq2', repos, '/tmp/my lib');
+  assert.ok(code.includes('R_LIBS_SITE'));
+  assert.ok(code.includes('.Library.site'));
+});
+
+// The checks below run the install code in a real R.
 const hasR = (() => {
   try {
     execFileSync('Rscript', ['--version'], { stdio: 'ignore' });
@@ -141,68 +138,133 @@ const hasR = (() => {
 })();
 const needsR = { skip: hasR ? false : 'needs R' };
 
-test("rInstallCode keeps the target library on the library path of R's install processes", needsR, () => {
+// A user profile that stands in for a repository and for R's package
+// functions, so the install code runs in a real R without the network:
+// topA (a ready-made build) imports readyB (a ready-made build), which
+// imports srcOnlyC (source only), as DOSE reaches GO.db through GOSemSim.
+// Like a portable R's Rprofile.site, it keeps only R's own library (and the
+// site libraries) on the library path. Environment variables steer it:
+// FAKE_LOG records each install.packages() call as "<type> <packages>",
+// FAKE_PKG_TYPE replaces .Platform$pkgType, FAKE_SKIP names a package that
+// install.packages() leaves out, and FAKE_SEEN makes install.packages()
+// start an R process, as R CMD INSTALL does, that records its library path.
+function fakeRProfile(dir) {
+  const profile = path.join(dir, 'fake-r-profile.R');
+  fs.writeFileSync(profile, [
+    '.libPaths(.Library)',
+    '.fake <- new.env()',
+    '.fake$imports <- c(topA = "readyB", readyB = "srcOnlyC", srcOnlyC = NA)',
+    '.fake$binary <- c("topA", "readyB")',
+    '.fake$installed <- c("base", "methods", "utils")',
+    'if (nzchar(Sys.getenv("FAKE_PKG_TYPE"))) {',
+    '  .Platform <- utils::modifyList(base::.Platform, list(pkgType = Sys.getenv("FAKE_PKG_TYPE")))',
+    '}',
+    'available.packages <- function(repos = NULL, type = getOption("pkgType"), ...) {',
+    '  pkgs <- if (identical(type, "binary")) .fake$binary else names(.fake$imports)',
+    '  m <- cbind(Package = pkgs, Version = "1.0", Depends = NA,',
+    '             Imports = unname(.fake$imports[pkgs]), LinkingTo = NA)',
+    '  rownames(m) <- pkgs',
+    '  m',
+    '}',
+    'installed.packages <- function(...) {',
+    '  matrix(.fake$installed, ncol = 1, dimnames = list(.fake$installed, "Package"))',
+    '}',
+    'install.packages <- function(pkgs, ..., type = "default") {',
+    '  log <- Sys.getenv("FAKE_LOG")',
+    '  if (nzchar(log)) cat(sprintf("%s %s\\n", type, paste(pkgs, collapse = ",")), file = log, append = TRUE)',
+    '  .fake$installed <- c(.fake$installed, setdiff(pkgs, Sys.getenv("FAKE_SKIP")))',
+    '  seen <- Sys.getenv("FAKE_SEEN")',
+    '  if (nzchar(seen)) {',
+    '    system2(file.path(R.home("bin"), "Rscript"), c("-e", shQuote(sprintf(',
+    '      "writeLines(normalizePath(.libPaths(), winslash = \'/\'), \'%s\')", seen))))',
+    '  }',
+    '  invisible()',
+    '}',
+    ''
+  ].join('\n'));
+  return profile;
+}
+
+// Run the install code for `pkg` in R with the fake profile; returns the exit
+// status and the logged install.packages() calls.
+function runWithFakeR(dir, code, env = {}) {
+  const log = path.join(dir, 'install-calls.txt').replace(/\\/g, '/');
+  fs.rmSync(log, { force: true });
+  const result = spawnSync('Rscript', ['-e', code], {
+    env: { ...process.env, R_PROFILE_USER: fakeRProfile(dir), FAKE_LOG: log, ...env },
+    encoding: 'utf8'
+  });
+  const calls = fs.existsSync(log)
+    ? fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean)
+    : [];
+  return { status: result.status, calls, output: `${result.stderr}${result.stdout}` };
+}
+
+function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rinstallcode-'));
   try {
-    const lib = path.join(dir, 'lib');
-    fs.mkdirSync(lib);
-    const seenFile = path.join(dir, 'seen.txt').replace(/\\/g, '/');
-    // Like the portable R's Rprofile.site, this profile keeps only R's own
-    // library (and the site libraries), in every R it starts. It also stands
-    // in for install.packages(): it starts an R process, as R CMD INSTALL and
-    // its load test are, and records the library path that process sees.
-    const profile = path.join(dir, 'profile.R');
-    fs.writeFileSync(profile, [
-      '.libPaths(.Library)',
-      'install.packages <- function(...) system2(file.path(R.home("bin"), "Rscript"),',
-      `  c("-e", shQuote("writeLines(.libPaths(), '${seenFile}')")))`,
-      ''
-    ].join('\n'));
-    try {
-      // The Linux form: the others first look up the repositories' indexes.
-      execFileSync('Rscript', ['-e', rInstallCode('needsA', repos, lib, 'linux')], {
-        env: { ...process.env, R_PROFILE_USER: profile },
-        stdio: 'ignore'
-      });
-    } catch {
-      // The stand-in installs nothing, so the code reports the package missing.
-    }
-    const norm = (p) => p.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
-    const seen = fs.readFileSync(seenFile, 'utf8').split(/\r?\n/).filter(Boolean).map(norm);
-    assert.ok(seen.includes(norm(fs.realpathSync(lib))), `library path was: ${seen.join(', ')}`);
+    return fn(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test('rInstallCode installs every missing package it needs, ready-made builds first', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const run = runWithFakeR(dir, rInstallCode('topA', repos, lib),
+      { FAKE_PKG_TYPE: 'mac.binary.big-sur-arm64' });
+    // A portable R on macOS fixes the ready-made builds only once
+    // install.packages() returns, so they come first, in a call of their own.
+    // The source-only package reached through them is installed too.
+    assert.deepStrictEqual(run.calls, ['binary topA,readyB', 'both srcOnlyC'], run.output);
+    assert.strictEqual(run.status, 0, run.output);
+  });
 });
 
-test('rInstallCode installs ready-made builds of the dependencies before the package on macOS and Windows', () => {
-  // A portable R on macOS fixes the ready-made builds that install.packages()
-  // installed only once it returns, so a source package installed in the
-  // same call cannot load them in its load test.
-  for (const platform of ['darwin', 'win32']) {
-    const code = rInstallCode('airway', repos, '/tmp/my lib', platform);
-    const ready = code.indexOf('type = "binary"');
-    assert.ok(ready >= 0, platform);
-    assert.ok(code.includes('tools::package_dependencies("airway"'), platform);
-    assert.ok(ready < code.indexOf('install.packages("airway"'), platform);
-  }
-  assert.ok(!rInstallCode('airway', repos, '/tmp/my lib', 'linux').includes('type = "binary"'));
+test('rInstallCode installs from source, without a ready-made step, in an R that only builds from source', needsR, () => {
+  withTempDir((dir) => {
+    // Homebrew's R, for one, stops on type = "both".
+    const run = runWithFakeR(dir, rInstallCode('topA', repos, null), { FAKE_PKG_TYPE: 'source' });
+    assert.deepStrictEqual(run.calls, ['default topA,readyB,srcOnlyC'], run.output);
+    assert.strictEqual(run.status, 0, run.output);
+  });
+});
+
+test('rInstallCode fails when any package it needs is still missing', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    for (const pkgType of ['mac.binary.big-sur-arm64', 'source']) {
+      const run = runWithFakeR(dir, rInstallCode('topA', repos, lib),
+        { FAKE_PKG_TYPE: pkgType, FAKE_SKIP: 'srcOnlyC' });
+      assert.strictEqual(run.status, 1, `${pkgType}: ${run.output}`);
+    }
+  });
+});
+
+test("rInstallCode keeps the target library on the library path of R's install processes", needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const seenFile = path.join(dir, 'seen.txt').replace(/\\/g, '/');
+    runWithFakeR(dir, rInstallCode('topA', repos, lib), { FAKE_SEEN: seenFile });
+    // R writes both sides, so short and long forms of a Windows path agree.
+    const expected = execFileSync('Rscript',
+      ['-e', 'cat(normalizePath(commandArgs(TRUE)[1], winslash = "/"))', lib],
+      { encoding: 'utf8' });
+    const seen = fs.readFileSync(seenFile, 'utf8').split(/\r?\n/).filter(Boolean);
+    assert.ok(seen.includes(expected), `library path was: ${seen.join(', ')}; expected ${expected}`);
+  });
 });
 
 test('rInstallCode writes R code that parses', needsR, () => {
-  for (const platform of ['darwin', 'win32', 'linux']) {
-    for (const lib of [null, '/tmp/my lib']) {
-      const code = rInstallCode('airway', repos, lib, platform);
-      execFileSync('Rscript', ['-e', 'invisible(parse(text = commandArgs(TRUE)[1]))', code],
-        { stdio: 'ignore' });
-    }
+  for (const lib of [null, '/tmp/my lib']) {
+    const code = rInstallCode('airway', repos, lib);
+    execFileSync('Rscript', ['-e', 'invisible(parse(text = commandArgs(TRUE)[1]))', code],
+      { stdio: 'ignore' });
   }
-});
-
-test("rInstallCode keeps R's own site libraries for the processes it starts", () => {
-  const code = rInstallCode('DESeq2', repos, '/tmp/my lib', 'linux');
-  assert.ok(code.includes('R_LIBS_SITE'));
-  assert.ok(code.includes('.Library.site'));
 });
 
 test("lastLines keeps the end of R's output", () => {

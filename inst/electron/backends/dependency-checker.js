@@ -158,11 +158,24 @@ function lastLines(text, n) {
 }
 
 /**
- * The R code that installs one package and fails if it did not arrive.
- * Installs what the package needs to run, not its suggestions. On macOS and
- * Windows it takes a ready-made build when there is one and the source
- * otherwise, since some repositories (Bioconductor annotation and
- * experiment data) only offer source.
+ * The R code that installs one package and everything it needs to run, and
+ * fails unless the package is in the target library and every package it
+ * needs is installed. It installs what the package needs to run (Depends,
+ * Imports, LinkingTo, followed to the end), not its suggestions. The code
+ * works out the whole set itself and names every missing package, since
+ * install.packages() does not look past a dependency that is already
+ * installed, and a source-only package reached only through ready-made
+ * builds would otherwise be missed with nothing load-testing it.
+ *
+ * In an R that installs ready-made builds (.Platform$pkgType is not
+ * "source", as on macOS and Windows), it takes a ready-made build when there
+ * is one and the source otherwise, since some repositories (Bioconductor
+ * annotation and experiment data) only offer source. The ready-made builds
+ * are installed first, in a call of their own: a portable R on macOS fixes
+ * their references to R's shared library only once install.packages()
+ * returns, and a source package's load test loads its dependencies. An R
+ * that only builds from source (Linux, Homebrew's R) stops on type = "both",
+ * so there everything is installed with R's default type.
  *
  * With a target library, the code first adds it to R_LIBS_SITE, keeping R's
  * own site libraries. R CMD INSTALL builds and load-tests a source package in
@@ -171,45 +184,42 @@ function lastLines(text, n) {
  * R_LIBS that names the target library. Without this, a source package whose
  * dependencies are in the target library fails its load test. Without a
  * target library, R installs into its default library, which it keeps.
- *
- * On macOS and Windows the dependencies that have a ready-made build are
- * installed first, in a call of their own. A portable R on macOS fixes their
- * references to R's shared library only once install.packages() returns, and
- * a source package's load test loads its dependencies.
  * @param {string} pkg - Package name.
  * @param {string[]} repos - Repository URLs.
  * @param {string|null} libPath - Target library path (null = R default).
- * @param {string} platform - process.platform value.
  * @returns {string} R code.
  */
-function rInstallCode(pkg, repos, libPath, platform) {
+function rInstallCode(pkg, repos, libPath) {
   // Sanitize before interpolating into R code
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
   const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(', ');
   const lib = libPath ? libPath.replace(/\\/g, '/').replace(/"/g, '\\"') : null;
   const libArg = lib ? `, lib = "${lib}"` : '';
   const checkLib = lib ? `lib.loc = "${lib}"` : '';
-  const siteLib = lib
-    ? `Sys.setenv(R_LIBS_SITE = paste(unique(c("${lib}", .Library.site)), collapse = .Platform$path.sep)); `
-    : '';
-  // type = "binary" is unsupported on Linux (.Platform$pkgType == "source");
-  // R picks the platform default there.
-  const ready = platform !== 'linux';
-  const prefix = ready ? 'options(install.packages.compile.from.source = "never"); ' : '';
-  const typeArg = ready ? ', type = "both"' : '';
-  const installed = lib ? `c("${lib}", .libPaths())` : '.libPaths()';
-  const readyFirst = ready
-    ? `d <- tools::package_dependencies("${safePkg}", ` +
-      `db = available.packages(repos = c(${repoStr}), type = "source"), ` +
-      'which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE)[[1L]]; ' +
-      `d <- setdiff(intersect(d, rownames(available.packages(repos = c(${repoStr}), type = "binary"))), ` +
-      `rownames(installed.packages(lib.loc = ${installed}))); ` +
-      `if (length(d) > 0) install.packages(d, repos = c(${repoStr}), type = "binary", quiet = TRUE, ` +
-      `dependencies = FALSE${libArg}); `
-    : '';
-  return `${siteLib}${prefix}${readyFirst}install.packages("${safePkg}", repos = c(${repoStr})${typeArg}, quiet = TRUE, ` +
-    `dependencies = c("Depends", "Imports", "LinkingTo")${libArg}); ` +
-    `if (!("${safePkg}" %in% rownames(installed.packages(${checkLib})))) quit(status = 1)`;
+  const libs = lib ? `c("${lib}", .libPaths())` : '.libPaths()';
+  const install = (pkgs, type) =>
+    `install.packages(${pkgs}, repos = r${type ? `, type = "${type}"` : ''}, quiet = TRUE, ` +
+    `dependencies = FALSE${libArg})`;
+  return [
+    ...(lib
+      ? [`Sys.setenv(R_LIBS_SITE = paste(unique(c("${lib}", .Library.site)), collapse = .Platform$path.sep))`]
+      : []),
+    `r <- c(${repoStr})`,
+    `have <- function() rownames(installed.packages(lib.loc = ${libs}))`,
+    `need <- unique(c("${safePkg}", tools::package_dependencies("${safePkg}", ` +
+      'db = available.packages(repos = r, type = "source"), ' +
+      'which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE)[[1L]]))',
+    `todo <- unique(c("${safePkg}", setdiff(need, have())))`,
+    'if (.Platform$pkgType != "source") { ' +
+      'options(install.packages.compile.from.source = "never"); ' +
+      'ready <- intersect(todo, rownames(available.packages(repos = r, type = "binary"))); ' +
+      `if (length(ready) > 0) ${install('ready', 'binary')}; ` +
+      'rest <- setdiff(todo, ready); ' +
+      `if (length(rest) > 0) ${install('rest', 'both')} ` +
+      `} else ${install('todo')}`,
+    `if (!("${safePkg}" %in% rownames(installed.packages(${checkLib}))) || ` +
+      'length(setdiff(need, have())) > 0) quit(status = 1)'
+  ].join('; ');
 }
 
 /**
@@ -240,7 +250,7 @@ function installR(packages, repos, rscript, libPath, onProgress) {
       const pkg = packages[completed];
       if (onProgress) onProgress(pkg, completed, total);
 
-      const rCode = rInstallCode(pkg, repos, libPath, process.platform);
+      const rCode = rInstallCode(pkg, repos, libPath);
 
       // Asynchronous, so the main process stays free while R installs.
       execFile(rscript, ['-e', rCode], {
