@@ -137,6 +137,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   needs <- r_package_needs(direct, db)
   missing <- setdiff(c(direct, names(needs)), db[, "Package"])
   table_unread <- FALSE
+  no_release_for <- NULL
 
   if (use_bioc && (length(missing) > 0 || length(configured_bioc) > 0)) {
     per_user <- identical(strategy, "system")
@@ -147,10 +148,21 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
         "i" = "Remove the setting, or build with a strategy that provides R, such as {.val bundled}."
       ), class = "shinyelectron_bioc_pin_system")
     }
-    pick <- bioc_release_for_app(bioc_version_map_safe(), if (!per_user) r_version, pin)
+    map <- bioc_version_map_safe()
+    r_short <- if (!per_user && !is.null(r_version)) format(package_version(r_version)[, 1:2])
+    pick <- if (is.null(pin) && length(configured_bioc) == 0) {
+      # Nothing says that the app uses Bioconductor, so an R it has no release
+      # for leaves the missing packages to the error below.
+      tryCatch(bioc_release_for_app(map, r_short),
+               shinyelectron_bioc_no_release = function(e) e)
+    } else {
+      bioc_release_for_app(map, r_short, pin)
+    }
 
     if (is.null(pick)) {
       table_unread <- TRUE
+    } else if (inherits(pick, "shinyelectron_bioc_no_release")) {
+      no_release_for <- r_short
     } else {
       urls <- unname(bioc_repo_urls(pick$release))
       bioc_index <- read_repo_indexes(urls)
@@ -215,9 +227,13 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   } else {
     "or build with the {.val bundled} strategy and list {cli::qty(n)}{?its/their} source{?s} under {.field dependencies.r.local_packages}"
   }
+  no_release <- if (!is.null(no_release_for)) {
+    "Bioconductor has no release for R {no_release_for}, so the export did not look for {cli::qty(n)}{?it/them} there."
+  }
   cli::cli_abort(c(
     "{cli::qty(n)}{?A package/Packages} the app uses {?is/are} not on {.field dependencies.r.repos}:",
     bullets,
+    "i" = no_release,
     "i" = paste0("Add a repository that has {cli::qty(n)}{?it/them} to {.field dependencies.r.repos}, such as an r-universe address, ", local_fix, "."),
     "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.r.packages}."
   ), class = "shinyelectron_r_packages_unavailable")
@@ -269,12 +285,12 @@ r_package_needs <- function(roots, db) {
 }
 
 # The Bioconductor release to look for an app's packages on: `pin` when set,
-# else the release for `r_version`, else the current release. Returns a list
-# with `release`, `status` (`NULL` for a pin) and `r_version`, the R it goes
-# with as "x.y", or `NULL` when `map` could not be read.
-bioc_release_for_app <- function(map, r_version = NULL, pin = NULL) {
+# else the release for `r_short`, the app's R as "x.y", else the current
+# release. Returns a list with `release`, `status` (`NULL` for a pin) and
+# `r_version`, the R it goes with as "x.y", or `NULL` when `map` could not be
+# read.
+bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
   if (is.null(map)) return(NULL)
-  r_short <- if (!is.null(r_version)) format(package_version(r_version)[, 1:2])
 
   if (!is.null(pin)) {
     pin_r <- bioc_release_r_version(pin, map)

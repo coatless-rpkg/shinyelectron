@@ -235,3 +235,31 @@ test_that("a package on a configured repository and Bioconductor comes from the 
   expect_equal(anyDuplicated(res$repos), 0L)
   expect_equal(res$missing, character(0))
 })
+
+test_that("an R without a Bioconductor release keeps the missing-package error", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg")
+  ))
+  local_fake_bioc(soft = "Biostrings")
+
+  # fake_map() has only a future row for R 4.8.
+  err <- expect_error(
+    check_r_packages_on_repos(c("ghpkg", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.8.0"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  expect_match(conditionMessage(err), "ghpkg", fixed = TRUE)
+  expect_match(conditionMessage(err), "R 4.8", fixed = TRUE)
+})
+
+test_that("a configured Bioconductor address on an R without a release stops", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc()
+
+  expect_error(
+    check_r_packages_on_repos("shiny", c(cran, "https://bioconductor.org/packages/3.24/bioc"),
+                              "bundled", r_version = "4.8.0"),
+    class = "shinyelectron_bioc_no_release"
+  )
+})
