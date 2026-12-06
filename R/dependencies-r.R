@@ -151,6 +151,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   missing <- setdiff(c(direct, names(needs)), db[, "Package"])
   table_unread <- FALSE
   no_release_for <- NULL
+  searched <- NULL
 
   # When no repository could be read, the build is most likely offline, so an
   # app that does not say it uses Bioconductor is not sent to look there.
@@ -172,6 +173,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     } else if (inherits(pick, "shinyelectron_bioc_no_release")) {
       no_release_for <- r_short
     } else {
+      searched <- pick
       urls <- unname(bioc_repo_urls(pick$release))
       bioc_index <- read_repo_indexes(urls)
       found <- intersect(missing, bioc_index$db[, "Package"])
@@ -215,36 +217,107 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
       sprintf("{.pkg {missing[[%1$d]]}}, needed by {.pkg {needed_by[[%1$d]]}}", seq_len(n)),
       rep("x", n)
     )
-    cli::cli_warn(c(
+    sources <- lapply(missing, r_package_source, lib.loc = lib.loc)
+    advice <- unlist(lapply(seq_len(n), function(i) {
+      r_package_advice(missing[[i]], sources[[i]], strategy, searched)
+    }), use.names = TRUE)
+    lines <- cli_lines(c(
       "{cli::qty(n)}{?A package/Packages} the app needs through other packages {?is/are} not on {.field dependencies.r.repos}:",
       bullets,
-      "i" = "The app may fail when it uses {cli::qty(n)}{?it/them}. Add a repository that has {?it/them} to {.field dependencies.r.repos}."
-    ), class = "shinyelectron_r_dependencies_unavailable")
+      "i" = "The app may fail when it uses {cli::qty(n)}{?it/them}.",
+      advice
+    ), r_repos_snippet(repos, sources))
+    rlang::warn(lines, class = "shinyelectron_r_dependencies_unavailable")
     return(invisible(result))
   }
 
   missing <- missing_direct
   n <- length(missing)
-  origins <- vapply(missing, r_package_origin, character(1), lib.loc = lib.loc)
+  sources <- lapply(missing, r_package_source, lib.loc = lib.loc)
   bullets <- stats::setNames(
-    sprintf("{.pkg {missing[[%1$d]]}}: {origins[[%1$d]]}", seq_len(n)),
+    sprintf("{.pkg {missing[[%1$d]]}}: {sources[[%1$d]]$label}", seq_len(n)),
     rep("x", n)
   )
-  local_fix <- if (identical(strategy, "bundled")) {
-    "or list {cli::qty(n)}{?its/their} source{?s} under {.field dependencies.r.local_packages}"
-  } else {
-    "or build with the {.val bundled} strategy and list {cli::qty(n)}{?its/their} source{?s} under {.field dependencies.r.local_packages}"
-  }
+  advice <- unlist(lapply(seq_len(n), function(i) {
+    r_package_advice(missing[[i]], sources[[i]], strategy, searched)
+  }), use.names = TRUE)
   no_release <- if (!is.null(no_release_for)) {
     "Bioconductor has no release for R {no_release_for}, so the export did not look for {cli::qty(n)}{?it/them} there."
   }
-  cli::cli_abort(c(
-    "{cli::qty(n)}{?A package/Packages} the app uses {?is/are} not on {.field dependencies.r.repos}:",
+  # A need of a local package is not something the app uses directly.
+  from_app <- intersect(missing, packages)
+  header <- if (length(from_app) == 0) {
+    "{cli::qty(n)}{?A package/Packages} needed by the local packages in {.field dependencies.r.local_packages} {?is/are} not on {.field dependencies.r.repos}:"
+  } else if (length(from_app) == n) {
+    "{cli::qty(n)}{?A package/Packages} the app uses {?is/are} not on {.field dependencies.r.repos}:"
+  } else {
+    "Packages the app and its local packages need are not on {.field dependencies.r.repos}:"
+  }
+  lines <- cli_lines(c(
+    header,
     bullets,
     "i" = no_release,
-    "i" = paste0("Add a repository that has {cli::qty(n)}{?it/them} to {.field dependencies.r.repos}, such as an r-universe address, ", local_fix, "."),
+    advice,
     "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.r.packages}."
-  ), class = "shinyelectron_r_packages_unavailable")
+  ), r_repos_snippet(repos, sources))
+  rlang::abort(lines, class = "shinyelectron_r_packages_unavailable")
+}
+
+# Format cli `bullets`, then `verbatim` lines under them with their spacing
+# kept, which cli's own wrapping would collapse, as one message. The warning
+# and abort above build their message here and not with cli_warn() and
+# cli_abort() for that reason.
+cli_lines <- function(bullets, verbatim = NULL, .envir = parent.frame()) {
+  lines <- cli::cli_fmt({
+    cli::cli_bullets(bullets, .envir = .envir)
+    if (!is.null(verbatim)) {
+      cli::cli_bullets(c("i" = "Lines to add to {.file _shinyelectron.yml}:"))
+      cli::cli_verbatim(verbatim)
+    }
+  })
+  paste(lines, collapse = "\n")
+}
+
+# The `_shinyelectron.yml` lines that add the repository addresses that the
+# installed copies of the packages came from (`sources`, from
+# r_package_source()) to the configured `repos`, or `NULL` when none did.
+r_repos_snippet <- function(repos, sources) {
+  urls <- unlist(lapply(sources, function(s) if (s$kind == "repository") s$url))
+  if (length(urls) == 0) return(NULL)
+  c("dependencies:", "  r:", "    repos:", paste0("      - ", unique(c(repos, urls))))
+}
+
+# What to do about `package`, which was not found, given `source` from
+# r_package_source(), the runtime `strategy` and `searched`, the Bioconductor
+# release the check looked on, or `NULL`. Returns a cli bullet named "i".
+r_package_advice <- function(package, source, strategy, searched = NULL) {
+  esc <- function(x) gsub("([{}])", "\\1\\1", x)
+  local_fix <- if (identical(strategy, "bundled")) {
+    "list its source under {.field dependencies.r.local_packages}"
+  } else {
+    "build with the {.val bundled} strategy and list its source under {.field dependencies.r.local_packages}"
+  }
+  pkg <- paste0("{.pkg ", esc(package), "}")
+
+  text <- switch(source$kind,
+    repository = paste0(
+      pkg, " is installed here from ", esc(source$url), ". Add that address to {.field dependencies.r.repos}, as in the lines below."
+    ),
+    bioconductor = if (is.null(searched)) {
+      paste0(pkg, " is installed here from Bioconductor, which the export did not search. Add a Bioconductor repository to {.field dependencies.r.repos}, or ", local_fix, ".")
+    } else {
+      paste0(pkg, " is installed here from ", esc(source$release), ", but the export searched Bioconductor ", searched$release,
+             ", the release for R ", searched$r_version, ", and did not find it. Update it here, or set {.field dependencies.r.version} to an R version whose Bioconductor release has it.")
+    },
+    github = , gitlab = , bitbucket = {
+      path <- sub("^https://[^/]+/", "", source$url)
+      owner <- sub("/.*", "", path)
+      paste0(pkg, " is installed here from ", esc(path), ". If ", esc(owner), " has an r-universe, add its address (https://", esc(owner),
+             ".r-universe.dev) to {.field dependencies.r.repos}. Otherwise ", local_fix, ".")
+    },
+    paste0("Add a repository that has ", pkg, " to {.field dependencies.r.repos}, such as an r-universe address, or ", local_fix, ".")
+  )
+  stats::setNames(text, "i")
 }
 
 # Read the source index of each of `repos`, without R's filters for the build
@@ -367,20 +440,45 @@ tell_bioc_release <- function(pick, found, old, per_user) {
 #'
 #' @param package Character. A package name.
 #' @param lib.loc Character vector or `NULL`. Libraries to look in.
-#' @return A phrase such as `"installed here from GitHub (user/repo)"`.
+#' @return A list with `kind` (`"repository"`, `"bioconductor"`, `"github"`,
+#'   `"gitlab"`, `"bitbucket"`, `"git"`, `"cran"`, `"local"` or `"none"`),
+#'   `url` (the address of a repository or source, or `NULL`), `label` (a
+#'   phrase such as `"installed here from GitHub (user/repo)"`) and, for
+#'   `"bioconductor"`, `release` (such as `"Bioconductor 3.23"`).
 #' @keywords internal
-r_package_origin <- function(package, lib.loc = NULL) {
+r_package_source <- function(package, lib.loc = NULL) {
+  from <- function(kind, url, label, ...) {
+    list(kind = kind, url = url, label = label, ...)
+  }
+  local <- from("local", NULL, "installed here from a local source")
   desc <- suppressWarnings(utils::packageDescription(package, lib.loc = lib.loc))
-  if (!inherits(desc, "packageDescription")) return("not installed here")
+  if (!inherits(desc, "packageDescription")) {
+    return(from("none", NULL, "not installed here"))
+  }
 
   type <- tolower(desc$RemoteType %||% "")
   hosts <- c(github = "GitHub", gitlab = "GitLab", bitbucket = "Bitbucket")
   if (type %in% names(hosts) && !is.null(desc$RemoteUsername) && !is.null(desc$RemoteRepo)) {
-    return(sprintf("installed here from %s (%s/%s)", hosts[[type]],
-                   desc$RemoteUsername, desc$RemoteRepo))
+    path <- paste0(desc$RemoteUsername, "/", desc$RemoteRepo)
+    return(from(type, paste0("https://", tolower(hosts[[type]]), ".", if (type == "bitbucket") "org" else "com", "/", path),
+                sprintf("installed here from %s (%s)", hosts[[type]], path)))
   }
-  if (type == "local") return("installed here from a local source")
-  if (!is.null(desc$RemoteUrl)) return(paste("installed here from", desc$RemoteUrl))
-  if (!is.null(desc$Repository)) return(paste("installed here from", desc$Repository))
-  "installed here from a local source"
+  if (type == "local") return(local)
+  if (!is.null(desc$RemoteUrl)) {
+    return(from("git", desc$RemoteUrl, paste("installed here from", desc$RemoteUrl)))
+  }
+  repository <- desc$Repository
+  if (is.null(repository)) return(local)
+  label <- paste("installed here from", repository)
+  if (grepl("^(https?|file)://", repository)) return(from("repository", repository, label))
+  if (grepl("^Bioconductor", repository)) {
+    return(from("bioconductor", NULL, label, release = repository))
+  }
+  if (identical(repository, "CRAN")) return(from("cran", NULL, label))
+  from("local", NULL, label)
+}
+
+# The phrase for where the installed copy of `package` came from.
+r_package_origin <- function(package, lib.loc = NULL) {
+  r_package_source(package, lib.loc)$label
 }
