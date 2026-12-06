@@ -721,8 +721,13 @@ test_that("system dependency file carries the Bioconductor release table", {
   expect_equal(parsed$bioconductor$release_at_build, "3.24")
   releases <- vapply(parsed$bioconductor$releases, function(r) r$release, character(1))
   expect_true("3.24" %in% releases)
-  expect_false("3.25" %in% releases[vapply(parsed$bioconductor$releases,
-                                           function(r) r$status == "future", logical(1))])
+  statuses <- vapply(parsed$bioconductor$releases, function(r) r$status, character(1))
+  r_versions <- vapply(parsed$bioconductor$releases, function(r) r$r_version, character(1))
+  # fake_map() has a future row (R 4.8) and releases for R 4.5 and newer.
+  expect_false("future" %in% statuses)
+  expect_false("4.8" %in% r_versions)
+  expect_equal(r_versions, c("4.5", "4.6", "4.6", "4.7"))
+  expect_equal(releases, c("3.22", "3.23", "3.24", "3.25"))
   expect_false(any(grepl("bioconductor", unlist(parsed$repos), ignore.case = TRUE)))
 })
 
@@ -736,4 +741,23 @@ test_that("a fixed-R dependency file has no bioconductor field", {
     parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
     expect_null(parsed$bioconductor)
   }
+})
+
+test_that("a system dependency file warns when the release table could not be read", {
+  local_mocked_bindings(
+    query_sysreqs = function(...) character(0),
+    bioc_version_map_safe = function() NULL
+  )
+
+  w <- expect_warning(
+    manifest <- generate_dependency_manifest(
+      c("Biostrings"), "r", repos = list("https://cloud.r-project.org"),
+      bioconductor = list(release = "3.24", per_user = TRUE)
+    ),
+    class = "shinyelectron_bioc_table_unread"
+  )
+  expect_match(cli::ansi_strip(conditionMessage(w)), "first starts", fixed = TRUE)
+
+  parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+  expect_equal(length(parsed$bioconductor$releases), 0)
 })

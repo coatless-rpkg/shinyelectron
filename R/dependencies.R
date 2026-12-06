@@ -127,6 +127,12 @@ generate_dependency_manifest <- function(packages, language,
 
   if (language == "r" && isTRUE(bioconductor$per_user)) {
     releases <- bioc_release_table()
+    if (is.null(releases)) {
+      cli::cli_warn(c(
+        "Could not read Bioconductor's release table, so the dependency file lists no Bioconductor releases.",
+        "i" = "Each user's R needs the table to choose its Bioconductor release when the app first starts. Build again with a network connection."
+      ), class = "shinyelectron_bioc_table_unread")
+    }
     manifest$bioconductor <- list(
       per_user = TRUE,
       release_at_build = bioconductor$release,
