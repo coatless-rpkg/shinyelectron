@@ -296,11 +296,18 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     } else {
       ""
     }
+    # install.packages() only warns when a package does not install, and R
+    # still exits with status 0, so the build would make an image the app
+    # cannot start from, and every launch would reuse it. The code ends by
+    # quitting with status 1, naming the packages that are not installed,
+    # which fails the build.
+    pkg_vector <- paste0("c(", paste0("'", pkgs, "'", collapse = ", "), ")")
     r_line <- paste0(
       if (any(is_bioc)) "RUN . /etc/os-release && " else "RUN ",
-      "R -e \"install.packages(c(",
-      paste0("'", pkgs, "'", collapse = ", "),
-      ")", repos_arg, ")\""
+      "R -e \"install.packages(", pkg_vector, repos_arg, "); ",
+      "missing <- setdiff(", pkg_vector, ", rownames(installed.packages())); ",
+      "if (length(missing)) { message('Packages that did not install: ', ",
+      "paste(missing, collapse = ', ')); quit(save = 'no', status = 1) }\""
     )
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific R packages", r_line)
 

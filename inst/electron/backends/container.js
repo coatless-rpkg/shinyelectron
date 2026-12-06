@@ -247,10 +247,28 @@ class ContainerBackend extends EventEmitter {
   }
 
   /**
+   * Whether a local image has this name.
+   * @param {string} image - Image reference.
+   * @param {object} env - Environment with the engine host set.
+   * @returns {boolean}
+   */
+  imageExists(image, env) {
+    try {
+      execFileSync(this.containerEngine, ['image', 'inspect', image],
+        { stdio: 'ignore', env, timeout: 10000 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Ensure the container image is available locally.
    * An app with an embedded Dockerfile reuses its local image only when the
-   * image was built from that Dockerfile, and builds it otherwise. A
-   * configured image is pulled, or used from the local copy.
+   * image was built from that Dockerfile, and builds it otherwise. When that
+   * build fails, as offline, an image of the same name built before is used,
+   * with a warning. A configured image is pulled, or used from the local
+   * copy.
    * @param {string} image - Full image reference (name:tag).
    * @param {object} config - Backend configuration.
    * @param {function} [isSuperseded] - Returns true once the start that needs
@@ -275,17 +293,14 @@ class ContainerBackend extends EventEmitter {
         return;
       } catch (err) {
         // Pull failed (offline?); fall back to a local copy if one exists.
-        try {
-          execFileSync(this.containerEngine, ['image', 'inspect', image],
-            { stdio: 'ignore', env, timeout: 10000 });
+        if (this.imageExists(image, env)) {
           logDebug(`Pull failed but image ${image} exists locally; using local copy`);
           return;
-        } catch {
-          throw new Error(
-            `Failed to pull container image.\n\nImage: ${image}\n` +
-            `Platform: ${arch}\nError: ${err.message}`
-          );
         }
+        throw new Error(
+          `Failed to pull container image.\n\nImage: ${image}\n` +
+          `Platform: ${arch}\nError: ${err.message}`
+        );
       }
     }
 
@@ -308,17 +323,9 @@ class ContainerBackend extends EventEmitter {
         return;
       }
       if (builtFrom) logDebug(`Image ${image} was built from another Dockerfile; rebuilding`);
-    } else {
-      // Check if image exists locally
-      try {
-        execFileSync(this.containerEngine, ['image', 'inspect', image], {
-          stdio: 'ignore', env, timeout: 10000
-        });
-        logDebug(`Image ${image} found locally`);
-        return;
-      } catch {
-        // Image not found locally
-      }
+    } else if (this.imageExists(image, env)) {
+      logDebug(`Image ${image} found locally`);
+      return;
     }
 
     if (buildsOwnImage) {
@@ -344,7 +351,7 @@ class ContainerBackend extends EventEmitter {
 
       // Use spawn (not execFileSync) so the event loop stays alive and
       // status events reach the lifecycle page during the build
-      await new Promise((resolve, reject) => {
+      const built = new Promise((resolve, reject) => {
         const buildProc = spawn(this.containerEngine, buildArgs, {
           stdio: ['ignore', 'pipe', 'pipe'], env
         });
@@ -390,6 +397,15 @@ class ContainerBackend extends EventEmitter {
           reject(new Error(`Failed to run docker build: ${err.message}`));
         });
       });
+      try {
+        await built;
+      } catch (err) {
+        // A failed build leaves the image built before under its name, as
+        // when the rebuild for an update cannot reach the network. That image
+        // may lack packages the update added, but often still runs the app.
+        if (!this.imageExists(image, env)) throw err;
+        console.warn(`Could not build container image ${image} again, so using the image built before.\n${err.message}`);
+      }
     } else if (config?.container_image) {
       this.emit('status', {
         phase: 'downloading_runtime',

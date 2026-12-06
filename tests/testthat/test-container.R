@@ -313,6 +313,43 @@ test_that("the image installs Bioconductor packages from their repositories", {
   ))
 })
 
+test_that("the image build fails, naming the packages, when a package did not install", {
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  out <- local_bake_inputs(c("shiny", "Biostrings"), c("https://cloud.r-project.org", bioc_3_24))
+
+  bake_dockerfile_dependencies(out, fs::path(out, "dockerfiles"))
+
+  run <- grep("install.packages", readLines(fs::path(out, "dockerfiles", "Dockerfile")),
+              value = TRUE, fixed = TRUE)
+  code <- sub('^RUN (\\. /etc/os-release && )?R -e "(.*)"$', "\\2", run)
+  # The shell expands ${VERSION_CODENAME} in the double-quoted R code, and
+  # would end it or expand anything else at a quote, a dollar or a backtick.
+  expect_no_match(gsub("${VERSION_CODENAME}", "", code, fixed = TRUE), '["$`]')
+
+  # Run the R code with `installed` in the library; returns the status it
+  # quits with, or 0 when it ends.
+  run_code <- function(installed) {
+    env <- new.env(parent = baseenv())
+    env$install.packages <- function(...) invisible()
+    env$installed.packages <- function(...) {
+      matrix(installed, ncol = 1, dimnames = list(installed, "Package"))
+    }
+    env$quit <- function(save = "default", status = 0, ...) {
+      rlang::abort("R quit", class = "fake_quit", status = status)
+    }
+    tryCatch({
+      for (expr in parse(text = code)) eval(expr, env)
+      0
+    }, fake_quit = function(cnd) cnd$status)
+  }
+
+  expect_silent(status <- run_code(c("shiny", "Biostrings", "BiocGenerics")))
+  expect_equal(status, 0)
+  expect_message(status <- run_code("shiny"), "Packages that did not install: Biostrings",
+                 fixed = TRUE)
+  expect_equal(status, 1)
+})
+
 test_that("query_sysreqs asks Bioconductor for its packages and CRAN for the CRAN packages they need", {
   local_fake_bioc(soft = c("rtracklayer", "Rsamtools"),
                   fields = c(rtracklayer = "Imports: Rsamtools, XML"))

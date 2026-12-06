@@ -62,6 +62,13 @@
 * `container` apps without `container.image` now build their image again when
   an update changes the app's packages.
 
+* `container` apps without `container.image` now start from the image they
+  built before, with a warning in the log, when building it again fails, for
+  example offline.
+
+* A `container` app's image now fails to build when a package does not
+  install, naming the package, instead of the app failing to start from it.
+
 * `container` images now install Bioconductor packages from Posit Package
   Manager's ready-made Linux builds, with the system libraries they need.
 
