@@ -154,7 +154,7 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
     r_version <- if (identical(runtime_strategy, "system")) {
       NULL
     } else {
-      config_deps$r$version %||% resolve_runtime_version("r", config)
+      resolve_runtime_version("r", config)
     }
     checked <- check_r_packages_on_repos(
       setdiff(merged$packages, local_names), merged$repos, runtime_strategy,

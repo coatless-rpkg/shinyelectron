@@ -633,6 +633,23 @@ test_that("app_check resolves the R version itself for a bundled app", {
   expect_equal(mockery::mock_args(check)[[1]]$r_version, "4.6.2")
 })
 
+test_that("resolve_app_dependencies turns a latest R version into a real one for the check", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(version = "latest", repos = list("https://cloud.r-project.org"))
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$r_version, "4.6.2")
+})
+
 test_that("resolve_app_dependencies gives the system strategy no R version", {
   skip_if_not_installed("renv")
   tmpdir <- withr::local_tempdir()
