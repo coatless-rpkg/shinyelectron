@@ -215,16 +215,19 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       # The environment also names the bundled library as the site library,
       # which the portable R keeps on the library path of the processes that
       # build and load-test a source package, so its dependencies are found.
+      # The whole tree installs in one call, which for Bioconductor packages
+      # built from source can take a long time.
       install_wd <- tempfile("shinyelectron-r-install-")
       dir.create(install_wd)
       on.exit(unlink(install_wd, recursive = TRUE), add = TRUE)
+      install_timeout <- 1800
       result <- processx::run(
         bundled_rscript, c("-e", r_code),
         wd = install_wd,
         env = portable_r_env(lib = gsub("\\\\", "/", lib_path)),
         error_on_status = FALSE,
         echo = verbose,
-        timeout = 600
+        timeout = install_timeout
       )
 
       # Verify every requested package and dependency is present in the
@@ -237,7 +240,11 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       if (length(missing_pkgs) > 0) {
         cli::cli_abort(c(
           "Failed to install bundled R packages: {paste(missing_pkgs, collapse = ', ')}",
-          "i" = "install.packages exit code: {result$status}",
+          if (isTRUE(result$timeout)) {
+            c("x" = "The package install did not finish within {local_r_duration(install_timeout)}.")
+          } else {
+            c("i" = "install.packages exit code: {result$status}")
+          },
           "x" = "stderr: {trimws(result$stderr %||% '')}"
         ))
       }

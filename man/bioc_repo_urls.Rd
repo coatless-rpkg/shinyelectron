@@ -13,6 +13,9 @@ bioc_repo_urls(release)
 A named character vector with \code{BioCsoft}, \code{BioCann} and \code{BioCexp}.
 }
 \description{
-Repository addresses for a Bioconductor release
+Always on bioconductor.org, as the apps' first-launch installer builds
+them, and never on a mirror set on the build machine with
+\code{options(BioC_mirror)} or \code{R_BIOC_MIRROR}. The addresses go to the users,
+and \code{\link[=is_bioc_repo_url]{is_bioc_repo_url()}} recognises Bioconductor by them.
 }
 \keyword{internal}

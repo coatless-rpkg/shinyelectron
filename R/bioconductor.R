@@ -90,12 +90,21 @@ bioc_current_release <- function(map = bioc_version_map_safe()) {
 
 #' Repository addresses for a Bioconductor release
 #'
+#' Always on bioconductor.org, as the apps' first-launch installer builds
+#' them, and never on a mirror set on the build machine with
+#' `options(BioC_mirror)` or `R_BIOC_MIRROR`. The addresses go to the users,
+#' and [is_bioc_repo_url()] recognises Bioconductor by them.
+#'
 #' @param release Bioconductor release, such as "3.24".
 #' @return A named character vector with `BioCsoft`, `BioCann` and `BioCexp`.
 #' @keywords internal
 bioc_repo_urls <- function(release) {
-  repos <- pkgcache::bioc_repos(release)
-  repos[c("BioCsoft", "BioCann", "BioCexp")]
+  base <- paste0("https://bioconductor.org/packages/", release)
+  c(
+    BioCsoft = paste0(base, "/bioc"),
+    BioCann = paste0(base, "/data/annotation"),
+    BioCexp = paste0(base, "/data/experiment")
+  )
 }
 
 bioc_repo_pattern <- "^https?://(www\\.)?bioconductor\\.org/packages/([0-9]+\\.[0-9]+)/"

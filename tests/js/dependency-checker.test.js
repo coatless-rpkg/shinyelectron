@@ -477,3 +477,19 @@ test('waitForInstall waits for the install running into a library', async (t) =>
     fs.rmSync(lib, { recursive: true, force: true });
   }
 });
+
+test('installR says when a package did not finish installing within 30 minutes', async (t) => {
+  const stub = stubInstalls(t);
+  const done = installR(['DESeq2', 'airway'], repos, 'Rscript', null, null);
+  await until(() => stub.calls.length === 1);
+  assert.strictEqual(stub.calls[0].options.timeout, 30 * 60 * 1000);
+
+  // execFile stops R when the time runs out, and says so.
+  const err = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM', code: null });
+  stub.calls[0].finish(err);
+  const result = await done;
+
+  assert.strictEqual(result.success, false);
+  assert.match(result.error, /^The install of DESeq2 did not finish within 30 minutes\./);
+  assert.strictEqual(stub.calls.length, 1);
+});

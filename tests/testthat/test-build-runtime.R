@@ -112,6 +112,42 @@ test_that("embed_r_runtime names a dependency that did not arrive", {
   )
 })
 
+test_that("embed_r_runtime allows 30 minutes for the packages and says when they did not finish", {
+  skip_if_not_installed("mockery")
+  out <- withr::local_tempdir()
+
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(version, platform, arch, verbose) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "library"), recurse = TRUE)
+    fs::dir_create(fs::path(dst, "bin"))
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(version, platform, arch) fs::path(out, "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies",
+                function(packages, db, which, recursive) list(shiny = character(0)))
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  # processx::run() stops R when the time runs out, and says so.
+  run_rec <- mockery::mock(list(status = NA_integer_, stdout = "", stderr = "", timeout = TRUE))
+  mockery::stub(embed_r_runtime, "processx::run", run_rec)
+
+  err <- expect_error(
+    embed_r_runtime(
+      output_dir = out, packages = "shiny",
+      repos = c(CRAN = "https://cloud.r-project.org"),
+      version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
+    ),
+    "The package install did not finish within 30 minutes",
+    fixed = TRUE
+  )
+  expect_no_match(conditionMessage(err), "exit code")
+  expect_equal(mockery::mock_args(run_rec)[[1]]$timeout, 1800)
+})
+
 test_that("embed_r_runtime counts the bundled R's own packages as installed", {
   skip_if_not_installed("mockery")
   out <- withr::local_tempdir()

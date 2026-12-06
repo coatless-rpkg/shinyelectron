@@ -29,6 +29,19 @@ test_that("bioc_repo_urls gives the software, annotation and experiment reposito
   expect_equal(unname(urls[["BioCann"]]), "https://bioconductor.org/packages/3.24/data/annotation")
 })
 
+test_that("bioc_repo_urls gives bioconductor.org addresses whatever mirror is set", {
+  mirror <- "https://mirrors.example.org/bioconductor"
+  withr::local_options(BioC_mirror = mirror)
+  withr::local_envvar(R_BIOC_MIRROR = mirror)
+  urls <- bioc_repo_urls("3.24")
+  expect_equal(urls, c(
+    BioCsoft = "https://bioconductor.org/packages/3.24/bioc",
+    BioCann = "https://bioconductor.org/packages/3.24/data/annotation",
+    BioCexp = "https://bioconductor.org/packages/3.24/data/experiment"
+  ))
+  expect_true(all(is_bioc_repo_url(urls)))
+})
+
 test_that("bioc_release_table keeps R 4.4 and newer", {
   tab <- bioc_release_table(fake_map(), min_r = "4.6")
   expect_equal(vapply(tab, `[[`, "", "release"), c("3.23", "3.24", "3.25"))

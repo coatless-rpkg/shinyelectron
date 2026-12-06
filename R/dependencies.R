@@ -183,11 +183,13 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
     }
     local_names <- local_r_package_names(local_packages)
     # The Bioconductor release goes with the app's R. The system strategy
-    # leaves R to each user, so it has no version to give.
+    # leaves R to each user, so it has no version to give. Finding the newest
+    # R needs the network, so the check asks for the version only when it
+    # looks on Bioconductor.
     r_version <- if (identical(runtime_strategy, "system")) {
       NULL
     } else {
-      resolve_runtime_version("r", config)
+      function() resolve_runtime_version("r", config)
     }
     checked <- check_r_packages_on_repos(
       setdiff(merged$packages, local_names), merged$repos, runtime_strategy,

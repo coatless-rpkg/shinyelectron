@@ -30,6 +30,24 @@ test_that("a missing package found on Bioconductor adds its three repositories a
   expect_equal(res$missing, character(0))
 })
 
+test_that("an R version given as a function is asked for only by the Bioconductor lookup", {
+  skip_if_not_installed("mockery")
+  cran <- local_cran_repo("shiny")
+  version <- mockery::mock("4.5.1", cycle = TRUE)
+
+  expect_silent(check_r_packages_on_repos("shiny", cran, "bundled", r_version = version))
+  mockery::expect_called(version, 0)
+
+  local_fake_bioc(soft = "Biostrings")
+  expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                     r_version = version),
+    "Bioconductor 3.22, the release for R 4.5"
+  )
+  mockery::expect_called(version, 1)
+  expect_equal(res$bioconductor$release, "3.22")
+})
+
 test_that("a CRAN package's Bioconductor dependency triggers the lookup", {
   cran <- local_cran_repo(c("shiny", "WGCNA"), fields = c(WGCNA = "Imports: impute"))
   bioc <- local_fake_bioc(soft = "impute")

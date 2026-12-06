@@ -55,6 +55,9 @@
 * `bundled` builds now stop when any package the app needs did not install,
   not only the app's own packages.
 
+* `bundled` builds now allow 30 minutes, up from 10, for installing the app's
+  packages, and say so when that time runs out.
+
 * `container` apps without `container.image` now build an image of their own,
   named after the app's slug, instead of sharing `shinyelectron/r-shiny` or
   `shinyelectron/py-shiny` with every app on the same R or Python version.

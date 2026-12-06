@@ -610,7 +610,7 @@ test_that("resolve_app_dependencies passes the app's R version and the setting t
 
   mockery::expect_called(check, 1)
   args <- mockery::mock_args(check)[[1]]
-  expect_equal(args$r_version, "4.6.2")
+  expect_equal(args$r_version(), "4.6.2")
   expect_equal(args$bioconductor, "3.24")
   expect_equal(result$repos, "x")
   expect_null(result$bioconductor)
@@ -630,7 +630,7 @@ test_that("app_check resolves the R version itself for a bundled app", {
   ))
   resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
 
-  expect_equal(mockery::mock_args(check)[[1]]$r_version, "4.6.2")
+  expect_equal(mockery::mock_args(check)[[1]]$r_version(), "4.6.2")
 })
 
 test_that("resolve_app_dependencies turns a latest R version into a real one for the check", {
@@ -647,7 +647,24 @@ test_that("resolve_app_dependencies turns a latest R version into a real one for
   ))
   resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
 
-  expect_equal(mockery::mock_args(check)[[1]]$r_version, "4.6.2")
+  expect_equal(mockery::mock_args(check)[[1]]$r_version(), "4.6.2")
+})
+
+test_that("resolve_app_dependencies looks up no R version for a CRAN-only app", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  cran <- local_cran_repo(c("shiny", "htmltools"), fields = c(shiny = "Imports: htmltools"))
+  lookup <- mockery::mock(stop("looked up the newest R"), cycle = TRUE)
+  local_mocked_bindings(resolve_runtime_version = lookup)
+
+  config <- list(dependencies = list(auto_detect = TRUE, r = list(repos = list(cran))))
+  for (strategy in c("bundled", "auto-download", "container")) {
+    result <- resolve_app_dependencies(tmpdir, "r-shiny", strategy, config)
+    expect_equal(result$repos, cran)
+  }
+
+  mockery::expect_called(lookup, 0)
 })
 
 test_that("resolve_app_dependencies gives the system strategy no R version", {

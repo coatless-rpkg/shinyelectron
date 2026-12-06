@@ -247,6 +247,9 @@ function rInstallCode(pkg, repos, libPath) {
   ].join('; ');
 }
 
+// How long R may take to install one package and everything it needs.
+const INSTALL_TIMEOUT_MS = 30 * 60 * 1000;
+
 // The installs into each library, by libraryKey(): the promise that settles
 // when the last one queued ends. See installR().
 const libraryInstalls = new Map();
@@ -330,14 +333,20 @@ function installEach(packages, repos, rscript, libPath, onProgress, isCancelled)
 
       // Asynchronous, so the main process stays free while R installs.
       childProcess.execFile(rscript, ['-e', rCode], {
-        timeout: 1800000,
+        timeout: INSTALL_TIMEOUT_MS,
         maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8'
       }, (err, stdout, stderr) => {
         if (err) {
+          const said = lastLines(`${stderr || ''}\n${stdout || ''}`, 15);
+          // Node stops R when the time runs out, and when R writes more
+          // than maxBuffer.
+          const timedOut = err.killed && err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
           resolve({
             success: false,
-            error: `Failed to install ${pkg}:\n${lastLines(`${stderr || ''}\n${stdout || ''}`, 15) || err.message}`
+            error: timedOut
+              ? `The install of ${pkg} did not finish within ${INSTALL_TIMEOUT_MS / 60000} minutes.${said ? `\n${said}` : ''}`
+              : `Failed to install ${pkg}:\n${said || err.message}`
           });
           return;
         }

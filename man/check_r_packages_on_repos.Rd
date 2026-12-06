@@ -26,9 +26,11 @@ the Bioconductor release.}
 \item{lib.loc}{Character vector or \code{NULL}. Libraries to look in for the
 installed copy of a missing package.}
 
-\item{r_version}{Character or \code{NULL}. The app's R version, such as
-\code{"4.6.2"}, which chooses the Bioconductor release. Ignored for
-\code{"system"}. When \code{NULL}, the current release is used.}
+\item{r_version}{Character, a function that returns one, or \code{NULL}. The
+app's R version, such as \code{"4.6.2"}, which chooses the Bioconductor
+release. A function is called only when the check looks on Bioconductor,
+so finding the newest R, which needs the network, waits until then.
+Ignored for \code{"system"}. When \code{NULL}, the current release is used.}
 
 \item{bioconductor}{\code{NULL} or \code{TRUE} to look for missing packages on
 Bioconductor, \code{FALSE} not to, or a release such as \code{"3.24"} to look on

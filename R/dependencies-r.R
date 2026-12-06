@@ -106,9 +106,11 @@ merge_r_dependencies <- function(detected, config_deps) {
 #'   the Bioconductor release.
 #' @param lib.loc Character vector or `NULL`. Libraries to look in for the
 #'   installed copy of a missing package.
-#' @param r_version Character or `NULL`. The app's R version, such as
-#'   `"4.6.2"`, which chooses the Bioconductor release. Ignored for
-#'   `"system"`. When `NULL`, the current release is used.
+#' @param r_version Character, a function that returns one, or `NULL`. The
+#'   app's R version, such as `"4.6.2"`, which chooses the Bioconductor
+#'   release. A function is called only when the check looks on Bioconductor,
+#'   so finding the newest R, which needs the network, waits until then.
+#'   Ignored for `"system"`. When `NULL`, the current release is used.
 #' @param bioconductor `NULL` or `TRUE` to look for missing packages on
 #'   Bioconductor, `FALSE` not to, or a release such as `"3.24"` to look on
 #'   that release.
@@ -158,6 +160,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   offline <- length(unread) > 0 && length(unread) == length(other)
   if (length(configured_bioc) > 0 || (use_bioc && length(missing) > 0 && !(automatic && offline))) {
     map <- bioc_version_map_safe()
+    if (!per_user && is.function(r_version)) r_version <- r_version()
     r_short <- if (!per_user && !is.null(r_version)) format(package_version(r_version)[, 1:2])
     pick <- if (automatic) {
       # Nothing says that the app uses Bioconductor, so an R it has no release
