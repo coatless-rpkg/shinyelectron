@@ -34,9 +34,11 @@ function runR(code, options = {}) {
  * @param {string} [options.app_type] - App type: 'r-shiny' or 'py-shiny' (default: 'r-shiny').
  * @param {string} [options.runtime_strategy] - Runtime strategy: 'system', 'bundled',
  *   'auto-download', 'container', or 'shinylive' (default: 'system').
+ * @param {number} [options.timeout] - Milliseconds the build may take
+ *   (default: 600000, ten minutes).
  * @returns {string} Path to the electron-app directory.
  */
-function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
+function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy, timeout = 600000 }) {
   // Clean previous build
   if (fs.existsSync(destdir)) {
     fs.rmSync(destdir, { recursive: true });
@@ -58,7 +60,7 @@ function buildApp({ appdir, destdir, app_type = 'r-shiny', runtime_strategy }) {
     )
   `;
 
-  runR(rCode, { timeout: 600000 });
+  runR(rCode, { timeout });
 
   return path.join(destdir, 'electron-app');
 }

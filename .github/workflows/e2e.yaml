@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'inst/electron/**'
+      - 'inst/demos/demo-bioc/**'
       - 'e2e-tests/**'
       - 'tests/js/**'
       - '.github/workflows/e2e.yaml'
@@ -76,6 +77,54 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.os }}
+          path: |
+            e2e-tests/test-results
+            e2e-tests/playwright-report
+          if-no-files-found: ignore
+
+  # The Bioconductor apps: the sequence tool under bundled, auto-download and
+  # system, and the expression explorer under bundled. Each build or first
+  # launch installs Bioconductor packages from the network, so this spec
+  # takes about as long as all the specs above together. It has a job of its
+  # own, so neither job comes near the 90-minute limit.
+  bioconductor:
+    runs-on: windows-latest
+    name: Bioconductor apps (windows-latest)
+    timeout-minutes: 90
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::devtools, any::shiny, any::shinylive
+          needs: check
+
+      - name: Install the end-to-end dependencies
+        working-directory: e2e-tests
+        run: npm ci
+
+      - name: Run the Bioconductor spec
+        working-directory: e2e-tests
+        run: npx playwright test bioconductor --workers=1
+
+      - name: Keep the failure reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results-bioconductor
           path: |
             e2e-tests/test-results
             e2e-tests/playwright-report
