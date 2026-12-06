@@ -19,6 +19,9 @@
 * New `dependencies.r.bioconductor` sets the Bioconductor release, such as
   `"3.24"`, or turns the Bioconductor lookup off with `false`.
 
+* `app_check()` now fails an app on the Bioconductor errors that stop
+  `export()`, such as a pinned release that does not go with the app's R.
+
 * `export()` and `app_check()` now also check the packages that the app's
   packages need, and warn about one that is not on the repositories, naming
   the package that needs it.
@@ -34,28 +37,38 @@
   package that is older than another package needs.
 
 * At first launch, `auto-download` and `system` apps now install a package
-  from source when it has no ready-made build, and work with an R that
+  from source when it has no ready-made build.
+
+* At first launch, `auto-download` and `system` apps now work with an R that
   installs only from source, such as Homebrew's R on macOS.
 
 * At first launch, a package that does not install or load now stops the
   install with R's own error text, instead of the app failing when it opens.
 
 * `bundled` builds now install a package from source when it has no
-  ready-made build, and stop when any package the app needs did not install,
+  ready-made build.
+
+* `bundled` builds now stop when any package the app needs did not install,
   not only the app's own packages.
 
 * `container` apps without `container.image` now build an image of their own,
   named after the app's slug, instead of sharing `shinyelectron/r-shiny` or
-  `shinyelectron/py-shiny` with every app on the same R or Python version, and
-  build it again when an update changes the app's packages.
+  `shinyelectron/py-shiny` with every app on the same R or Python version.
+
+* `container` apps without `container.image` now build their image again when
+  an update changes the app's packages.
 
 * `container` images now install Bioconductor packages from Posit Package
   Manager's ready-made Linux builds, with the system libraries they need.
 
 * A suite's `container` image now installs the packages of all its container
-  apps. Before, an R suite's image held only shiny. `export()` warns when the
-  container apps mix R and Python, since the image holds one language, or list
-  one Python package with different requirements.
+  apps. Before, an R suite's image held only shiny.
+
+* `export()` now warns when a suite's container apps mix R and Python, naming
+  the apps that cannot start from the suite's image.
+
+* `export()` now warns when a suite's Python container apps list one package
+  with different requirements.
 
 # shinyelectron 0.3.0
 
