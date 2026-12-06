@@ -1,0 +1,237 @@
+# The repository check follows each package's dependencies and, when packages
+# are missing, adds the Bioconductor release that goes with the app's R.
+
+test_that("a CRAN-only app never reads the Bioconductor release table", {
+  skip_if_not_installed("mockery")
+  cran <- local_cran_repo(c("shiny", "htmltools"), fields = c(shiny = "Imports: htmltools"))
+  map <- mockery::mock()
+  local_mocked_bindings(bioc_version_map_safe = map)
+
+  expect_silent(
+    res <- check_r_packages_on_repos("shiny", cran, "bundled", r_version = "4.6.2")
+  )
+
+  mockery::expect_called(map, 0)
+  expect_equal(res, list(repos = cran, bioconductor = NULL, missing = character(0)))
+})
+
+test_that("a missing package found on Bioconductor adds its three repositories after the configured ones", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc(soft = "Biostrings")
+
+  expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                     r_version = "4.6.2"),
+    "Bioconductor 3.24"
+  )
+
+  expect_equal(res$repos, c(cran, unname(bioc)))
+  expect_equal(res$bioconductor, list(release = "3.24", per_user = FALSE))
+  expect_equal(res$missing, character(0))
+})
+
+test_that("a CRAN package's Bioconductor dependency triggers the lookup", {
+  cran <- local_cran_repo(c("shiny", "WGCNA"), fields = c(WGCNA = "Imports: impute"))
+  bioc <- local_fake_bioc(soft = "impute")
+
+  expect_message(
+    res <- check_r_packages_on_repos("WGCNA", cran, "bundled", r_version = "4.6.2"),
+    "impute"
+  )
+
+  expect_equal(res$repos, c(cran, unname(bioc)))
+})
+
+test_that("a local package's Bioconductor dependency triggers the lookup", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc(soft = "Biostrings")
+
+  expect_message(
+    res <- check_r_packages_on_repos("shiny", cran, "bundled", r_version = "4.6.2",
+                                     local_deps = "Biostrings"),
+    "Biostrings"
+  )
+
+  expect_equal(res$repos, c(cran, unname(bioc)))
+})
+
+test_that("a dependency still missing after the lookup warns and names who needs it", {
+  cran <- local_cran_repo("foo", fields = c(foo = "Imports: ghost"))
+  local_fake_bioc()
+
+  w <- expect_warning(
+    res <- check_r_packages_on_repos("foo", cran, "bundled", r_version = "4.6.2"),
+    class = "shinyelectron_r_dependencies_unavailable"
+  )
+
+  expect_match(conditionMessage(w), "ghost", fixed = TRUE)
+  expect_match(conditionMessage(w), "foo", fixed = TRUE)
+  expect_equal(res$repos, cran)
+  expect_equal(res$missing, "ghost")
+})
+
+test_that("a package the app uses that is still missing stops, as today", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list())
+  local_fake_bioc(soft = "Biostrings")
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("inhouse", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.6.2"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  expect_match(conditionMessage(err), "inhouse", fixed = TRUE)
+})
+
+test_that("bioconductor: false keeps today's error", {
+  skip_if_not_installed("mockery")
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list())
+  map <- mockery::mock()
+  local_mocked_bindings(bioc_version_map_safe = map)
+
+  expect_error(
+    check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.6.2", bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  mockery::expect_called(map, 0)
+})
+
+test_that("a pinned release that matches the app's R is used", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+
+  expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                     r_version = "4.6.2", bioconductor = "3.23"),
+    "Bioconductor 3.23"
+  )
+
+  expect_equal(res$bioconductor$release, "3.23")
+})
+
+test_that("a pinned release for another R stops", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                              r_version = "4.6.2", bioconductor = "3.22"),
+    class = "shinyelectron_bioc_release_mismatch"
+  )
+  expect_match(conditionMessage(err), "3.22", fixed = TRUE)
+  expect_match(conditionMessage(err), "4.5", fixed = TRUE)
+  expect_match(conditionMessage(err), "4.6", fixed = TRUE)
+})
+
+test_that("a pinned release stops under system", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+
+  expect_error(
+    check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "system",
+                              bioconductor = "3.24"),
+    class = "shinyelectron_bioc_pin_system"
+  )
+})
+
+test_that("system leaves the Bioconductor addresses to the app", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc(soft = "Biostrings")
+
+  # The build machine's R does not choose the release under system.
+  expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "system",
+                                     r_version = "4.5.1"),
+    "Bioconductor 3.24"
+  )
+
+  expect_equal(res$repos, cran)
+  expect_false(any(res$repos %in% bioc))
+  expect_equal(res$bioconductor, list(release = "3.24", per_user = TRUE))
+})
+
+test_that("configured Bioconductor addresses are replaced by the matching release", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc()
+  old <- "https://bioconductor.org/packages/3.22/bioc"
+
+  # Nothing is missing: the configured address alone says the app uses
+  # Bioconductor.
+  expect_message(
+    res <- check_r_packages_on_repos("shiny", c(cran, old), "bundled", r_version = "4.6.2"),
+    "3.22"
+  )
+
+  expect_false(any(grepl("3.22", res$repos, fixed = TRUE)))
+  expect_equal(res$repos, c(cran, unname(bioc)))
+  expect_equal(res$bioconductor$release, "3.24")
+})
+
+test_that("the devel branch is used with a warning", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+
+  expect_message(
+    w <- expect_warning(
+      res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                       r_version = "4.7.0"),
+      class = "shinyelectron_bioc_devel"
+    ),
+    "Bioconductor 3.25"
+  )
+
+  expect_match(conditionMessage(w), "dependencies.r.version", fixed = TRUE)
+  expect_equal(res$bioconductor$release, "3.25")
+})
+
+test_that("an unreadable release table warns and goes on", {
+  cran <- local_cran_repo("shiny")
+  local_mocked_bindings(
+    bioc_version_map_safe = function() NULL,
+    bioc_repo_urls = function(release) stop("the release table was not read")
+  )
+
+  w <- expect_warning(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                     r_version = "4.6.2"),
+    class = "shinyelectron_repos_unreachable"
+  )
+
+  expect_match(conditionMessage(w), "Biostrings", fixed = TRUE)
+  expect_equal(res, list(repos = cran, bioconductor = NULL, missing = "Biostrings"))
+})
+
+test_that("a configured r-universe stays first", {
+  cran <- local_cran_repo("shiny")
+  univ <- local_cran_repo("inhouse")
+  bioc <- local_fake_bioc(soft = "Biostrings")
+
+  expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "inhouse", "shiny"), c(cran, univ),
+                                     "bundled", r_version = "4.6.2"),
+    "Biostrings"
+  )
+
+  expect_equal(res$repos, c(cran, univ, unname(bioc)))
+})
+
+test_that("a package on a configured repository and Bioconductor comes from the configured one", {
+  cran <- local_cran_repo("shiny")
+  univ <- local_cran_repo("pkgX")
+  # Bioconductor's pkgX needs a package found nowhere, so following it would
+  # leave that package missing.
+  bioc <- local_fake_bioc(soft = c("pkgX", "Biostrings"), fields = c(pkgX = "Imports: ghost"))
+
+  msg <- expect_message(
+    res <- check_r_packages_on_repos(c("Biostrings", "pkgX", "shiny"), c(cran, univ),
+                                     "bundled", r_version = "4.6.2"),
+    "Biostrings"
+  )
+
+  expect_no_match(conditionMessage(msg), "pkgX", fixed = TRUE)
+  expect_equal(res$repos, c(cran, univ, unname(bioc)))
+  expect_equal(anyDuplicated(res$repos), 0L)
+  expect_equal(res$missing, character(0))
+})

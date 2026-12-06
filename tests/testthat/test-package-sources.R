@@ -1,33 +1,6 @@
 # Where an app's packages come from: Python requirement specs and sources,
 # and whether R packages are on the configured repositories.
 
-# A CRAN-like repository on disk whose source index lists `packages`, given
-# as a file:// URL. `fields` adds lines to the named packages' entries.
-local_cran_repo <- function(packages, fields = character(), env = parent.frame()) {
-  dir <- withr::local_tempdir(.local_envir = env)
-  contrib <- file.path(dir, "src", "contrib")
-  dir.create(contrib, recursive = TRUE)
-  entries <- vapply(packages, function(p) {
-    paste(c(paste0("Package: ", p), "Version: 1.0.0", fields[names(fields) == p]),
-          collapse = "\n")
-  }, character(1))
-  writeLines(paste(entries, collapse = "\n\n"), file.path(contrib, "PACKAGES"))
-  path <- normalizePath(dir, winslash = "/")
-  paste0("file://", if (startsWith(path, "/")) "" else "/", path)
-}
-
-# A library folder holding a DESCRIPTION for each of `descriptions`, a named
-# list of extra DESCRIPTION lines.
-local_fake_library <- function(descriptions, env = parent.frame()) {
-  lib <- withr::local_tempdir(.local_envir = env)
-  for (pkg in names(descriptions)) {
-    dir.create(file.path(lib, pkg))
-    writeLines(c(paste0("Package: ", pkg), "Version: 0.1.0", descriptions[[pkg]]),
-               file.path(lib, pkg, "DESCRIPTION"))
-  }
-  lib
-}
-
 # An app directory with `file` holding `lines`.
 local_py_app <- function(file, lines, env = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = env)
@@ -313,7 +286,8 @@ test_that("R packages missing from the repositories stop the export", {
   lib <- local_fake_library(list())
 
   err <- expect_error(
-    check_r_packages_on_repos(c("inhouse", "shiny"), repo, "system", lib.loc = lib),
+    check_r_packages_on_repos(c("inhouse", "shiny"), repo, "system", lib.loc = lib,
+                              bioconductor = FALSE),
     class = "shinyelectron_r_packages_unavailable"
   )
   expect_match(conditionMessage(err), "inhouse", fixed = TRUE)
@@ -331,7 +305,7 @@ test_that("an unreachable repository warns and skips the check", {
   repo <- "file:///shinyelectron-no-such-repository"
 
   expect_warning(
-    check_r_packages_on_repos("inhouse", repo, "system"),
+    check_r_packages_on_repos("inhouse", repo, "system", bioconductor = FALSE),
     class = "shinyelectron_repos_unreachable"
   )
 })
@@ -359,6 +333,7 @@ test_that("r_package_origin says where the installed copy came from", {
 
 test_that("an R export stops when the app uses a package the repositories lack", {
   skip_if_not_installed("renv")
+  local_fake_bioc()
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
   config <- list(dependencies = list(r = list(repos = list(local_cran_repo("shiny")))))
@@ -371,6 +346,7 @@ test_that("an R export stops when the app uses a package the repositories lack",
 
 test_that("app_check() fails when the app uses an R package the repositories lack", {
   local_no_electron_lookup()
+  local_fake_bioc()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
@@ -638,7 +614,7 @@ test_that("an unreachable repository warns with the packages it left unchecked",
   repos <- list("file:///no-such-repository", local_cran_repo("ggplot2"))
 
   w <- expect_warning(
-    check_r_packages_on_repos(c("inhouse", "ggplot2"), repos, "system"),
+    check_r_packages_on_repos(c("inhouse", "ggplot2"), repos, "system", bioconductor = FALSE),
     class = "shinyelectron_repos_unreachable"
   )
   expect_match(conditionMessage(w), "inhouse", fixed = TRUE)
@@ -650,7 +626,7 @@ test_that("an empty repository is read, not skipped", {
   lib <- local_fake_library(list())
 
   expect_error(
-    check_r_packages_on_repos("inhouse", empty, "system", lib.loc = lib),
+    check_r_packages_on_repos("inhouse", empty, "system", lib.loc = lib, bioconductor = FALSE),
     class = "shinyelectron_r_packages_unavailable"
   )
 })
@@ -659,6 +635,7 @@ test_that("an empty repository is read, not skipped", {
 
 test_that("a local package does not cover a missing package outside a bundled build", {
   skip_if_not_installed("renv")
+  local_fake_bioc()
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
   src <- file.path(withr::local_tempdir(), "inhouse")
@@ -679,6 +656,7 @@ test_that("a local package does not cover a missing package outside a bundled bu
 
 test_that("an R export that fails its package check leaves the previous build", {
   local_no_electron_lookup()
+  local_fake_bioc()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)",
