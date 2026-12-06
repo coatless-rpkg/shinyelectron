@@ -56,7 +56,7 @@ The eight underlying steps:
 1. **Electron starts** and shows the lifecycle splash.
 2. The `container.js` backend **locates the socket**: `docker context inspect` first, then well-known Unix sockets (`/var/run/docker.sock`, `~/.docker/run/docker.sock`, `~/.colima/docker.sock`) or Windows named pipes.
 3. It **reads the engine** from the configuration written into the app (set via `engine:` in `_shinyelectron.yml`; default is `docker`).
-4. If the image is missing, it is **built from an embedded Dockerfile** or **pulled from a registry**.
+4. It **makes the image available**. An app with `container.image` set **pulls it from a registry**, at each launch while `pull_on_start` is true. Otherwise the app **builds its own image** from the Dockerfile inside it, the first time it opens and again after an update that changes that Dockerfile.
 5. `docker run -d` starts the container. The host port is mapped through; the app directory is bind-mounted to `/app` so the container reads your files live.
 6. The backend **polls** the Shiny server until it answers, for up to `lifecycle.startup_timeout` milliseconds (3 minutes by default).
 7. Electron loads `http://localhost:<port>`.
@@ -79,7 +79,7 @@ build:
 container:
   engine: "docker"         # "docker" or "podman"
   image: null              # null = use embedded Dockerfile
-  tag: "latest"
+  tag: null                # null = the R or Python version
   pull_on_start: true
   volumes: {}              # extra host:container volume mounts
   env: {}                  # extra environment variables
@@ -88,7 +88,7 @@ server:
   port: 3838
 ```
 
-`image: null` (the default) embeds a Dockerfile in the package and builds locally on first launch. Set `image` to a registry reference like `ghcr.io/myorg/myapp` to pull instead.
+`image: null` (the default) puts the built-in Dockerfile in the app. At first launch the app builds an image of its own from it on the user's computer, named after the app's slug and tagged with `container.tag`, which defaults to the R or Python version: `shinyelectron/my-containerized-app:4.6.2`, for example. Two apps never share an image. The image records which Dockerfile it was built from, and the Dockerfile lists the app's packages, so when an update of the app changes them, the next launch builds the image again under the same name. Set `image` to a registry reference like `ghcr.io/myorg/myapp` to pull instead.
 
 ## Where the image comes from
 
@@ -131,7 +131,7 @@ docker build --build-arg R_VERSION=4.5.1 -t myapp:4.5.1 dockerfiles/
 
 shinyelectron rewrites the `ARG R_VERSION` default to the resolved version when it copies the Dockerfile into the build, so the built image tag and the `FROM` line stay in sync.
 
-The image's `ENTRYPOINT` is the bundled `entrypoint.sh`. It honors `PORT` and `HOST` env vars (defaulting to `3838` / `0.0.0.0`) and launches the app via `Rscript`. R package dependencies are installed in the image at build time via `install.packages()` using the P3M binary repository. System libraries (detected automatically via the Posit Package Manager system-requirements service) are also installed as apt packages at build time.
+The image's `ENTRYPOINT` is the bundled `entrypoint.sh`. It honors `PORT` and `HOST` env vars (defaulting to `3838` / `0.0.0.0`) and launches the app via `Rscript`. R package dependencies are installed in the image at build time via `install.packages()` using the P3M binary repository. Bioconductor packages come from Posit Package Manager too, which has ready-made Linux builds of Bioconductor's software packages, from the release that goes with the image's R. System libraries (detected automatically via the Posit Package Manager system-requirements service, for Bioconductor packages as well) are also installed as apt packages at build time.
 
 ```{r}
 #| echo: false
@@ -186,7 +186,7 @@ cat(c("```bash",
     sep = "\n")
 ```
 
-### System dependency baking
+### System dependencies in the image
 
 When `runtime_strategy` is `"container"`, shinyelectron installs both R/Python packages and their system dependencies into the image at build time. This means the container starts fast (no compile-or-install step at launch) and works offline after the first build.
 
@@ -293,7 +293,7 @@ For the security side (volumes, root, escapes), see [Security Considerations](se
 
 **Your users need a container engine.** That puts containers out of reach for the casual download-and-launch crowd. For a broader audience, reach for `bundled` or `auto-download`. Those ask nothing of the host.
 
-**First launch is slow.** Pulling or building a fresh image takes a minute or two. Every launch after that is seconds, since the image is cached.
+**First launch is slow.** Pulling or building a fresh image takes a minute or two. Every launch after that is seconds, since the image is cached. An update that changes the app's packages builds the image again at its next launch.
 
 **Docker inside another VM is touchy.** Docker Desktop running under Parallels or VMware on macOS sometimes refuses to cooperate, and rarely says why. Native Podman on the host is the usual escape hatch.
 

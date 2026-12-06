@@ -109,6 +109,7 @@ Failed to install packages: <detail>
 - **The library folder cannot be written to.** If the app asked where to install, it remembers your answer, so Retry uses the same folder. To choose again, quit, delete `.shinyelectron/apps/<app>/preferences.json` in your home folder, and reopen the app. Otherwise, tell the developer.
 - **A reason that mentions `ENOENT`.** R or Python is not installed. Install it, or ask the developer for a build that includes it.
 - **A missing system library (Linux).** Install the libraries the Packages Required screen listed, then click Retry.
+- **`Bioconductor has no release for R <version>`.** Some of the app's packages come from Bioconductor, which has no release yet for the R on this computer, for example when it is a development version of R. Install the current release of R from <https://www.r-project.org>, then reopen the app.
 
 ## The window stopped unexpectedly
 

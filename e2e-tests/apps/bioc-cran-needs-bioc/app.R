@@ -1,7 +1,6 @@
 # A CRAN package that needs Bioconductor: the app's code uses only WGCNA,
-# which is on CRAN but imports Bioconductor packages (GO.db, AnnotationDbi,
-# impute and preprocessCore). GO.db is an annotation package, which
-# Bioconductor offers as source only.
+# which is on CRAN but imports two Bioconductor software packages, impute and
+# preprocessCore (WGCNA 1.74). It needs no annotation package.
 library(shiny)
 
 # A fixed matrix: four measurements of 20 samples, the second a noisy copy
