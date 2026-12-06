@@ -23,7 +23,7 @@ sitrep_electron_dependencies <- function(verbose = TRUE) {
   }
 
   # Required packages (hard Imports from DESCRIPTION plus base utilities)
-  required_packages <- c("cli", "fs", "jsonlite", "rappdirs", "rlang",
+  required_packages <- c("cli", "fs", "jsonlite", "pkgcache", "rappdirs", "rlang",
                          "whisker", "processx", "yaml", "utils", "tools")
 
   # Optional but recommended packages

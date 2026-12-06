@@ -1,0 +1,147 @@
+#' Read the Bioconductor release table
+#'
+#' Reads the table that pairs each Bioconductor release with its R version
+#' through pkgcache. This is the only place the table is read. Returns `NULL`
+#' without an error when the table cannot be read, for example when offline.
+#'
+#' @return A data frame with character columns `bioc_version`, `r_version`
+#'   (both "x.y") and `bioc_status`, or `NULL`.
+#' @keywords internal
+bioc_version_map_safe <- function() {
+  map <- tryCatch(pkgcache::bioc_version_map(), error = function(e) NULL)
+  if (is.null(map) || nrow(map) == 0L) {
+    return(NULL)
+  }
+  data.frame(
+    bioc_version = as.character(map$bioc_version),
+    r_version = as.character(map$r_version),
+    bioc_status = as.character(map$bioc_status),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Find the Bioconductor release for an R version
+#'
+#' Uses the release row for the R version, else the newest out-of-date row,
+#' else the development row.
+#'
+#' @param r_version R version, such as "4.6.2" or "4.6".
+#' @param map Release table from `bioc_version_map_safe()`.
+#' @return A list with `release` and `status`, or `NULL` when `map` is `NULL`.
+#'   Aborts with class `shinyelectron_bioc_no_release` when the table has no
+#'   row for the R version.
+#' @keywords internal
+bioc_release_for_r <- function(r_version, map = bioc_version_map_safe()) {
+  if (is.null(map)) {
+    return(NULL)
+  }
+  short <- paste(strsplit(as.character(r_version), ".", fixed = TRUE)[[1]][1:2], collapse = ".")
+  rows <- map[map$r_version == short, , drop = FALSE]
+  pick <- NULL
+  for (status in c("release", "out-of-date", "devel")) {
+    hit <- rows[rows$bioc_status == status, , drop = FALSE]
+    if (nrow(hit) > 0L) {
+      hit <- hit[order(package_version(hit$bioc_version), decreasing = TRUE), , drop = FALSE]
+      pick <- hit[1L, ]
+      break
+    }
+  }
+  if (is.null(pick)) {
+    cli::cli_abort(
+      "Bioconductor has no release for R {short}.",
+      class = "shinyelectron_bioc_no_release"
+    )
+  }
+  list(release = pick$bioc_version, status = pick$bioc_status)
+}
+
+#' Find the R version of a Bioconductor release
+#'
+#' @param release Bioconductor release, such as "3.24".
+#' @param map Release table from `bioc_version_map_safe()`.
+#' @return The R version as "x.y", or `NULL` when unknown.
+#' @keywords internal
+bioc_release_r_version <- function(release, map = bioc_version_map_safe()) {
+  if (is.null(map)) {
+    return(NULL)
+  }
+  rows <- map[map$bioc_version == release, , drop = FALSE]
+  if (nrow(rows) == 0L) {
+    return(NULL)
+  }
+  rows$r_version[1L]
+}
+
+#' Find the current Bioconductor release
+#'
+#' @param map Release table from `bioc_version_map_safe()`.
+#' @return The version of the row with status `release`, or `NULL`.
+#' @keywords internal
+bioc_current_release <- function(map = bioc_version_map_safe()) {
+  if (is.null(map)) {
+    return(NULL)
+  }
+  rows <- map[map$bioc_status == "release", , drop = FALSE]
+  if (nrow(rows) == 0L) {
+    return(NULL)
+  }
+  rows$bioc_version[1L]
+}
+
+#' Repository addresses for a Bioconductor release
+#'
+#' @param release Bioconductor release, such as "3.24".
+#' @return A named character vector with `BioCsoft`, `BioCann` and `BioCexp`.
+#' @keywords internal
+bioc_repo_urls <- function(release) {
+  repos <- pkgcache::bioc_repos(release)
+  repos[c("BioCsoft", "BioCann", "BioCexp")]
+}
+
+bioc_repo_pattern <- "^https?://(www\\.)?bioconductor\\.org/packages/([0-9]+\\.[0-9]+)/"
+
+#' Recognise Bioconductor repository addresses
+#'
+#' @param url Character vector of repository addresses.
+#' @return A logical vector.
+#' @keywords internal
+is_bioc_repo_url <- function(url) {
+  grepl(bioc_repo_pattern, url)
+}
+
+#' Release named in a Bioconductor repository address
+#'
+#' @param url Character vector of repository addresses.
+#' @return The release such as "3.24", or `NA` for other addresses.
+#' @keywords internal
+bioc_repo_release <- function(url) {
+  out <- rep(NA_character_, length(url))
+  hit <- is_bioc_repo_url(url)
+  out[hit] <- sub(paste0(bioc_repo_pattern, ".*$"), "\\2", url[hit])
+  out
+}
+
+#' Bioconductor releases for the dependency file
+#'
+#' Drops `future` rows and releases for R versions older than `min_r`.
+#'
+#' @param map Release table from `bioc_version_map_safe()`.
+#' @param min_r Oldest R version to keep, as "x.y".
+#' @return A list of lists with `release`, `r_version` and `status`, or `NULL`
+#'   when `map` is `NULL`.
+#' @keywords internal
+bioc_release_table <- function(map = bioc_version_map_safe(), min_r = "4.4") {
+  if (is.null(map)) {
+    return(NULL)
+  }
+  keep <- map$bioc_status != "future" &
+    package_version(map$r_version) >= package_version(min_r)
+  map <- map[keep, , drop = FALSE]
+  lapply(seq_len(nrow(map)), function(i) {
+    list(
+      release = map$bioc_version[i],
+      r_version = map$r_version[i],
+      status = map$bioc_status[i]
+    )
+  })
+}
