@@ -242,17 +242,22 @@ class NativeRBackend extends EventEmitter {
    *   start() supersedes this one.
    */
   // The Bioconductor release (major.minor) already installed in the app's
-  // library, or null when there is none.
-  readBiocVersion(rscript, libPath) {
+  // library, or null when there is none. R runs in the main process, which
+  // waits for it, so an R that hangs counts as none after timeoutMs.
+  readBiocVersion(rscript, libPath, { timeoutMs = 30000 } = {}) {
     try {
       const { execFileSync } = require('child_process');
       const lib = libPath ? JSON.stringify(libPath) : 'NULL';
       const out = execFileSync(rscript, ['-e',
         `v <- tryCatch(packageVersion("BiocVersion", lib.loc = ${lib}), error = function(e) NULL); if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))`
-      ], { encoding: 'utf8' });
+      ], { encoding: 'utf8', timeout: timeoutMs });
       return (String(out).match(/\d+\.\d+/) || [])[0] || null;
     } catch (err) {
-      logDebug(`Could not read the installed BiocVersion: ${err.message}`);
+      if (err.code === 'ETIMEDOUT') {
+        console.warn(`R did not report the installed BiocVersion within ${formatSeconds(timeoutMs)}; going on as if it is not installed`);
+      } else {
+        logDebug(`Could not read the installed BiocVersion: ${err.message}`);
+      }
       return null;
     }
   }
@@ -403,6 +408,13 @@ class NativeRBackend extends EventEmitter {
       const prefs = checker.readPreferences(appSlug);
       let libPath = checker.resolveLibPath(appSlug, config, prefs);
 
+      // An earlier start may still be installing into this library, as when
+      // the user went back to the launcher during an install and opened an
+      // app that shares the library. Wait for that install to end, so the
+      // check below sees what it installed.
+      await checker.waitForInstall(rscript, libPath);
+      throwIfSuperseded();
+
       // Pass the user lib path directly.  The bundled-R branch (isBundled) is
       // handled above by skipping this block entirely; when !isBundled the
       // runtime/R tree does not exist so a bundledLibCheck would always be
@@ -416,14 +428,21 @@ class NativeRBackend extends EventEmitter {
         const repos = manifest.repos || [];
         if (!manifest.bioconductor?.per_user) return repos;
 
-        const { fetchBiocTable, pickBiocRelease, biocRepoUrls } = require('./bioconductor');
+        const {
+          fetchBiocTable, pickBiocRelease, biocRepoUrls, noBiocReleaseMessage
+        } = require('./bioconductor');
         const table = await fetchBiocTable(manifest.bioconductor.releases || []);
         const picked = pickBiocRelease(rVersion, table, this.readBiocVersion(rscript, lib));
-        if (!picked) {
-          throw new Error(`This app needs Bioconductor packages, but Bioconductor has no release for R ${rVersion}. Install an R version that Bioconductor supports, or ask the developer.`);
-        }
+        if (!picked) throw new Error(noBiocReleaseMessage(rVersion));
         logDebug(`Bioconductor release ${picked.release}${picked.devel ? ' (devel)' : ''} for R ${rVersion}`);
         return [...repos, ...biocRepoUrls(picked.release)];
+      };
+
+      // A stopped start installs no more packages and reports nothing more.
+      const installOptions = { isCancelled: superseded };
+      const reportProgress = (pkg, idx, total) => {
+        if (superseded()) return;
+        this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
       };
 
       if (missing.length > 0) {
@@ -447,18 +466,23 @@ class NativeRBackend extends EventEmitter {
               checker.savePreferences(appSlug, { lib_path: data.libPath });
               libPath = chosenPath;
 
+              // stop() has already ended the wait of a superseded start, so
+              // from then on this handler only returns.
               let repos;
               try {
                 repos = await repositoriesFor(chosenPath);
               } catch (err) {
+                if (superseded()) return;
                 this.emit('status', { phase: 'install_error', message: err.message });
                 rejectInstall(err);
                 return;
               }
+              if (superseded()) return;
 
-              const result = await checker.installR(missing, repos, rscript, chosenPath, (pkg, idx, total) => {
-                this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
-              });
+              const result = await checker.installR(
+                missing, repos, rscript, chosenPath, reportProgress, installOptions
+              );
+              if (superseded()) return;
 
               if (!result.success) {
                 this.emit('status', { phase: 'install_error', message: result.error });
@@ -481,13 +505,15 @@ class NativeRBackend extends EventEmitter {
           try {
             repos = await repositoriesFor(libPath);
           } catch (err) {
+            throwIfSuperseded();
             this.emit('status', { phase: 'install_error', message: err.message });
             throw err;
           }
+          throwIfSuperseded();
 
-          const result = await checker.installR(missing, repos, rscript, libPath, (pkg, idx, total) => {
-            this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
-          });
+          const result = await checker.installR(
+            missing, repos, rscript, libPath, reportProgress, installOptions
+          );
           throwIfSuperseded();
 
           if (!result.success) {

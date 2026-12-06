@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable
+  parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable, noBiocReleaseMessage
 } = require('../../inst/electron/backends/bioconductor');
 
 const YAML = `
@@ -87,4 +87,13 @@ test('fetchBiocTable falls back to the saved table', async (t) => {
 test('fetchBiocTable falls back when the answer has no table', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, text: async () => '<html>' }));
   assert.deepStrictEqual(await fetchBiocTable(TABLE), TABLE);
+});
+
+test('noBiocReleaseMessage says when the version of R could not be read', () => {
+  assert.match(noBiocReleaseMessage('5.0.0'), /no release for R 5\.0\.0/);
+  for (const unread of [null, undefined]) {
+    assert.match(noBiocReleaseMessage(unread), /could not read the version of R/);
+    assert.doesNotMatch(noBiocReleaseMessage(unread), /R (null|undefined)/);
+  }
+  assert.strictEqual(pickBiocRelease(null, TABLE, null), null);
 });

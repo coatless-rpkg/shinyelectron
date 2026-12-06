@@ -44,6 +44,7 @@ function parseBiocConfig(yamlText) {
 }
 
 function pickBiocRelease(rVersion, table, installedBiocVersion) {
+  if (!rVersion) return null;
   const rMinor = String(rVersion).split('.').slice(0, 2).join('.');
   const fits = (table || []).filter((r) => r.r_version === rMinor && r.status !== 'future');
 
@@ -62,6 +63,15 @@ function pickBiocRelease(rVersion, table, installedBiocVersion) {
   return null;
 }
 
+// The error for an app that needs Bioconductor when pickBiocRelease() found
+// no release for the user's R, or when that R's version could not be read.
+function noBiocReleaseMessage(rVersion) {
+  if (!rVersion) {
+    return 'This app needs Bioconductor packages, but it could not read the version of R, so it cannot tell which Bioconductor release to install from. Check that R starts on this computer, or ask the developer.';
+  }
+  return `This app needs Bioconductor packages, but Bioconductor has no release for R ${rVersion}. Install an R version that Bioconductor supports, or ask the developer.`;
+}
+
 function biocRepoUrls(release) {
   const base = `https://bioconductor.org/packages/${release}`;
   return [`${base}/bioc`, `${base}/data/annotation`, `${base}/data/experiment`];
@@ -78,4 +88,6 @@ async function fetchBiocTable(fallback, { timeoutMs = 10000 } = {}) {
   }
 }
 
-module.exports = { parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable };
+module.exports = {
+  parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable, noBiocReleaseMessage
+};

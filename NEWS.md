@@ -45,6 +45,10 @@
 * At first launch, a package that does not install or load now stops the
   install with R's own error text, instead of the app failing when it opens.
 
+* Going back to a suite's launcher during a first-launch install now stops the
+  install after the package it is installing, and an app that shares the
+  library waits for that package before it installs into the library.
+
 * `bundled` builds now install a package from source when it has no
   ready-made build.
 

@@ -1,13 +1,14 @@
 // tests/js/dependency-checker.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { execFileSync, spawnSync } = require('node:child_process');
+const childProcess = require('node:child_process');
+const { execFileSync, spawnSync } = childProcess;
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
   requirementsFor, pipInstallArgs, asList, checkMissingPy,
-  rInstallCode, lastLines, installR
+  rInstallCode, lastLines, installR, waitForInstall
 } = require('../../inst/electron/backends/dependency-checker');
 
 test('requirementsFor: the specs of the missing packages, markers and all', () => {
@@ -367,5 +368,112 @@ test("installR reports R's last lines when an install fails", { skip: process.pl
     assert.ok(result.error.includes('ERROR: dependency not available'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Stand in for Rscript in installR(): each install call is recorded, and
+// waits until the test finishes it, or finishes on its own once `auto` is set.
+function stubInstalls(t) {
+  const stub = { calls: [], auto: false };
+  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    const call = {
+      pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
+      options,
+      finish: (err = null) => callback(err, '', err ? 'R said no' : '')
+    };
+    stub.calls.push(call);
+    if (stub.auto) setImmediate(() => call.finish());
+    return {};
+  });
+  return stub;
+}
+
+// Let pending callbacks and timers run.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+async function until(condition) {
+  for (let i = 0; i < 200 && !condition(); i++) await settle();
+  assert.ok(condition(), 'waited too long');
+}
+
+test('installR installs no more packages once it is stopped, and lets the current one finish', async (t) => {
+  const stub = stubInstalls(t);
+  let stopped = false;
+  const progress = [];
+  const done = installR(['a', 'b', 'c'], repos, 'Rscript', null, (pkg) => progress.push(pkg),
+    { isCancelled: () => stopped });
+  await until(() => stub.calls.length === 1);
+
+  stopped = true;
+  stub.auto = true;
+  stub.calls[0].finish();
+  const result = await done;
+
+  assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a']);
+  assert.deepStrictEqual(progress, ['a']);
+  assert.strictEqual(result.success, false);
+  assert.strictEqual(result.cancelled, true);
+});
+
+test('installR runs installs into one library one after the other', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lib-'));
+  try {
+    const first = installR(['a', 'b'], repos, 'Rscript', lib, null);
+    const second = installR(['c'], repos, 'Rscript', lib, null);
+    await until(() => stub.calls.length >= 1);
+    await settle();
+    assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a']);
+
+    stub.calls[0].finish();
+    await until(() => stub.calls.length >= 2);
+    await settle();
+    assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a', 'b']);
+
+    stub.calls[1].finish();
+    assert.deepStrictEqual(await first, { success: true });
+    await until(() => stub.calls.length >= 3);
+    assert.strictEqual(stub.calls[2].pkg, 'c');
+    stub.calls[2].finish();
+    assert.deepStrictEqual(await second, { success: true });
+  } finally {
+    fs.rmSync(lib, { recursive: true, force: true });
+  }
+});
+
+test('installR runs installs into different libraries at once', async (t) => {
+  const stub = stubInstalls(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-libs-'));
+  try {
+    const first = installR(['a'], repos, 'Rscript', path.join(dir, 'one'), null);
+    const second = installR(['c'], repos, 'Rscript', path.join(dir, 'two'), null);
+    await until(() => stub.calls.length >= 2);
+    assert.deepStrictEqual(stub.calls.map((c) => c.pkg).sort(), ['a', 'c']);
+    stub.calls.forEach((c) => c.finish());
+    await Promise.all([first, second]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('waitForInstall waits for the install running into a library', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-wait-'));
+  try {
+    await waitForInstall('Rscript', lib);
+
+    const install = installR(['a'], repos, 'Rscript', lib, null);
+    let waited = false;
+    const wait = waitForInstall('Rscript', lib).then(() => { waited = true; });
+    await until(() => stub.calls.length === 1);
+    await settle();
+    assert.strictEqual(waited, false);
+
+    stub.calls[0].finish();
+    await install;
+    await wait;
+    assert.strictEqual(waited, true);
+  } finally {
+    fs.rmSync(lib, { recursive: true, force: true });
   }
 });

@@ -1,5 +1,6 @@
 // Dependency checker -- checks and installs missing R/Python packages at launch
-const { execFileSync, execFile } = require('child_process');
+const childProcess = require('child_process');
+const { execFileSync } = childProcess;
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -246,16 +247,63 @@ function rInstallCode(pkg, repos, libPath) {
   ].join('; ');
 }
 
+// The installs into each library, by libraryKey(): the promise that settles
+// when the last one queued ends. See installR().
+const libraryInstalls = new Map();
+
+/**
+ * The key under which installR() queues the installs into one library.
+ * @param {string} rscript - Path to Rscript.
+ * @param {string|null} libPath - Target library path (null = R default).
+ * @returns {string} The key.
+ */
+function libraryKey(rscript, libPath) {
+  return libPath ? `library ${path.resolve(libPath)}` : `default library of ${rscript}`;
+}
+
+/**
+ * Wait until no install runs into a library, including the installs queued
+ * behind the one running.
+ * @param {string} rscript - Path to Rscript.
+ * @param {string|null} libPath - Target library path (null = R default).
+ * @returns {Promise<void>} Resolves right away when none runs.
+ */
+async function waitForInstall(rscript, libPath) {
+  const key = libraryKey(rscript, libPath);
+  while (libraryInstalls.has(key)) await libraryInstalls.get(key);
+}
+
 /**
  * Install missing R packages, one per call so progress counts packages.
+ *
+ * Installs into one library run one after the other, never at once: two R
+ * processes writing to one library fail to lock it or leave packages half
+ * installed. An install that is stopped ends after the package being
+ * installed, since R stopped in the middle leaves a lock folder behind.
  * @param {string[]} packages - Packages to install.
  * @param {string[]} repos - CRAN-like repository URLs.
  * @param {string} rscript - Path to Rscript.
  * @param {string|null} libPath - Target library path (null = R default).
  * @param {function} onProgress - Callback: (packageName, index, total) => void
- * @returns {Promise<{success: boolean, error?: string}>}
+ * @param {object} [options]
+ * @param {function} [options.isCancelled] - Returns true once the install
+ *   should stop; asked before each package.
+ * @returns {Promise<{success: boolean, cancelled?: boolean, error?: string}>}
  */
-function installR(packages, repos, rscript, libPath, onProgress) {
+function installR(packages, repos, rscript, libPath, onProgress, { isCancelled = () => false } = {}) {
+  const key = libraryKey(rscript, libPath);
+  const run = (libraryInstalls.get(key) || Promise.resolve())
+    .then(() => installEach(packages, repos, rscript, libPath, onProgress, isCancelled));
+  const ended = run.then(() => {}, () => {});
+  libraryInstalls.set(key, ended);
+  ended.then(() => {
+    if (libraryInstalls.get(key) === ended) libraryInstalls.delete(key);
+  });
+  return run;
+}
+
+// The install itself; see installR().
+function installEach(packages, repos, rscript, libPath, onProgress, isCancelled) {
   return new Promise((resolve) => {
     // Create lib directory if needed
     if (libPath) {
@@ -270,6 +318,10 @@ function installR(packages, repos, rscript, libPath, onProgress) {
         resolve({ success: true });
         return;
       }
+      if (isCancelled()) {
+        resolve({ success: false, cancelled: true, error: 'The package install was stopped.' });
+        return;
+      }
 
       const pkg = packages[completed];
       if (onProgress) onProgress(pkg, completed, total);
@@ -277,7 +329,7 @@ function installR(packages, repos, rscript, libPath, onProgress) {
       const rCode = rInstallCode(pkg, repos, libPath);
 
       // Asynchronous, so the main process stays free while R installs.
-      execFile(rscript, ['-e', rCode], {
+      childProcess.execFile(rscript, ['-e', rCode], {
         timeout: 1800000,
         maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8'
@@ -476,6 +528,7 @@ module.exports = {
   checkMissingR,
   checkMissingPy,
   installR,
+  waitForInstall,
   rInstallCode,
   lastLines,
   installPy,
