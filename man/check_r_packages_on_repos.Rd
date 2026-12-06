@@ -65,8 +65,11 @@ that release has any of them, or a Bioconductor address was configured,
 its software, annotation and experiment repositories replace the
 configured Bioconductor addresses and go after the other repositories.
 Under \code{system}, each user's R decides the release when the app first
-starts, so the check uses the current release and leaves its addresses to
-the app.
+starts, so the check uses the current release, leaves its addresses to the
+app, and refuses a pinned release. When none of the configured
+repositories could be read, the build is most likely offline, so the check
+looks on Bioconductor only for an app that pins a release or lists a
+Bioconductor address.
 
 A repository that cannot be read is passed over. When a package is on none
 of the repositories that were read and one could not be read, or the

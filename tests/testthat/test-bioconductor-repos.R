@@ -263,3 +263,27 @@ test_that("a configured Bioconductor address on an R without a release stops", {
     class = "shinyelectron_bioc_no_release"
   )
 })
+
+test_that("an unreachable repository does not send a CRAN-only app to Bioconductor", {
+  skip_if_not_installed("mockery")
+  map <- mockery::mock()
+  local_mocked_bindings(bioc_version_map_safe = map)
+
+  w <- expect_warning(
+    check_r_packages_on_repos("shiny", "file:///shinyelectron-no-such-repository", "system"),
+    class = "shinyelectron_repos_unreachable"
+  )
+
+  mockery::expect_called(map, 0)
+  expect_no_match(conditionMessage(w), "Bioconductor", fixed = TRUE)
+})
+
+test_that("a pinned release stops under system even when nothing is missing", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc()
+
+  expect_error(
+    check_r_packages_on_repos("shiny", cran, "system", bioconductor = "3.24"),
+    class = "shinyelectron_bioc_pin_system"
+  )
+})

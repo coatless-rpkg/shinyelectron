@@ -88,8 +88,11 @@ merge_r_dependencies <- function(detected, config_deps) {
 #' its software, annotation and experiment repositories replace the
 #' configured Bioconductor addresses and go after the other repositories.
 #' Under `system`, each user's R decides the release when the app first
-#' starts, so the check uses the current release and leaves its addresses to
-#' the app.
+#' starts, so the check uses the current release, leaves its addresses to the
+#' app, and refuses a pinned release. When none of the configured
+#' repositories could be read, the build is most likely offline, so the check
+#' looks on Bioconductor only for an app that pins a release or lists a
+#' Bioconductor address.
 #'
 #' A repository that cannot be read is passed over. When a package is on none
 #' of the repositories that were read and one could not be read, or the
@@ -120,6 +123,15 @@ merge_r_dependencies <- function(detected, config_deps) {
 check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
                                       r_version = NULL, bioconductor = NULL,
                                       local_deps = character(0)) {
+  per_user <- identical(strategy, "system")
+  pin <- if (is.character(bioconductor)) bioconductor
+  if (per_user && !is.null(pin)) {
+    cli::cli_abort(c(
+      "{.field dependencies.r.bioconductor} is {.val {pin}}, but under the {.val system} strategy each user's R decides the Bioconductor release.",
+      "i" = "Remove the setting, or build with a strategy that provides R, such as {.val bundled}."
+    ), class = "shinyelectron_bioc_pin_system")
+  }
+
   direct <- setdiff(unique(c(packages, local_deps)), BASE_R_PACKAGES)
   repos <- unname(unlist(repos))
   result <- list(repos = repos, bioconductor = NULL, missing = character(0))
@@ -130,6 +142,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   # not which release: that is chosen below.
   configured_bioc <- if (use_bioc) repos[is_bioc_repo_url(repos)] else character(0)
   other <- setdiff(repos, configured_bioc)
+  automatic <- is.null(pin) && length(configured_bioc) == 0
 
   index <- read_repo_indexes(other)
   db <- index$db
@@ -139,18 +152,13 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   table_unread <- FALSE
   no_release_for <- NULL
 
-  if (use_bioc && (length(missing) > 0 || length(configured_bioc) > 0)) {
-    per_user <- identical(strategy, "system")
-    pin <- if (is.character(bioconductor)) bioconductor
-    if (per_user && !is.null(pin)) {
-      cli::cli_abort(c(
-        "{.field dependencies.r.bioconductor} is {.val {pin}}, but under the {.val system} strategy each user's R decides the Bioconductor release.",
-        "i" = "Remove the setting, or build with a strategy that provides R, such as {.val bundled}."
-      ), class = "shinyelectron_bioc_pin_system")
-    }
+  # When no repository could be read, the build is most likely offline, so an
+  # app that does not say it uses Bioconductor is not sent to look there.
+  offline <- length(unread) > 0 && length(unread) == length(other)
+  if (length(configured_bioc) > 0 || (use_bioc && length(missing) > 0 && !(automatic && offline))) {
     map <- bioc_version_map_safe()
     r_short <- if (!per_user && !is.null(r_version)) format(package_version(r_version)[, 1:2])
-    pick <- if (is.null(pin) && length(configured_bioc) == 0) {
+    pick <- if (automatic) {
       # Nothing says that the app uses Bioconductor, so an R it has no release
       # for leaves the missing packages to the error below.
       tryCatch(bioc_release_for_app(map, r_short),
