@@ -158,10 +158,11 @@ copy_backend_modules <- function(output_dir, backend_module, is_multi_app) {
   # Always ship shared helpers: every backend imports from utils.js;
   # native backends use dependency-checker; auto-download uses runtime-downloader;
   # shell-guard holds the address rules the main process enforces;
-  # resource-usage reads the CPU and memory behind Help > Resource Usage
+  # resource-usage reads the CPU and memory behind Help > Resource Usage;
+  # bioconductor picks the release that goes with the user's R
   shared <- c(
     "utils.js", "dependency-checker.js", "runtime-downloader.js",
-    "shell-guard.js", "resource-usage.js"
+    "shell-guard.js", "resource-usage.js", "bioconductor.js"
   )
   for (f in shared) {
     src <- fs::path(backends_dir, f)

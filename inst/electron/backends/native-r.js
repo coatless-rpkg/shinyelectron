@@ -241,6 +241,22 @@ class NativeRBackend extends EventEmitter {
    *   ready. Rejects with code 'START_SUPERSEDED' when stop() or a newer
    *   start() supersedes this one.
    */
+  // The Bioconductor release (major.minor) already installed in the app's
+  // library, or null when there is none.
+  readBiocVersion(rscript, libPath) {
+    try {
+      const { execFileSync } = require('child_process');
+      const lib = libPath ? JSON.stringify(libPath) : 'NULL';
+      const out = execFileSync(rscript, ['-e',
+        `v <- tryCatch(packageVersion("BiocVersion", lib.loc = ${lib}), error = function(e) NULL); if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))`
+      ], { encoding: 'utf8' });
+      return (String(out).match(/\d+\.\d+/) || [])[0] || null;
+    } catch (err) {
+      logDebug(`Could not read the installed BiocVersion: ${err.message}`);
+      return null;
+    }
+  }
+
   async start({ appPath, port, config }) {
     // stop() and any later start() supersede this start. From then on it must
     // not spawn R, report status, or touch this.rProcess: the backend is
@@ -351,6 +367,7 @@ class NativeRBackend extends EventEmitter {
     // this surfaces a clear, actionable message instead. Bundled and
     // downloaded runtimes are controlled by shinyelectron and always pass.
     const R_MIN_VERSION = '4.4.0';
+    let rVersion = null;
     try {
       const { execFileSync } = require('child_process');
       const rVersionOut = execFileSync(
@@ -358,7 +375,7 @@ class NativeRBackend extends EventEmitter {
         ['-e', "cat(paste(R.version$major, R.version$minor, sep = '.'))"],
         { encoding: 'utf8' }
       );
-      const rVersion = (String(rVersionOut).match(/\d+\.\d+(?:\.\d+)?/) || [])[0];
+      rVersion = (String(rVersionOut).match(/\d+\.\d+(?:\.\d+)?/) || [])[0];
       if (rVersion && !meetsMinimumVersion(rVersion, R_MIN_VERSION)) {
         this.emit('status', {
           phase: 'error',
@@ -393,6 +410,22 @@ class NativeRBackend extends EventEmitter {
       const missing = await checker.checkMissingR(manifest.packages, rscript, libPath);
       throwIfSuperseded();
 
+      // Apps that need Bioconductor choose its release here, for this user's R,
+      // and install from the configured repositories plus that release's three.
+      const repositoriesFor = async (lib) => {
+        const repos = manifest.repos || [];
+        if (!manifest.bioconductor?.per_user) return repos;
+
+        const { fetchBiocTable, pickBiocRelease, biocRepoUrls } = require('./bioconductor');
+        const table = await fetchBiocTable(manifest.bioconductor.releases || []);
+        const picked = pickBiocRelease(rVersion, table, this.readBiocVersion(rscript, lib));
+        if (!picked) {
+          throw new Error(`This app needs Bioconductor packages, but Bioconductor has no release for R ${rVersion}. Install an R version that Bioconductor supports, or ask the developer.`);
+        }
+        logDebug(`Bioconductor release ${picked.release}${picked.devel ? ' (devel)' : ''} for R ${rVersion}`);
+        return [...repos, ...biocRepoUrls(picked.release)];
+      };
+
       if (missing.length > 0) {
         const promptBeforeInstall = config?.prompt_before_install ?? false;
         const systemDeps = checker.checkSystemDeps(manifest);
@@ -414,7 +447,16 @@ class NativeRBackend extends EventEmitter {
               checker.savePreferences(appSlug, { lib_path: data.libPath });
               libPath = chosenPath;
 
-              const result = await checker.installR(missing, manifest.repos || [], rscript, chosenPath, (pkg, idx, total) => {
+              let repos;
+              try {
+                repos = await repositoriesFor(chosenPath);
+              } catch (err) {
+                this.emit('status', { phase: 'install_error', message: err.message });
+                rejectInstall(err);
+                return;
+              }
+
+              const result = await checker.installR(missing, repos, rscript, chosenPath, (pkg, idx, total) => {
                 this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
               });
 
@@ -435,7 +477,15 @@ class NativeRBackend extends EventEmitter {
             this.emit('status', { phase: 'checking_packages', message: `System libraries may be needed: ${systemDeps.join(', ')}` });
           }
 
-          const result = await checker.installR(missing, manifest.repos || [], rscript, libPath, (pkg, idx, total) => {
+          let repos;
+          try {
+            repos = await repositoriesFor(libPath);
+          } catch (err) {
+            this.emit('status', { phase: 'install_error', message: err.message });
+            throw err;
+          }
+
+          const result = await checker.installR(missing, repos, rscript, libPath, (pkg, idx, total) => {
             this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
           });
           throwIfSuperseded();

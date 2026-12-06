@@ -1,0 +1,81 @@
+// Picks the Bioconductor release that goes with the user's R. Mirrors the
+// build-time rule, without pkgcache, for apps that choose at first launch.
+const CONFIG_URL = 'https://bioconductor.org/config.yaml';
+
+function versionParts(v) {
+  return String(v).split('.').map(Number);
+}
+
+function compareVersions(a, b) {
+  const [pa, pb] = [versionParts(a), versionParts(b)];
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+function scalar(yamlText, key) {
+  const m = yamlText.match(new RegExp(`^${key}:\\s*"?([\\d.]+)"?\\s*$`, 'm'));
+  return m ? m[1] : null;
+}
+
+function parseBiocConfig(yamlText) {
+  const text = String(yamlText || '').replace(/\r/g, '');
+  const release = scalar(text, 'release_version');
+  const devel = scalar(text, 'devel_version');
+  const block = text.match(/^r_ver_for_bioc_ver:\s*\n((?:[ \t]+.*\n?|\s*\n)*)/m);
+  if (!block) return [];
+
+  const rows = [];
+  for (const line of block[1].split('\n')) {
+    const m = line.match(/^\s+"?(\d+\.\d+)"?\s*:\s*"?(\d+\.\d+)"?\s*(?:#.*)?$/);
+    if (m) rows.push({ release: m[1], r_version: m[2] });
+  }
+  return rows
+    .map((row) => {
+      let status = 'out-of-date';
+      if (release && row.release === release) status = 'release';
+      else if (devel && row.release === devel) status = 'devel';
+      else if (devel && compareVersions(row.release, devel) > 0) status = 'future';
+      return { ...row, status };
+    })
+    .sort((a, b) => compareVersions(a.release, b.release));
+}
+
+function pickBiocRelease(rVersion, table, installedBiocVersion) {
+  const rMinor = String(rVersion).split('.').slice(0, 2).join('.');
+  const fits = (table || []).filter((r) => r.r_version === rMinor && r.status !== 'future');
+
+  const installed = installedBiocVersion
+    ? String(installedBiocVersion).split('.').slice(0, 2).join('.')
+    : null;
+  const kept = installed && fits.find((r) => r.release === installed);
+  if (kept) return { release: kept.release, devel: kept.status === 'devel' };
+
+  for (const status of ['release', 'out-of-date', 'devel']) {
+    const found = fits
+      .filter((r) => r.status === status)
+      .sort((a, b) => compareVersions(b.release, a.release))[0];
+    if (found) return { release: found.release, devel: status === 'devel' };
+  }
+  return null;
+}
+
+function biocRepoUrls(release) {
+  const base = `https://bioconductor.org/packages/${release}`;
+  return [`${base}/bioc`, `${base}/data/annotation`, `${base}/data/experiment`];
+}
+
+async function fetchBiocTable(fallback, { timeoutMs = 10000 } = {}) {
+  try {
+    const res = await fetch(CONFIG_URL, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return fallback;
+    const table = parseBiocConfig(await res.text());
+    return table.length > 0 ? table : fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+module.exports = { parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable };
