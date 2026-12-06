@@ -2,7 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable, noBiocReleaseMessage
+  parseBiocConfig, pickBiocRelease, biocRepoUrls, biocRepoRelease, fetchBiocTable,
+  noBiocReleaseMessage
 } = require('../../inst/electron/backends/bioconductor');
 
 const YAML = `
@@ -68,6 +69,13 @@ test('biocRepoUrls gives the three repositories of a release', () => {
     'https://bioconductor.org/packages/3.24/data/annotation',
     'https://bioconductor.org/packages/3.24/data/experiment'
   ]);
+});
+
+test('biocRepoRelease reads the release of a bioconductor.org address', () => {
+  assert.strictEqual(biocRepoRelease('https://bioconductor.org/packages/3.24/data/annotation'), '3.24');
+  assert.strictEqual(biocRepoRelease('http://www.bioconductor.org/packages/3.22/bioc'), '3.22');
+  assert.strictEqual(biocRepoRelease('https://cloud.r-project.org'), null);
+  assert.strictEqual(biocRepoRelease('https://mirror.example/packages/3.24/bioc'), null);
 });
 
 test('fetchBiocTable reads the live table', async (t) => {

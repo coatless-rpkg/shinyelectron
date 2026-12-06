@@ -72,6 +72,13 @@ function noBiocReleaseMessage(rVersion) {
   return `This app needs Bioconductor packages, but Bioconductor has no release for R ${rVersion}. Install an R version that Bioconductor supports, or ask the developer.`;
 }
 
+// The release in a bioconductor.org repository address, or null for other
+// addresses. Matches is_bioc_repo_url() on the R side.
+function biocRepoRelease(url) {
+  const m = String(url).match(/^https?:\/\/(www\.)?bioconductor\.org\/packages\/(\d+\.\d+)\//);
+  return m ? m[2] : null;
+}
+
 function biocRepoUrls(release) {
   const base = `https://bioconductor.org/packages/${release}`;
   return [`${base}/bioc`, `${base}/data/annotation`, `${base}/data/experiment`];
@@ -89,5 +96,6 @@ async function fetchBiocTable(fallback, { timeoutMs = 10000 } = {}) {
 }
 
 module.exports = {
-  parseBiocConfig, pickBiocRelease, biocRepoUrls, fetchBiocTable, noBiocReleaseMessage
+  parseBiocConfig, pickBiocRelease, biocRepoUrls, biocRepoRelease, fetchBiocTable,
+  noBiocReleaseMessage
 };

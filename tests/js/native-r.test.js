@@ -24,11 +24,13 @@ const superseded = { code: 'START_SUPERSEDED' };
 // next entry of `missing`, and records how many installs had finished. Each
 // package install is recorded and waits until the test finishes it, or
 // finishes on its own once `auto` is set.
-function fakeStart(t, { manifest, missing, rVersion = '4.6.2' }) {
+function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = null }) {
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'native-r-lib-'));
   t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
 
-  const fake = { installs: [], finished: 0, checks: [], statuses: [], auto: false };
+  const fake = {
+    installs: [], finished: 0, checks: [], statuses: [], auto: false, biocReads: 0
+  };
   t.mock.method(checker, 'readPreferences', () => null);
   t.mock.method(checker, 'readManifest', () => manifest);
   t.mock.method(checker, 'checkMissingR', async () => {
@@ -36,13 +38,17 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2' }) {
     return missing[Math.min(fake.checks.length, missing.length) - 1];
   });
   t.mock.method(childProcess, 'execFileSync', (file, args) => {
-    if (/BiocVersion/.test(args[1])) return '';
+    if (/BiocVersion/.test(args[1])) {
+      fake.biocReads++;
+      return biocVersion || '';
+    }
     if (rVersion === null) throw new Error('R did not start');
     return rVersion;
   });
   t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
     const install = {
       pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
+      repos: (args[1].match(/r <- c\(([^)]*)\)/) || [])[1],
       finish: () => {
         fake.finished++;
         callback(null, '', '');
@@ -53,8 +59,10 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2' }) {
     return {};
   });
 
+  // An Rscript that does not exist, so a start that gets as far as starting
+  // the server fails there instead of starting R.
   const backend = new NativeRBackend();
-  backend.findRscript = () => 'Rscript';
+  backend.findRscript = () => path.join(lib, 'no-Rscript-here');
   backend.on('status', (status) => fake.statuses.push(status));
   fake.backend = backend;
   fake.lib = lib;
@@ -130,6 +138,68 @@ test('a start waits for the install another start is running into its library', 
   fake.auto = true;
   fake.installs[1].finish();
   await assert.rejects(second, superseded);
+});
+
+const bioc324 = [
+  'https://bioconductor.org/packages/3.24/bioc',
+  'https://bioconductor.org/packages/3.24/data/annotation',
+  'https://bioconductor.org/packages/3.24/data/experiment'
+];
+const systemBiocApp = {
+  language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org'],
+  bioconductor: {
+    per_user: true,
+    releases: [
+      { release: '3.23', r_version: '4.6', status: 'out-of-date' },
+      { release: '3.24', r_version: '4.6', status: 'release' }
+    ]
+  }
+};
+
+// The packages a start installs, finishing each install at once. The start
+// then fails to start the server, since its Rscript does not exist.
+async function installsOf(fake) {
+  fake.auto = true;
+  await assert.rejects(fake.start());
+  assert.ok(!fake.statuses.some((s) => s.phase === 'install_error'));
+  return fake.installs;
+}
+
+test('a system app that installs Bioconductor packages installs BiocVersion first, from the same release', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  const fake = fakeStart(t, { manifest: systemBiocApp, missing: [['Biostrings']] });
+  const installs = await installsOf(fake);
+  assert.deepStrictEqual(installs.map((i) => i.pkg), ['BiocVersion', 'Biostrings']);
+  for (const install of installs) {
+    assert.ok(install.repos.includes(`"${bioc324[0]}"`), install.repos);
+  }
+});
+
+test('a system app keeps the BiocVersion its library has and installs only what is missing', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  const fake = fakeStart(t, {
+    manifest: systemBiocApp, missing: [['Biostrings']], biocVersion: '3.23'
+  });
+  const installs = await installsOf(fake);
+  assert.deepStrictEqual(installs.map((i) => i.pkg), ['Biostrings']);
+  assert.ok(installs[0].repos.includes('/packages/3.23/bioc'), installs[0].repos);
+});
+
+test('an auto-download app with Bioconductor addresses installs BiocVersion from their release', async (t) => {
+  const manifest = {
+    language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org', ...bioc324]
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']] });
+  assert.deepStrictEqual((await installsOf(fake)).map((i) => i.pkg), ['BiocVersion', 'Biostrings']);
+
+  const again = fakeStart(t, { manifest, missing: [['Biostrings']], biocVersion: '3.24' });
+  assert.deepStrictEqual((await installsOf(again)).map((i) => i.pkg), ['Biostrings']);
+});
+
+test('a CRAN-only app does not look for BiocVersion', async (t) => {
+  const fake = fakeStart(t, { manifest: cranApp, missing: [['a']] });
+  assert.deepStrictEqual((await installsOf(fake)).map((i) => i.pkg), ['a']);
+  assert.strictEqual(fake.biocReads, 0);
 });
 
 test('an R whose version cannot be read gets a Bioconductor error that says so', async (t) => {
