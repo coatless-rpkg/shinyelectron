@@ -130,6 +130,81 @@ test('rInstallCode drops unsafe characters from the package name', () => {
   assert.ok(!code.includes('system("x")'));
 });
 
+// The check below runs the install code in a real R.
+const hasR = (() => {
+  try {
+    execFileSync('Rscript', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const needsR = { skip: hasR ? false : 'needs R' };
+
+test("rInstallCode keeps the target library on the library path of R's install processes", needsR, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rinstallcode-'));
+  try {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const seenFile = path.join(dir, 'seen.txt').replace(/\\/g, '/');
+    // Like the portable R's Rprofile.site, this profile keeps only R's own
+    // library (and the site libraries), in every R it starts. It also stands
+    // in for install.packages(): it starts an R process, as R CMD INSTALL and
+    // its load test are, and records the library path that process sees.
+    const profile = path.join(dir, 'profile.R');
+    fs.writeFileSync(profile, [
+      '.libPaths(.Library)',
+      'install.packages <- function(...) system2(file.path(R.home("bin"), "Rscript"),',
+      `  c("-e", shQuote("writeLines(.libPaths(), '${seenFile}')")))`,
+      ''
+    ].join('\n'));
+    try {
+      // The Linux form: the others first look up the repositories' indexes.
+      execFileSync('Rscript', ['-e', rInstallCode('needsA', repos, lib, 'linux')], {
+        env: { ...process.env, R_PROFILE_USER: profile },
+        stdio: 'ignore'
+      });
+    } catch {
+      // The stand-in installs nothing, so the code reports the package missing.
+    }
+    const norm = (p) => p.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
+    const seen = fs.readFileSync(seenFile, 'utf8').split(/\r?\n/).filter(Boolean).map(norm);
+    assert.ok(seen.includes(norm(fs.realpathSync(lib))), `library path was: ${seen.join(', ')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rInstallCode installs ready-made builds of the dependencies before the package on macOS and Windows', () => {
+  // A portable R on macOS fixes the ready-made builds that install.packages()
+  // installed only once it returns, so a source package installed in the
+  // same call cannot load them in its load test.
+  for (const platform of ['darwin', 'win32']) {
+    const code = rInstallCode('airway', repos, '/tmp/my lib', platform);
+    const ready = code.indexOf('type = "binary"');
+    assert.ok(ready >= 0, platform);
+    assert.ok(code.includes('tools::package_dependencies("airway"'), platform);
+    assert.ok(ready < code.indexOf('install.packages("airway"'), platform);
+  }
+  assert.ok(!rInstallCode('airway', repos, '/tmp/my lib', 'linux').includes('type = "binary"'));
+});
+
+test('rInstallCode writes R code that parses', needsR, () => {
+  for (const platform of ['darwin', 'win32', 'linux']) {
+    for (const lib of [null, '/tmp/my lib']) {
+      const code = rInstallCode('airway', repos, lib, platform);
+      execFileSync('Rscript', ['-e', 'invisible(parse(text = commandArgs(TRUE)[1]))', code],
+        { stdio: 'ignore' });
+    }
+  }
+});
+
+test("rInstallCode keeps R's own site libraries for the processes it starts", () => {
+  const code = rInstallCode('DESeq2', repos, '/tmp/my lib', 'linux');
+  assert.ok(code.includes('R_LIBS_SITE'));
+  assert.ok(code.includes('.Library.site'));
+});
+
 test("lastLines keeps the end of R's output", () => {
   assert.strictEqual(lastLines('a\nb\n\nc\nd\n', 2), 'c\nd');
   assert.strictEqual(lastLines('', 3), '');

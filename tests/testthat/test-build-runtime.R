@@ -70,6 +70,11 @@ test_that("embed_r_runtime resolves the recursive closure minus pre_installed an
   # A ready-made build when there is one, the source otherwise.
   expect_match(r_code, "type = 'both'", fixed = TRUE)
   expect_match(r_code, "install.packages.compile.from.source", fixed = TRUE)
+  # The ready-made builds are installed first, in a call of their own, so the
+  # portable R fixes them before a source package's load test loads them.
+  ready <- regexpr("type = 'binary'", r_code, fixed = TRUE)
+  expect_gt(ready, 0)
+  expect_lt(ready, regexpr("type = 'both'", r_code, fixed = TRUE))
 })
 
 test_that("embed_r_runtime names a dependency that did not arrive", {
@@ -105,6 +110,69 @@ test_that("embed_r_runtime names a dependency that did not arrive", {
     ),
     "Failed to install bundled R packages: htmltools"
   )
+})
+
+test_that("embed_r_runtime counts the bundled R's own packages as installed", {
+  skip_if_not_installed("mockery")
+  out <- withr::local_tempdir()
+
+  # The cached portable R, whose own library holds its base and recommended
+  # packages.
+  r_home <- fs::path(out, "cached-r", "portable-r-4.6.2-macos-arm64")
+  rscript <- fs::path(r_home, "bin", "Rscript")
+  fs::dir_create(fs::path_dir(rscript))
+  writeLines("#!/bin/sh", rscript)
+  own <- c(methods = "base", utils = "base", grDevices = "base", Matrix = "recommended")
+  for (pkg in names(own)) {
+    fs::dir_create(fs::path(r_home, "library", pkg))
+    writeLines(
+      c(paste("Package:", pkg), "Version: 1.0", paste("Priority:", own[[pkg]])),
+      fs::path(r_home, "library", pkg, "DESCRIPTION")
+    )
+  }
+
+  mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(dst, recurse = TRUE)
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable", function(...) rscript)
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  # As tools::package_dependencies() reports them, base packages included.
+  mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) {
+    list(
+      shiny = c("methods", "utils", "grDevices", "htmltools", "Matrix"),
+      htmltools = c("utils", "grDevices")
+    )
+  })
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  run_rec <- mockery::mock()
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
+    run_rec(args = args)
+    # Only the repository packages arrive in the bundled library.
+    for (p in c("shiny", "htmltools")) {
+      fs::dir_create(fs::path(out, "runtime", "R", "library", p), recurse = TRUE)
+    }
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  expect_no_error(embed_r_runtime(
+    output_dir = out, packages = "shiny",
+    repos = c(CRAN = "https://cloud.r-project.org"),
+    version = "4.6.2", platform = "mac", arch = "arm64", verbose = FALSE
+  ))
+
+  r_code <- mockery::mock_args(run_rec)[[1]]$args[[2]]
+  expect_match(r_code, "'shiny'", fixed = TRUE)
+  expect_match(r_code, "'htmltools'", fixed = TRUE)
+  # install.packages() refuses base packages, so they are not asked for.
+  for (pkg in c("methods", "utils", "grDevices")) {
+    expect_false(grepl(sprintf("'%s'", pkg), r_code, fixed = TRUE), label = pkg)
+  }
+  # A recommended package is still installed, in the version that packages
+  # built against it expect; the R's own copy counts if that install fails.
+  expect_match(r_code, "'Matrix'", fixed = TRUE)
 })
 
 test_that("embed_r_runtime embeds the interpreter even when packages is empty", {

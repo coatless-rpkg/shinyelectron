@@ -4,7 +4,10 @@
 \alias{portable_r_env}
 \title{Environment for processes of a portable R}
 \usage{
-portable_r_env()
+portable_r_env(lib = NULL)
+}
+\arguments{
+\item{lib}{Character or \code{NULL}. A library to keep on the library path.}
 }
 \value{
 Named character vector for the \code{env} argument of
@@ -17,5 +20,14 @@ R reads its own site files instead of site files chosen for the calling R
 the portable R's \code{Rprofile.site} rewrites the shared-library references of
 the binary packages it installs, which is what lets them load. The user's
 environ file and profile and every other variable are kept.
+}
+\details{
+With \code{lib}, \code{R_LIBS}, \code{R_LIBS_USER} and \code{R_LIBS_SITE} name that library, so
+every R process the portable R starts finds the packages in it. The portable
+R's \code{Rprofile.site} resets \code{.libPaths()} to its own library plus the site
+library in each of those processes, which drops \code{R_LIBS}; only
+\code{R_LIBS_SITE} stays. \verb{R CMD INSTALL} builds and load-tests a source package
+in such processes, so without it a package whose dependencies are in \code{lib}
+fails to install.
 }
 \keyword{internal}

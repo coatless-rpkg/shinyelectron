@@ -145,7 +145,16 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
     # errors when antivirus held file handles on freshly-extracted DLLs.
     pre_installed <- list.dirs(lib_path, recursive = FALSE, full.names = FALSE)
     pre_installed <- pre_installed[nzchar(pre_installed)]
-    all_pkgs <- setdiff(all_pkgs, c(pre_installed, local_names))
+    # The packages in the R's own library come with every app. The resolved
+    # tree names base packages (methods, utils, ...), which install.packages()
+    # refuses to install, so they are left out. Recommended packages are
+    # still installed, in the versions that packages built against them
+    # expect; the R's own copies count as installed if that fails.
+    r_own <- r_library_priorities(
+      fs::path(fs::path_dir(fs::path_dir(bundled_rscript)), "library")
+    )
+    r_base <- names(r_own)[r_own %in% "base"]
+    all_pkgs <- setdiff(all_pkgs, c(pre_installed, local_names, r_base))
 
     if (length(all_pkgs) == 0) {
       if (verbose) cli::cli_alert_info("All dependencies already present in bundled R library")
@@ -156,35 +165,44 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
 
       pkg_str <- paste0("'", all_pkgs, "'", collapse = ", ")
       repo_str <- paste0("'", repos, "'", collapse = ", ")
-      # On macOS and Windows take a ready-made build when there is one and
-      # the source otherwise (Bioconductor annotation and experiment data
-      # repositories only offer source). type = "both" is unsupported on
-      # Linux (.Platform$pkgType == "source"), which keeps R's default.
-      # Keyed on the build HOST pkgType (detect_current_platform()), not the
-      # target `platform` argument; they coincide for any successful build.
-      if (identical(detect_current_platform(), "linux")) {
-        compile_clause <- ""
-        type_clause <- ""
-      } else {
-        compile_clause <- "options(install.packages.compile.from.source = 'never'); "
-        type_clause <- "type = 'both', "
+      lib_str <- gsub("\\\\", "/", lib_path)
+      install_call <- function(pkgs, type = NULL) {
+        sprintf(
+          "install.packages(%s, lib = '%s', repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
+          pkgs, lib_str, repo_str,
+          if (is.null(type)) "" else sprintf("type = '%s', ", type)
+        )
       }
       # Use the bundled library as both destination AND the only lib on
       # .libPaths, which avoids install.packages getting confused by
       # packages the caller's R_LIBS_USER may have inherited.
-      r_code <- sprintf(
-        paste0(
-          "%s.libPaths('%s'); ",
-          "install.packages(c(%s), lib = '%s', repos = c(%s), ",
-          "%sdependencies = FALSE, quiet = TRUE)"
-        ),
-        compile_clause,
-        gsub("\\\\", "/", lib_path),
-        pkg_str,
-        gsub("\\\\", "/", lib_path),
-        repo_str,
-        type_clause
-      )
+      # On macOS and Windows take a ready-made build when there is one and
+      # the source otherwise (Bioconductor annotation and experiment data
+      # repositories only offer source). The ready-made builds are installed
+      # first, in a call of their own: on macOS the portable R fixes their
+      # references to R's shared library only once install.packages()
+      # returns, and a source package's load test loads its dependencies.
+      # type = "both" is unsupported on Linux (.Platform$pkgType ==
+      # "source"), which keeps R's default.
+      # Keyed on the build HOST pkgType (detect_current_platform()), not the
+      # target `platform` argument; they coincide for any successful build.
+      if (identical(detect_current_platform(), "linux")) {
+        r_code <- paste0(
+          sprintf(".libPaths('%s'); ", lib_str),
+          install_call(sprintf("c(%s)", pkg_str))
+        )
+      } else {
+        r_code <- paste0(
+          "options(install.packages.compile.from.source = 'never'); ",
+          sprintf(".libPaths('%s'); ", lib_str),
+          sprintf("pkgs <- c(%s); ", pkg_str),
+          "ready <- intersect(pkgs, rownames(available.packages(",
+          sprintf("repos = c(%s), type = 'binary'))); ", repo_str),
+          "if (length(ready) > 0) ", install_call("ready", "binary"), "; ",
+          "rest <- setdiff(pkgs, ready); ",
+          "if (length(rest) > 0) ", install_call("rest", "both")
+        )
+      }
 
       # Run from an empty working directory, so a project .Rprofile or
       # .Renviron in the caller's directory (such as renv's autoloader) does
@@ -194,22 +212,26 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       # hold proxy settings, stay in effect. The bundled library is a sibling
       # of the R's own library and is passed to install.packages()
       # explicitly, so inherited R_LIBS_USER settings do not redirect it.
+      # The environment also names the bundled library as the site library,
+      # which the portable R keeps on the library path of the processes that
+      # build and load-test a source package, so its dependencies are found.
       install_wd <- tempfile("shinyelectron-r-install-")
       dir.create(install_wd)
       on.exit(unlink(install_wd, recursive = TRUE), add = TRUE)
       result <- processx::run(
         bundled_rscript, c("-e", r_code),
         wd = install_wd,
-        env = portable_r_env(),
+        env = portable_r_env(lib = gsub("\\\\", "/", lib_path)),
         error_on_status = FALSE,
         echo = verbose,
         timeout = 600
       )
 
-      # Verify every requested package and dependency is present in the bundled library
-      # after install. A post-install check is far easier to diagnose
-      # than "no package called 'htmltools'" from a running Shiny server.
-      present <- c(pre_installed,
+      # Verify every requested package and dependency is present in the
+      # bundled library, or in the R's own library, after install. A
+      # post-install check is far easier to diagnose than "no package called
+      # 'htmltools'" from a running Shiny server.
+      present <- c(pre_installed, names(r_own),
                    list.dirs(lib_path, recursive = FALSE, full.names = FALSE))
       missing_pkgs <- setdiff(unique(c(pkgs, all_pkgs)), c(present, local_names))
       if (length(missing_pkgs) > 0) {
@@ -242,6 +264,25 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
 
   if (verbose) cli::cli_alert_success("Embedded R runtime")
   invisible(runtime_dest)
+}
+
+# The packages in an R's own library (R_HOME/library), as a character vector
+# of their Priority fields ("base", "recommended", or NA for other packages)
+# named by package. Empty when the library does not exist.
+r_library_priorities <- function(lib) {
+  pkgs <- list.dirs(lib, recursive = FALSE, full.names = FALSE)
+  pkgs <- pkgs[nzchar(pkgs)]
+  priority <- vapply(pkgs, function(pkg) {
+    desc <- file.path(lib, pkg, "DESCRIPTION")
+    if (!file.exists(desc)) {
+      return(NA_character_)
+    }
+    tryCatch(
+      unname(read.dcf(desc, fields = "Priority")[1, 1]),
+      error = function(e) NA_character_
+    )
+  }, character(1))
+  stats::setNames(priority, pkgs)
 }
 
 #' Embed a portable Python runtime into a bundled Electron build

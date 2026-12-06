@@ -14,6 +14,61 @@ test_that("portable_r_env drops site file overrides and keeps everything else", 
   expect_equal(env[["PATH"]], Sys.getenv("PATH"))
 })
 
+test_that("portable_r_env puts a library on the library path of every R it starts", {
+  withr::local_envvar(
+    R_LIBS = "/elsewhere/lib", R_LIBS_USER = "/home/me/R", R_LIBS_SITE = "/elsewhere/site",
+    R_ENVIRON_USER = "/home/me/.Renviron", R_PROFILE_USER = "/home/me/.Rprofile",
+    SHINYELECTRON_TEST_VAR = "kept"
+  )
+
+  env <- portable_r_env(lib = "/abs/lib")
+
+  # R_LIBS_SITE is the one the portable R's Rprofile.site keeps.
+  for (var in c("R_LIBS", "R_LIBS_USER", "R_LIBS_SITE")) {
+    expect_equal(unname(env[names(env) == var]), "/abs/lib", label = var)
+  }
+  expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(env)))
+  expect_equal(env[["R_ENVIRON_USER"]], "/home/me/.Renviron")
+  expect_equal(env[["R_PROFILE_USER"]], "/home/me/.Rprofile")
+  expect_equal(env[["SHINYELECTRON_TEST_VAR"]], "kept")
+})
+
+test_that("embed_r_runtime keeps the bundled library on the library path of R's install processes", {
+  local_no_electron_lookup()
+  skip_if_not_installed("mockery")
+  out <- withr::local_tempdir()
+  withr::local_envvar(R_LIBS_SITE = "/elsewhere/site")
+
+  mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "bin"), recurse = TRUE)
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(...) fs::path(out, "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  run_rec <- mockery::mock()
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., env = NULL) {
+    run_rec(env = env)
+    fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  embed_r_runtime(
+    output_dir = out, packages = "shiny", repos = "https://cloud.r-project.org",
+    version = "4.6.1", platform = "mac", arch = "arm64", verbose = FALSE
+  )
+  env <- mockery::mock_args(run_rec)[[1]]$env
+
+  lib <- normalizePath(file.path(out, "runtime", "R", "library"))
+  expect_equal(normalizePath(env[["R_LIBS_SITE"]]), lib)
+  expect_equal(sum(names(env) == "R_LIBS_SITE"), 1)
+})
+
 test_that("embed_r_runtime installs packages from an empty directory without site file overrides", {
   local_no_electron_lookup()
   skip_if_not_installed("mockery")
@@ -228,4 +283,156 @@ test_that("embed_r_runtime installs with the portable R's own startup files", {
     env = c("current", R_LIBS = lib), wd = work, error_on_status = FALSE
   )
   expect_equal(loaded$stdout, "42")
+})
+
+# A repository with source packages only: depA, and needsA, which depends on
+# depA and on base packages, as airway depends on SummarizedExperiment. Neither
+# has compiled code. Its binary index for the portable R `rscript` is empty, so
+# type = "both" installs both from source.
+local_source_only_repo <- function(work, rscript) {
+  src <- file.path(work, "src")
+  repo <- file.path(work, "repo")
+  contrib <- file.path(repo, "src", "contrib")
+  dir.create(contrib, recursive = TRUE)
+  make <- function(name, depends) {
+    dir.create(file.path(src, name, "R"), recursive = TRUE)
+    writeLines(c(
+      paste("Package:", name), "Version: 0.1.0", "Title: Test Package",
+      "Description: A package used in tests.", "Author: Test Author",
+      "Maintainer: Test Author <test@example.com>", "License: GPL-3",
+      "NeedsCompilation: no",
+      if (length(depends)) {
+        c(paste("Depends:", depends), paste0("Imports: ", depends, ", methods, utils"))
+      }
+    ), file.path(src, name, "DESCRIPTION"))
+    writeLines(c(
+      paste0("export(", name, "_name)"),
+      if (length(depends)) paste0("importFrom(", depends, ", ", depends, "_name)")
+    ), file.path(src, name, "NAMESPACE"))
+    writeLines(sprintf("%s_name <- function() '%s'", name, name),
+               file.path(src, name, "R", "name.R"))
+    withr::with_dir(src, utils::tar(
+      file.path(contrib, paste0(name, "_0.1.0.tar.gz")), name,
+      compression = "gzip", tar = "internal"
+    ))
+  }
+  make("depA", character(0))
+  make("needsA", "depA")
+  tools::write_PACKAGES(contrib, type = "source")
+
+  binary <- processx::run(rscript, c(
+    "--vanilla", "-e", sprintf("cat(contrib.url('file://%s', type = 'binary'))", repo)
+  ))$stdout
+  binary_dir <- sub("^file://", "", binary)
+  dir.create(binary_dir, recursive = TRUE)
+  file.create(file.path(binary_dir, "PACKAGES"))
+  repo
+}
+
+test_that("embed_r_runtime installs a source package whose dependencies are in the bundled library", {
+  skip_on_cran()
+  skip_if_not_installed("mockery")
+  skip_if_not(identical(detect_current_platform(), "mac"),
+              "Checked with the macOS portable R")
+  arch <- detect_current_arch()
+  portable <- cached_portable_r("mac", arch)
+  skip_if(is.null(portable), "The portable R is not cached")
+  version <- portable$version
+
+  work <- withr::local_tempdir()
+  repo <- local_source_only_repo(work, portable$rscript)
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(...) r_install_path(version, "mac", arch))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(dst, recurse = TRUE)
+    invisible(dst)
+  })
+  out <- file.path(work, "out")
+  dir.create(out)
+
+  # needsA's load test after its source install finds depA in the bundled
+  # library, and its base dependencies count as installed.
+  expect_no_error(embed_r_runtime(
+    output_dir = out, packages = "needsA", repos = paste0("file://", repo),
+    version = version, platform = "mac", arch = arch, verbose = FALSE
+  ))
+
+  lib <- file.path(out, "runtime", "R", "library")
+  expect_setequal(list.dirs(lib, recursive = FALSE, full.names = FALSE),
+                  c("depA", "needsA"))
+})
+
+test_that("embed_r_runtime installs a source package that loads a ready-made build installed with it", {
+  skip_on_cran()
+  skip_if_not_installed("mockery")
+  skip_if_not(identical(detect_current_platform(), "mac"),
+              "The portable R's shared-library fix-up is macOS only")
+  arch <- detect_current_arch()
+  portable <- cached_portable_r("mac", arch)
+  skip_if(is.null(portable), "The portable R is not cached")
+  version <- portable$version
+
+  work <- withr::local_tempdir()
+  # tinycpkg is a ready-made build that links the R framework by absolute
+  # path, as CRAN's do; needsC has source only and imports it, as airway's
+  # dependencies are ready-made builds.
+  repo <- local_framework_binary_repo(work, portable$rscript)
+  src <- file.path(work, "needsC")
+  dir.create(file.path(src, "R"), recursive = TRUE)
+  writeLines(c(
+    "Package: needsC", "Version: 0.1.0", "Title: Test Package",
+    "Description: A package used in tests.", "Author: Test Author",
+    "Maintainer: Test Author <test@example.com>", "License: GPL-3",
+    "NeedsCompilation: no", "Imports: tinycpkg"
+  ), file.path(src, "DESCRIPTION"))
+  writeLines(c("importFrom(tinycpkg, answer)", "export(twice)"),
+             file.path(src, "NAMESPACE"))
+  writeLines("twice <- function() 2L * answer()", file.path(src, "R", "twice.R"))
+  # Whether an unfixed build loads depends on the machine (it crashed in
+  # airway's load test on a Mac with R installed), so needsC fails to load,
+  # and so fails its load test, while tinycpkg still links the R framework.
+  writeLines(c(
+    ".onLoad <- function(libname, pkgname) {",
+    "  so <- getLoadedDLLs()[['tinycpkg']][['path']]",
+    "  links <- system2('otool', c('-L', shQuote(so)), stdout = TRUE)",
+    "  if (any(grepl('/Library/Frameworks/R.framework', links, fixed = TRUE))) {",
+    "    stop('tinycpkg still links the R framework')",
+    "  }",
+    "}"
+  ), file.path(src, "R", "zzz.R"))
+  contrib <- file.path(repo, "src", "contrib")
+  withr::with_dir(work, utils::tar(
+    file.path(contrib, "needsC_0.1.0.tar.gz"), "needsC",
+    compression = "gzip", tar = "internal"
+  ))
+  # install.packages(type = "both") looks for every package in the source
+  # index, so it keeps tinycpkg's entry next to needsC's.
+  tiny <- readLines(file.path(contrib, "PACKAGES"))
+  unlink(file.path(contrib, c("PACKAGES.gz", "PACKAGES.rds")))
+  writeLines(c(tiny, "", "Package: needsC", "Version: 0.1.0", "Imports: tinycpkg",
+               "NeedsCompilation: no"),
+             file.path(contrib, "PACKAGES"))
+
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(...) r_install_path(version, "mac", arch))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(dst, recurse = TRUE)
+    invisible(dst)
+  })
+  out <- file.path(work, "out")
+  dir.create(out)
+
+  # needsC's load test loads tinycpkg, which works once the portable R has
+  # fixed tinycpkg's reference to R's shared library.
+  expect_no_error(embed_r_runtime(
+    output_dir = out, packages = "needsC", repos = paste0("file://", repo),
+    version = version, platform = "mac", arch = arch, verbose = FALSE
+  ))
+
+  lib <- file.path(out, "runtime", "R", "library")
+  loaded <- processx::run(
+    portable$rscript, c("--vanilla", "-e", "cat(needsC::twice())"),
+    env = c("current", R_LIBS = lib), wd = work, error_on_status = FALSE
+  )
+  expect_equal(loaded$stdout, "84")
 })

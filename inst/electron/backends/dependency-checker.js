@@ -163,6 +163,19 @@ function lastLines(text, n) {
  * Windows it takes a ready-made build when there is one and the source
  * otherwise, since some repositories (Bioconductor annotation and
  * experiment data) only offer source.
+ *
+ * With a target library, the code first adds it to R_LIBS_SITE, keeping R's
+ * own site libraries. R CMD INSTALL builds and load-tests a source package in
+ * R processes of its own, and a portable R's Rprofile.site resets the library
+ * path of each to its own library plus the site libraries, dropping the
+ * R_LIBS that names the target library. Without this, a source package whose
+ * dependencies are in the target library fails its load test. Without a
+ * target library, R installs into its default library, which it keeps.
+ *
+ * On macOS and Windows the dependencies that have a ready-made build are
+ * installed first, in a call of their own. A portable R on macOS fixes their
+ * references to R's shared library only once install.packages() returns, and
+ * a source package's load test loads its dependencies.
  * @param {string} pkg - Package name.
  * @param {string[]} repos - Repository URLs.
  * @param {string|null} libPath - Target library path (null = R default).
@@ -176,12 +189,25 @@ function rInstallCode(pkg, repos, libPath, platform) {
   const lib = libPath ? libPath.replace(/\\/g, '/').replace(/"/g, '\\"') : null;
   const libArg = lib ? `, lib = "${lib}"` : '';
   const checkLib = lib ? `lib.loc = "${lib}"` : '';
+  const siteLib = lib
+    ? `Sys.setenv(R_LIBS_SITE = paste(unique(c("${lib}", .Library.site)), collapse = .Platform$path.sep)); `
+    : '';
   // type = "binary" is unsupported on Linux (.Platform$pkgType == "source");
   // R picks the platform default there.
   const ready = platform !== 'linux';
   const prefix = ready ? 'options(install.packages.compile.from.source = "never"); ' : '';
   const typeArg = ready ? ', type = "both"' : '';
-  return `${prefix}install.packages("${safePkg}", repos = c(${repoStr})${typeArg}, quiet = TRUE, ` +
+  const installed = lib ? `c("${lib}", .libPaths())` : '.libPaths()';
+  const readyFirst = ready
+    ? `d <- tools::package_dependencies("${safePkg}", ` +
+      `db = available.packages(repos = c(${repoStr}), type = "source"), ` +
+      'which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE)[[1L]]; ' +
+      `d <- setdiff(intersect(d, rownames(available.packages(repos = c(${repoStr}), type = "binary"))), ` +
+      `rownames(installed.packages(lib.loc = ${installed}))); ` +
+      `if (length(d) > 0) install.packages(d, repos = c(${repoStr}), type = "binary", quiet = TRUE, ` +
+      `dependencies = FALSE${libArg}); `
+    : '';
+  return `${siteLib}${prefix}${readyFirst}install.packages("${safePkg}", repos = c(${repoStr})${typeArg}, quiet = TRUE, ` +
     `dependencies = c("Depends", "Imports", "LinkingTo")${libArg}); ` +
     `if (!("${safePkg}" %in% rownames(installed.packages(${checkLib})))) quit(status = 1)`;
 }
