@@ -1152,7 +1152,10 @@ test_that("a mixed suite's image is for the default type's language and names th
     shinyelectron_suite_mixed_container_languages = function(e) e
   )
   expect_match(conditionMessage(cnd), "py", fixed = TRUE)
-  expect_match(conditionMessage(cnd), "R container apps", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "runs R apps only", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "cannot start from it", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "another runtime strategy", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "suite of their own", fixed = TRUE)
 })
 
 test_that("a suite whose default type has no container app uses the first container app's language", {

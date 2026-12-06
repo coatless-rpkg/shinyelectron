@@ -40,11 +40,9 @@ test_that("app_check validates Python app structure", {
   writeLines("from shiny import App", file.path(tmpdir, "app.py"))
   on.exit(unlink(tmpdir, recursive = TRUE), add = TRUE)
 
-  # Warns about missing requirements.txt -- expected since we only test app structure
-  expect_warning(
-    result <- app_check(tmpdir, app_type = "py-shiny", verbose = FALSE),
-    "requirements.txt"
-  )
+  # Reports the missing requirements.txt, since we only test app structure
+  result <- app_check(tmpdir, app_type = "py-shiny", verbose = FALSE)
+  expect_true(any(grepl("requirements.txt", result$warnings, fixed = TRUE)))
   expect_false(any(grepl("app.py", result$errors)))
 })
 
@@ -319,5 +317,42 @@ test_that("app_check reports the Bioconductor release it added repositories for"
     expected <- if (per_user) "Bioconductor 3.24: chosen on each user's computer" else
       "Bioconductor 3.24: repositories added"
     expect_true(expected %in% res$info)
+  }
+})
+
+test_that("app_check fails on the Bioconductor errors export stops on", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  for (class in c("shinyelectron_bioc_release_mismatch",
+                  "shinyelectron_bioc_pin_system",
+                  "shinyelectron_bioc_no_release")) {
+    local_mocked_bindings(resolve_app_dependencies = function(...) {
+      cli::cli_abort("Bioconductor trouble for {class}.", class = class)
+    })
+    res <- app_check(appdir, verbose = FALSE)
+    expect_false(res$pass, info = class)
+    expect_true(any(grepl(paste0("Bioconductor trouble for ", class),
+                          res$errors, fixed = TRUE)), info = class)
+  }
+})
+
+test_that("app_check records dependency warnings and still passes", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  for (class in c("shinyelectron_bioc_devel", "shinyelectron_repos_unreachable",
+                  "shinyelectron_r_dependencies_unavailable")) {
+    local_mocked_bindings(resolve_app_dependencies = function(...) {
+      cli::cli_warn("Dependency note for {class}.", class = class)
+      list(language = "r", packages = "shiny", repos = "x")
+    })
+    expect_no_warning(res <- app_check(appdir, verbose = FALSE))
+    expect_true(any(grepl(paste0("Dependency note for ", class),
+                          res$warnings, fixed = TRUE)), info = class)
+    expect_false(any(grepl(paste0("Dependency note for ", class),
+                           res$errors, fixed = TRUE)), info = class)
   }
 })

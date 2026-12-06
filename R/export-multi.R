@@ -559,8 +559,9 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
     left_ids <- vapply(config$apps[left_out], function(a) a$id, character(1))
     language_name <- if (language == "r") "R" else "Python"
     cli::cli_warn(c(
-      "The suite's container image installs only the packages of its {language_name} container apps.",
-      "x" = "Left out of the image: {.val {left_ids}}."
+      "The suite's container image runs {language_name} apps only, because its entrypoint starts {language_name}.",
+      "x" = "These container apps cannot start from it: {.val {left_ids}}.",
+      "i" = "Give them another runtime strategy, or put them in a suite of their own."
     ), class = "shinyelectron_suite_mixed_container_languages")
   }
   app_type <- if (language == "r") "r-shiny" else "py-shiny"

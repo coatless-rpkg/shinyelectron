@@ -12,10 +12,11 @@
 #' Electron icon, and an `icons` entry that the build leaves out, since it
 #' gives one icon to every target platform.
 #'
-#' An R package the app uses that is not on `dependencies.r.repos`, or a
-#' Python requirement that points at a URL, a git repository, or a path, is an
-#' error too, since [export()] stops on it. Other dependency problems are
-#' warnings.
+#' A dependency problem that [export()] stops on is an error too: an R package
+#' the app uses that is on neither `dependencies.r.repos` nor the Bioconductor
+#' release, a Bioconductor release that does not suit the app's R, or a Python
+#' requirement that points at a URL, a git repository, or a path. Other
+#' dependency problems are warnings.
 #'
 #' @param appdir Character string. Path to the app directory. Default ".".
 #' @param app_type Character string or NULL. App type override.
@@ -261,7 +262,7 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   }
 
   # --- Check: Dependencies ---
-  err <- catch_error({
+  dep_check <- catch_conditions({
     dep_result <- resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
     if (!is.null(dep_result) && length(dep_result$packages) > 0) {
       dep_msg <- paste(dep_result$packages, collapse = ", ")
@@ -296,11 +297,20 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
       if (verbose) cli::cli_alert_info("Dependencies: none detected")
     }
   })
+  err <- dep_check$error
+  for (w in dep_check$warnings) {
+    warnings <- c(warnings, w)
+    if (verbose) cli::cli_alert_warning("Dependencies: {w}")
+  }
   # export() stops on packages it cannot install from the configured
-  # repositories or index, so those fail the check. Other errors stay
-  # warnings, since dependency detection is best effort.
+  # repositories or index, and on a Bioconductor release it cannot use, so
+  # those fail the check. Other errors stay warnings, since dependency
+  # detection is best effort.
   if (inherits(err, c("shinyelectron_r_packages_unavailable",
-                      "shinyelectron_python_direct_reference"))) {
+                      "shinyelectron_python_direct_reference",
+                      "shinyelectron_bioc_release_mismatch",
+                      "shinyelectron_bioc_pin_system",
+                      "shinyelectron_bioc_no_release"))) {
     errors <- c(errors, conditionMessage(err))
     if (verbose) cli::cli_alert_danger("Dependencies: {err$message}")
   } else if (!is.null(err)) {

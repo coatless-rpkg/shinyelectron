@@ -150,7 +150,7 @@ but the app uses R 4.6.
   dependencies.r.version to an R 4.5 version.
 ```
 
-Each Bioconductor release goes with one R version. Without `dependencies.r.bioconductor`, the export picks the release for the app's R itself, so these messages come from a pinned release, or from an R that Bioconductor has no finished release for. `export()` stops on the errors; `app_check()` reports them as warnings.
+Each Bioconductor release goes with one R version. Without `dependencies.r.bioconductor`, the export picks the release for the app's R itself, so these messages come from a pinned release, or from an R that Bioconductor has no finished release for. `export()` stops on the errors, and `app_check()` fails on them.
 
 - **A pinned release for another R**, as above. Remove `dependencies.r.bioconductor`, or set `dependencies.r.version` to the R version the message names. A pin that is not a Bioconductor release at all stops with `which is not a Bioconductor release`.
 - **A pinned release in a `system` app**: `under the "system" strategy each user's R decides the Bioconductor release`. The app picks the release for each user's R when it first starts, so remove the setting, or build with a strategy that provides R, such as `bundled`.

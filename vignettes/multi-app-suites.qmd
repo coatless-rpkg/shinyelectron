@@ -182,7 +182,7 @@ Manifest-file and YAML packages merge. Set `dependencies.auto_detect: false` to 
 
 A suite is one desktop app, so its `container` apps share one image, named after the suite's slug as described in [Container Strategy](container-strategy.html). The image installs the packages of every container app in the suite, from all of their repositories together.
 
-An image holds one language. When the suite's container apps mix R and Python, the image is for the language of `build.type` if a container app uses it, and otherwise for the language of the first container app. `export()` warns and names the container apps of the other language, which are left out of the image and do not run in it. Give those apps another strategy, or put them in a suite of their own. `export()` also warns when Python container apps list one package with different requirements, such as `pandas==2.2.3` and `pandas==2.3.1`, since the image passes every one to pip.
+An image holds one language. When the suite's container apps mix R and Python, the image is for the language of `build.type` if a container app uses it, and otherwise for the language of the first container app. The image runs apps of that language only, so the container apps of the other language cannot start from it. `export()` warns and names them. Give those apps another strategy, or put them in a suite of their own. `export()` also warns when Python container apps list one package with different requirements, such as `pandas==2.2.3` and `pandas==2.3.1`, since the image passes every one to pip.
 
 ## Exporting a suite
 

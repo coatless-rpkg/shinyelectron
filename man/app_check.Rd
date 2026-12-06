@@ -51,10 +51,11 @@ the size of its image, since that platform's build shows the default
 Electron icon, and an \code{icons} entry that the build leaves out, since it
 gives one icon to every target platform.
 
-An R package the app uses that is not on \code{dependencies.r.repos}, or a
-Python requirement that points at a URL, a git repository, or a path, is an
-error too, since \code{\link[=export]{export()}} stops on it. Other dependency problems are
-warnings.
+A dependency problem that \code{\link[=export]{export()}} stops on is an error too: an R package
+the app uses that is on neither \code{dependencies.r.repos} nor the Bioconductor
+release, a Bioconductor release that does not suit the app's R, or a Python
+requirement that points at a URL, a git repository, or a path. Other
+dependency problems are warnings.
 }
 \examples{
 \donttest{
