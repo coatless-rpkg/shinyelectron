@@ -52,7 +52,8 @@ process_templates <- function(output_dir, app_name, app_type,
   render_shared_templates(output_dir, template_vars, is_multi_app)
   copy_backend_modules(output_dir, backend_module, is_multi_app)
 
-  if (runtime_strategy == "container") {
+  # A suite's Dockerfile is built by build_multi_app(), from its container apps.
+  if (runtime_strategy == "container" && !is_multi_app) {
     copy_and_bake_dockerfiles(output_dir, app_type, config = config, verbose = verbose)
   }
 
@@ -179,9 +180,12 @@ copy_backend_modules <- function(output_dir, backend_module, is_multi_app) {
 #' @param config List of configuration values from the config file, or NULL.
 #'   Used to resolve the runtime version that is written into the `ARG` default
 #'   line of the copied Dockerfile.
+#' @param manifests List of parsed dependency files to install, or `NULL` to
+#'   read the single app's `src/app/dependencies.json`.
 #' @param verbose Logical. Whether to show progress messages.
 #' @keywords internal
-copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbose = TRUE) {
+copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL,
+                                      manifests = NULL, verbose = TRUE) {
   dockerfile_name <- if (grepl("^r-", app_type)) "r-shiny" else "py-shiny"
   dockerfile_src <- system.file("dockerfiles", dockerfile_name, package = "shinyelectron")
 
@@ -210,7 +214,8 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
   }
   writeLines(df_lines, dockerfile_path)
 
-  bake_dockerfile_dependencies(output_dir, dockerfile_dest, config = config)
+  bake_dockerfile_dependencies(output_dir, dockerfile_dest, config = config,
+                               manifests = manifests)
 
   if (verbose) cli::cli_alert_success("Copied Dockerfile for container strategy")
 }
@@ -226,13 +231,28 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
 #' binaries; packages are therefore installed via `install.packages()`.
 #' Bioconductor packages install from Package Manager's Linux builds of
 #' their release (see [bioc_p3m_repo_url()]).
+#'
+#' A suite passes the dependency files of its container apps as `manifests`.
+#' The image installs the packages, repositories and index addresses of all of
+#' them, once each.
+#' @param manifests List of parsed dependency files, or `NULL` to read
+#'   `src/app/dependencies.json`.
 #' @keywords internal
-bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = NULL) {
-  dep_manifest <- fs::path(output_dir, "src", "app", "dependencies.json")
-  if (!fs::file_exists(dep_manifest)) return(invisible(NULL))
+bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = NULL,
+                                         manifests = NULL) {
+  if (is.null(manifests)) {
+    dep_manifest <- fs::path(output_dir, "src", "app", "dependencies.json")
+    if (!fs::file_exists(dep_manifest)) return(invisible(NULL))
+    manifests <- list(jsonlite::fromJSON(dep_manifest, simplifyVector = FALSE))
+  }
+  if (length(manifests) == 0) return(invisible(NULL))
 
-  deps <- jsonlite::fromJSON(dep_manifest, simplifyVector = FALSE)
-  pkgs <- unlist(deps$packages)
+  deps <- manifests[[1]]
+  union_field <- function(field) unique(unlist(lapply(manifests, function(m) m[[field]])))
+  pkgs <- union_field("packages")
+  deps$repos <- union_field("repos")
+  deps$index_urls <- union_field("index_urls")
+  deps$requirements <- unique(unlist(lapply(manifests, function(m) m$requirements %||% m$packages)))
   if (length(pkgs) == 0) return(invisible(NULL))
 
   dockerfile_path <- fs::path(dockerfile_dest, "Dockerfile")

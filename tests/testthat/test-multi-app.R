@@ -1016,3 +1016,84 @@ test_that("a suite's bundled R apps install from every app's repositories", {
 
   expect_equal(mockery::mock_args(embed)[[1]]$repos, c(cran, bioc))
 })
+
+# --- Container image of a suite ---
+
+# Build a suite of R apps through build_multi_app(), with the templates real
+# and npm and the network stubbed. `deps` holds each app's resolved
+# dependencies by id; returns the build directory.
+build_suite_with_deps <- function(config, deps, env = parent.frame()) {
+  appdir <- withr::local_tempdir(.local_envir = env)
+  for (a in config$apps) {
+    dir.create(file.path(appdir, "apps", a$id), recursive = TRUE)
+    writeLines("library(shiny)", file.path(appdir, "apps", a$id, "app.R"))
+  }
+  dest <- withr::local_tempdir(.local_envir = env)
+  local_no_electron_lookup(env)
+  local_no_r_lookup(env)
+  local_no_repo_check(env)
+  testthat::local_mocked_bindings(
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+      deps[[basename(appdir)]]
+    },
+    query_sysreqs = function(...) character(0),
+    embed_r_runtime = function(...) invisible(TRUE),
+    validate_node_npm = function(...) invisible(TRUE),
+    install_npm_dependencies = function(...) invisible(TRUE),
+    build_for_platforms = function(...) invisible(TRUE),
+    validate_build_output = function(...) invisible(TRUE),
+    .env = env
+  )
+  export_multi_app(appdir = appdir, destdir = dest, config = config,
+                   app_name = "Suite", platform = "mac", arch = "arm64",
+                   build = TRUE, overwrite = TRUE, verbose = FALSE)
+  dest
+}
+
+test_that("a suite's container image installs every container app's packages", {
+  bioc <- c("https://bioconductor.org/packages/3.24/bioc",
+            "https://bioconductor.org/packages/3.24/data/annotation")
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "container"),
+    apps = list(
+      list(id = "plots", name = "Plots", path = "./apps/plots"),
+      list(id = "seq", name = "Seq", path = "./apps/seq")
+    )
+  )
+  deps <- list(
+    plots = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org"),
+    seq = list(language = "r", packages = "Biostrings",
+               repos = c("https://cloud.r-project.org", bioc))
+  )
+  dest <- build_suite_with_deps(config, deps)
+
+  lines <- readLines(file.path(dest, "electron-app", "dockerfiles", "Dockerfile"))
+  install <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_length(install, 1)
+  expect_match(install, "'ggplot2', 'Biostrings'", fixed = TRUE)
+  expect_match(install, "^RUN . /etc/os-release && ")
+  expect_match(install, "packagemanager.posit.co/bioconductor/__linux__/${VERSION_CODENAME}/latest/packages/3.24/",
+               fixed = TRUE)
+})
+
+test_that("a suite whose default strategy is not container still copies the Dockerfile for its container app", {
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    apps = list(
+      list(id = "plots", name = "Plots", path = "./apps/plots"),
+      list(id = "seq", name = "Seq", path = "./apps/seq", runtime_strategy = "container")
+    )
+  )
+  deps <- list(
+    plots = list(language = "r", packages = "scales", repos = "https://cloud.r-project.org"),
+    seq = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org")
+  )
+  dest <- build_suite_with_deps(config, deps)
+
+  lines <- readLines(file.path(dest, "electron-app", "dockerfiles", "Dockerfile"))
+  install <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_match(install, "'ggplot2'", fixed = TRUE)
+  expect_no_match(install, "scales", fixed = TRUE)
+})

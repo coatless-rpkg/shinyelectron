@@ -510,6 +510,9 @@ build_multi_app <- function(apps_dir, output_dir, app_name,
                     platform = platform,
                     verbose = verbose)
 
+  copy_suite_dockerfile(output_dir, config, app_types, app_strategies,
+                        default_type, verbose = verbose)
+
   # Install npm dependencies
   install_npm_dependencies(output_dir, verbose = verbose)
 
@@ -521,6 +524,48 @@ build_multi_app <- function(apps_dir, output_dir, app_name,
   validate_build_output(output_dir, platform)
 
   return(fs::path_abs(output_dir))
+}
+
+#' Copy the Dockerfile for a suite's container apps
+#'
+#' A suite builds one image, because the container backend reads one
+#' Dockerfile. The image is for the language of the default type when a
+#' container app uses it, and otherwise for the first container app's language.
+#' It installs the packages of every container app of that language, read from
+#' their `dependencies.json` files. Container apps in the other language of a
+#' mixed suite are not installed in the image.
+#'
+#' @param output_dir Character. The Electron project directory.
+#' @param config List. The suite configuration.
+#' @param app_types,app_strategies Character vectors, one entry per app.
+#' @param default_type Character. The suite's default app type.
+#' @param verbose Logical. Whether to show progress.
+#' @keywords internal
+copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
+                                  default_type, verbose = TRUE) {
+  container <- which(app_strategies == "container")
+  if (length(container) == 0) return(invisible(NULL))
+
+  language_of <- function(type) if (grepl("^r-", type)) "r" else "python"
+  languages <- vapply(app_types[container], language_of, character(1))
+  language <- if (language_of(default_type) %in% languages) {
+    language_of(default_type)
+  } else {
+    languages[[1]]
+  }
+  chosen <- container[languages == language]
+  app_type <- if (language == "r") "r-shiny" else "py-shiny"
+
+  manifests <- list()
+  for (i in chosen) {
+    path <- fs::path(output_dir, "src", "apps", config$apps[[i]]$id, "dependencies.json")
+    if (fs::file_exists(path)) {
+      manifests <- c(manifests, list(jsonlite::fromJSON(path, simplifyVector = FALSE)))
+    }
+  }
+
+  copy_and_bake_dockerfiles(output_dir, app_type, config = config,
+                            manifests = manifests, verbose = verbose)
 }
 
 #' Validate that each language uses a single native runtime strategy
