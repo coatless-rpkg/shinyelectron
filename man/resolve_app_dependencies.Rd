@@ -17,8 +17,9 @@ Returns NULL when \code{"shinylive"}, since shinylive manages its own deps.}
 \item{config}{List. The effective configuration.}
 }
 \value{
-List with \code{packages}, \code{language}, and \code{repos}, or for Python
-\code{requirements} and \code{index_urls}; NULL for the shinylive strategy.
+List with \code{packages}, \code{language}, \code{repos} and \code{bioconductor} (the
+release the check chose, or \code{NULL}), or for Python \code{requirements} and
+\code{index_urls}; NULL for the shinylive strategy.
 }
 \description{
 Top-level function that detects, merges, and returns the final list of

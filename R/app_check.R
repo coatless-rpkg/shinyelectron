@@ -267,6 +267,17 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
       dep_msg <- paste(dep_result$packages, collapse = ", ")
       info <- c(info, paste0("Dependencies (", dep_result$language, "): ", dep_msg))
       if (verbose) cli::cli_alert_success("Dependencies: {dep_msg}")
+      bioc <- dep_result$bioconductor
+      if (!is.null(bioc)) {
+        bioc_msg <- if (isTRUE(bioc$per_user)) {
+          "chosen on each user's computer"
+        } else {
+          "repositories added"
+        }
+        bioc_line <- paste0("Bioconductor ", bioc$release, ": ", bioc_msg)
+        info <- c(info, bioc_line)
+        if (verbose) cli::cli_alert_info(bioc_line)
+      }
     } else if (runtime_strategy == "shinylive") {
       # shinylive handles its own deps, so resolve_app_dependencies returns NULL.
       # Still scan for informational purposes.

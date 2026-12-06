@@ -546,6 +546,21 @@ validate_config <- function(config) {
     config$dependencies$r$prune <- resolve_r_prune(config)
   }
 
+  # dependencies.r.bioconductor: NULL, TRUE, FALSE, or a release in quotes.
+  # YAML reads an unquoted 3.20 as the number 3.2, a different release, so a
+  # number is refused rather than guessed at.
+  bioc <- config$dependencies$r$bioconductor
+  bioc_ok <- is.null(bioc) ||
+    (is.logical(bioc) && length(bioc) == 1L && !is.na(bioc)) ||
+    (is.character(bioc) && length(bioc) == 1L && grepl("^[0-9]+\\.[0-9]+$", bioc))
+  if (!bioc_ok) {
+    cli::cli_abort(c(
+      "Invalid {.field dependencies.r.bioconductor} in config: {.val {bioc}}",
+      "i" = "Must be {.code true}, {.code false}, or a release in quotes, such as {.val \"3.24\"}.",
+      "i" = "Without quotes, YAML reads 3.20 as 3.2, which is a different release."
+    ), class = "shinyelectron_invalid_config")
+  }
+
   # Validate dependencies$system_packages: must be a character vector or NULL.
   sp <- config$dependencies$system_packages
   if (!is.null(sp) && !is.character(sp)) {
@@ -867,6 +882,7 @@ nodejs:
 #     # null or "latest" = newest portable R (built-in version when offline);
 #     # "4.5.1" = the same R on every build
 #     version: null
+#     bioconductor: null     # null = automatic; "3.24" = pin a release; false = off
 #     packages: []           # Extra R packages
 #     repos:
 #       - "https://cloud.r-project.org"

@@ -271,3 +271,27 @@ test_that("export reports unknown keys once for a multi-app suite", {
   )
   mockery::expect_called(rec, 1L)
 })
+
+test_that("dependencies.r.bioconductor is a known key", {
+  cfg <- list(dependencies = list(r = list(bioconductor = "3.24")))
+  expect_equal(collect_unknown_config_keys(cfg), character(0))
+})
+
+test_that("validate_config accepts NULL, TRUE, FALSE and a quoted release for the Bioconductor setting", {
+  for (value in list(NULL, TRUE, FALSE, "3.24")) {
+    config <- list(dependencies = list(r = list(bioconductor = value)))
+    expect_no_error(validate_config(config))
+  }
+})
+
+test_that("validate_config rejects any other Bioconductor setting", {
+  for (value in list("latest", 3.24, c("3.24", "3.23"), "3.24.1")) {
+    config <- list(dependencies = list(r = list(bioconductor = value)))
+    expect_error(validate_config(config), class = "shinyelectron_invalid_config")
+  }
+})
+
+test_that("an unquoted Bioconductor release is told to be quoted", {
+  config <- list(dependencies = list(r = list(bioconductor = 3.2)))
+  expect_error(validate_config(config), "quotes")
+})

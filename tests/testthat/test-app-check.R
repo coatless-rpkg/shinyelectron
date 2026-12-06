@@ -304,3 +304,20 @@ test_that("app_check warns about an Electron that is out of support", {
   expect_true(result$pass)
   expect_true(any(grepl("Electron 41", result$warnings, fixed = TRUE)))
 })
+
+test_that("app_check reports the Bioconductor release it added repositories for", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  for (per_user in c(FALSE, TRUE)) {
+    local_mocked_bindings(resolve_app_dependencies = function(...) {
+      list(language = "r", packages = "Biostrings", repos = "x",
+           bioconductor = list(release = "3.24", per_user = per_user))
+    })
+    res <- app_check(appdir, verbose = FALSE)
+    expected <- if (per_user) "Bioconductor 3.24: chosen on each user's computer" else
+      "Bioconductor 3.24: repositories added"
+    expect_true(expected %in% res$info)
+  }
+})

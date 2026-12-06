@@ -60,12 +60,17 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04") {
 #' @param requirements Character vector. For Python, the requirement specs to
 #'   install, with their versions and environment markers. `NULL` installs
 #'   `packages` by name.
+#' @param bioconductor `NULL` or the `bioconductor` list that
+#'   [resolve_app_dependencies()] returns. When its `per_user` is `TRUE`, the
+#'   file lists the Bioconductor releases and their R versions, so each user's
+#'   R can pick its release.
 #' @return Character string of JSON content.
 #' @keywords internal
 generate_dependency_manifest <- function(packages, language,
                                          repos = NULL, index_urls = NULL,
                                          local_packages = character(0),
-                                         requirements = NULL) {
+                                         requirements = NULL,
+                                         bioconductor = NULL) {
   manifest <- list(
     schema_version = MANIFEST_SCHEMA_VERSION,
     language = language,
@@ -86,6 +91,15 @@ generate_dependency_manifest <- function(packages, language,
     # The backends check `packages` by name and install the specs of the
     # missing ones.
     manifest$requirements <- as.list(requirements %||% packages)
+  }
+
+  if (language == "r" && isTRUE(bioconductor$per_user)) {
+    releases <- bioc_release_table()
+    manifest$bioconductor <- list(
+      per_user = TRUE,
+      release_at_build = bioconductor$release,
+      releases = releases %||% list()
+    )
   }
 
   # Look up Linux system dependencies at build time. The service reports one
@@ -113,8 +127,9 @@ generate_dependency_manifest <- function(packages, language,
 #' @param runtime_strategy Character string. The resolved runtime strategy.
 #'   Returns NULL when `"shinylive"`, since shinylive manages its own deps.
 #' @param config List. The effective configuration.
-#' @return List with `packages`, `language`, and `repos`, or for Python
-#'   `requirements` and `index_urls`; NULL for the shinylive strategy.
+#' @return List with `packages`, `language`, `repos` and `bioconductor` (the
+#'   release the check chose, or `NULL`), or for Python `requirements` and
+#'   `index_urls`; NULL for the shinylive strategy.
 #' @keywords internal
 resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config) {
   if (runtime_strategy == "shinylive") {
@@ -128,17 +143,30 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
     merged <- merge_r_dependencies(detected, config_deps)
     # Local packages are only installed into a bundled R library, so only a
     # bundled build can do without them on the repositories.
-    local_names <- if (identical(runtime_strategy, "bundled")) {
-      configured_local_r_names(config_deps$r$local_packages, appdir)
+    local_packages <- if (identical(runtime_strategy, "bundled")) {
+      configured_local_r_packages(config_deps$r$local_packages, appdir)
     } else {
-      character(0)
+      list()
     }
-    check_r_packages_on_repos(setdiff(merged$packages, local_names), merged$repos,
-                              runtime_strategy)
+    local_names <- local_r_package_names(local_packages)
+    # The Bioconductor release goes with the app's R. The system strategy
+    # leaves R to each user, so it has no version to give.
+    r_version <- if (identical(runtime_strategy, "system")) {
+      NULL
+    } else {
+      config_deps$r$version %||% resolve_runtime_version("r", config)
+    }
+    checked <- check_r_packages_on_repos(
+      setdiff(merged$packages, local_names), merged$repos, runtime_strategy,
+      r_version = r_version,
+      bioconductor = config_deps$r$bioconductor,
+      local_deps = setdiff(local_r_package_deps(local_packages), local_names)
+    )
     list(
       language = "r",
       packages = merged$packages,
-      repos = merged$repos
+      repos = checked$repos,
+      bioconductor = checked$bioconductor
     )
   } else {
     merged <- resolve_py_dependencies(appdir, config_deps)
@@ -151,18 +179,18 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
   }
 }
 
-# The names of the configured local R packages. export() has read them into
-# the config by now; app_check() passes the entries as written, which are
-# read here against the app directory.
-configured_local_r_names <- function(local_packages, appdir) {
-  if (length(local_packages) == 0) return(character(0))
+# The configured local R packages. export() has read them into the config by
+# now; app_check() passes the entries as written, which are read here against
+# the app directory.
+configured_local_r_packages <- function(local_packages, appdir) {
+  if (length(local_packages) == 0) return(list())
   if (!inherits(local_packages, "shinyelectron_local_packages")) {
     local_packages <- tryCatch(
       resolve_local_packages(local_packages, base_dir = appdir),
       error = function(e) list()
     )
   }
-  local_r_package_names(local_packages)
+  local_packages
 }
 
 #' Detect an app's package dependencies

@@ -245,14 +245,15 @@ export_multi_app <- function(appdir, destdir, config,
             repos = dep_info$repos,
             index_urls = dep_info$index_urls,
             local_packages = local_names,
-            requirements = dep_info$requirements
+            requirements = dep_info$requirements,
+            bioconductor = dep_info$bioconductor
           )
           writeLines(manifest, fs::path(app_dest, "dependencies.json"))
 
           if (this_strategy == "bundled") {
             if (grepl("^r-", this_type)) {
               r_union_packages <- c(r_union_packages, unlist(dep_info$packages))
-              if (is.null(r_union_repos)) r_union_repos <- dep_info$repos
+              r_union_repos <- unique(c(r_union_repos, unlist(dep_info$repos)))
             } else {
               py_union_packages <- c(py_union_packages, unlist(dep_info$requirements %||% dep_info$packages))
               if (is.null(py_union_index_urls)) py_union_index_urls <- dep_info$index_urls

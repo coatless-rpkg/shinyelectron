@@ -860,7 +860,8 @@ test_that("export_multi_app does not include container-app packages in bundled e
     generate_dependency_manifest = function(packages, language,
                                             repos = NULL, index_urls = NULL,
                                             local_packages = character(0),
-                                            requirements = NULL) {
+                                            requirements = NULL,
+                                            bioconductor = NULL) {
       '{"schema_version":"2","language":"r","packages":[]}'
     },
     # Capture what embed_r_runtime receives.
@@ -965,4 +966,53 @@ test_that("build_multi_app points package.json at the icon it copies", {
   ico <- build_suite("suite.ico")
   expect_equal(ico$icons, list(win = "assets/icon.ico", mac = NULL, linux = NULL))
   expect_contains(ico$assets, "icon.ico")
+})
+
+test_that("a suite's bundled R apps install from every app's repositories", {
+  local_no_electron_lookup()
+  local_no_r_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("first", "second")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)", file.path(appdir, "apps", id, "app.R"))
+  }
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    apps = list(
+      list(id = "first", name = "First", path = "./apps/first"),
+      list(id = "second", name = "Second", path = "./apps/second")
+    )
+  )
+  cran <- "https://cloud.r-project.org"
+  bioc <- c("https://bioc.example/soft", "https://bioc.example/ann")
+  embed <- mockery::mock(invisible(TRUE))
+
+  local_mocked_bindings(
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+      second <- grepl("second", appdir)
+      list(language = "r", packages = "pkg",
+           repos = if (second) c(cran, bioc) else cran, bioconductor = NULL)
+    },
+    generate_dependency_manifest = function(...) '{"schema_version":"2"}',
+    embed_r_runtime = function(output_dir, packages, repos, ...) {
+      embed(repos = repos)
+      invisible(TRUE)
+    },
+    validate_node_npm = function(...) invisible(TRUE),
+    setup_electron_project = function(output_dir, ...) {
+      fs::dir_create(fs::path(output_dir, "src"), recurse = TRUE)
+      invisible(output_dir)
+    },
+    process_templates = function(...) invisible(TRUE),
+    install_npm_dependencies = function(...) invisible(TRUE),
+    build_for_platforms = function(...) invisible(TRUE),
+    validate_build_output = function(...) invisible(TRUE)
+  )
+
+  export_multi_app(appdir = appdir, destdir = withr::local_tempdir(), config = config,
+                   app_name = "Suite", platform = "mac", arch = "arm64",
+                   build = TRUE, overwrite = TRUE, verbose = FALSE)
+
+  expect_equal(mockery::mock_args(embed)[[1]]$repos, c(cran, bioc))
 })

@@ -591,3 +591,115 @@ test_that("app_dependencies detects R packages for single apps and suites", {
              file.path(suite, "apps", "a", "app.R"))
   expect_true("bslib" %in% app_dependencies(suite))
 })
+
+# --- Bioconductor ---
+
+test_that("resolve_app_dependencies passes the app's R version and the setting to the check", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(version = "4.6.2", bioconductor = "3.24",
+             repos = list("https://cloud.r-project.org"))
+  ))
+  result <- resolve_app_dependencies(tmpdir, "r-shiny", "auto-download", config)
+
+  mockery::expect_called(check, 1)
+  args <- mockery::mock_args(check)[[1]]
+  expect_equal(args$r_version, "4.6.2")
+  expect_equal(args$bioconductor, "3.24")
+  expect_equal(result$repos, "x")
+  expect_null(result$bioconductor)
+})
+
+test_that("app_check resolves the R version itself for a bundled app", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(repos = list("https://cloud.r-project.org"))
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$r_version, "4.6.2")
+})
+
+test_that("resolve_app_dependencies gives the system strategy no R version", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(repos = list("https://cloud.r-project.org"))
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "system", config)
+
+  expect_null(mockery::mock_args(check)[[1]]$r_version)
+})
+
+test_that("resolve_app_dependencies leaves the local packages' own needs out of the check", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  local_pkgs <- structure(list(
+    list(package = "locA", deps = c("locB", "jsonlite")),
+    list(package = "locB", deps = character(0))
+  ), class = "shinyelectron_local_packages")
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(repos = list("https://cloud.r-project.org"),
+             local_packages = local_pkgs)
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$local_deps, "jsonlite")
+})
+
+test_that("system dependency file carries the Bioconductor release table", {
+  local_mocked_bindings(
+    query_sysreqs = function(...) character(0),
+    bioc_version_map_safe = function() fake_map()
+  )
+  manifest <- generate_dependency_manifest(
+    c("Biostrings"), "r",
+    repos = list("https://cloud.r-project.org"),
+    bioconductor = list(release = "3.24", per_user = TRUE)
+  )
+  parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+
+  expect_true(parsed$bioconductor$per_user)
+  expect_equal(parsed$bioconductor$release_at_build, "3.24")
+  releases <- vapply(parsed$bioconductor$releases, function(r) r$release, character(1))
+  expect_true("3.24" %in% releases)
+  expect_false("3.25" %in% releases[vapply(parsed$bioconductor$releases,
+                                           function(r) r$status == "future", logical(1))])
+  expect_false(any(grepl("bioconductor", unlist(parsed$repos), ignore.case = TRUE)))
+})
+
+test_that("a fixed-R dependency file has no bioconductor field", {
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  for (bioc in list(NULL, list(release = "3.24", per_user = FALSE))) {
+    manifest <- generate_dependency_manifest(
+      c("Biostrings"), "r", repos = list("https://cloud.r-project.org"),
+      bioconductor = bioc
+    )
+    parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+    expect_null(parsed$bioconductor)
+  }
+})
