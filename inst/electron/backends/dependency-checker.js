@@ -159,13 +159,20 @@ function lastLines(text, n) {
 
 /**
  * The R code that installs one package and everything it needs to run, and
- * fails unless the package is in the target library and every package it
- * needs is installed. It installs what the package needs to run (Depends,
- * Imports, LinkingTo, followed to the end), not its suggestions. The code
- * works out the whole set itself and names every missing package, since
- * install.packages() does not look past a dependency that is already
- * installed, and a source-only package reached only through ready-made
- * builds would otherwise be missed with nothing load-testing it.
+ * fails unless the package loads, it is in the target library, and every
+ * package it needs is installed. It installs what the package needs to run
+ * (Depends, Imports, LinkingTo, followed to the end), not its suggestions.
+ * The code works out the whole set itself and names every package to
+ * install, since install.packages() does not look past a dependency that is
+ * already installed, and a source-only package reached only through
+ * ready-made builds would otherwise be missed with nothing load-testing it.
+ * The set includes every installed package whose version, in the first
+ * library that has it (the one R loads), does not meet a version requirement
+ * that a package in the set states in the repository index. The package
+ * itself is installed last: install.packages() orders source packages only by
+ * the dependencies it sees between them, and the package may reach a
+ * source-only package only through a ready-made build. The closing load
+ * check reports any remaining gap in R's own words.
  *
  * In an R that installs ready-made builds (.Platform$pkgType is not
  * "source", as on macOS and Windows), it takes a ready-made build when there
@@ -192,11 +199,11 @@ function lastLines(text, n) {
 function rInstallCode(pkg, repos, libPath) {
   // Sanitize before interpolating into R code
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
+  const p = `"${safePkg}"`;
   const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(', ');
   const lib = libPath ? libPath.replace(/\\/g, '/').replace(/"/g, '\\"') : null;
   const libArg = lib ? `, lib = "${lib}"` : '';
   const checkLib = lib ? `lib.loc = "${lib}"` : '';
-  const libs = lib ? `c("${lib}", .libPaths())` : '.libPaths()';
   const install = (pkgs, type) =>
     `install.packages(${pkgs}, repos = r${type ? `, type = "${type}"` : ''}, quiet = TRUE, ` +
     `dependencies = FALSE${libArg})`;
@@ -205,11 +212,26 @@ function rInstallCode(pkg, repos, libPath) {
       ? [`Sys.setenv(R_LIBS_SITE = paste(unique(c("${lib}", .Library.site)), collapse = .Platform$path.sep))`]
       : []),
     `r <- c(${repoStr})`,
-    `have <- function() rownames(installed.packages(lib.loc = ${libs}))`,
-    `need <- unique(c("${safePkg}", tools::package_dependencies("${safePkg}", ` +
-      'db = available.packages(repos = r, type = "source"), ' +
+    `libs <- ${lib ? `c("${lib}", .libPaths())` : '.libPaths()'}`,
+    'have <- function() rownames(installed.packages(lib.loc = libs))',
+    'src <- available.packages(repos = r, type = "source")',
+    `need <- unique(c(${p}, tools::package_dependencies(${p}, db = src, ` +
       'which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE)[[1L]]))',
-    `todo <- unique(c("${safePkg}", setdiff(need, have())))`,
+    // Installed packages that are older than a package in the set requires.
+    'inst <- installed.packages(lib.loc = libs)',
+    'inst <- inst[!duplicated(inst[, "Package"]), , drop = FALSE]',
+    'specs <- trimws(unlist(strsplit(src[intersect(need, rownames(src)), ' +
+      'c("Depends", "Imports", "LinkingTo")], ",")))',
+    'specs <- specs[!is.na(specs) & grepl("(", specs, fixed = TRUE)]',
+    'old <- unlist(lapply(specs, function(s) { ' +
+      'at <- regexpr("(", s, fixed = TRUE); name <- trimws(substr(s, 1, at - 1)); ' +
+      'cond <- substring(s, at + 1); ' +
+      'op <- regmatches(cond, regexpr("[<>=!]+", cond)); ' +
+      'ver <- regmatches(cond, regexpr("[0-9][0-9.-]*", cond)); ' +
+      'v <- inst[match(name, inst[, "Package"]), "Version"]; ' +
+      'if (is.na(v) || length(op) != 1 || length(ver) != 1 || ' +
+      'do.call(op, list(package_version(v), package_version(ver)))) NULL else name }))',
+    `todo <- c(setdiff(union(setdiff(need, have()), old), ${p}), ${p})`,
     'if (.Platform$pkgType != "source") { ' +
       'options(install.packages.compile.from.source = "never"); ' +
       'ready <- intersect(todo, rownames(available.packages(repos = r, type = "binary"))); ' +
@@ -217,7 +239,9 @@ function rInstallCode(pkg, repos, libPath) {
       'rest <- setdiff(todo, ready); ' +
       `if (length(rest) > 0) ${install('rest', 'both')} ` +
       `} else ${install('todo')}`,
-    `if (!("${safePkg}" %in% rownames(installed.packages(${checkLib}))) || ` +
+    `ok <- tryCatch({ loadNamespace(${p}, lib.loc = libs); TRUE }, ` +
+      'error = function(e) { message("Error: ", conditionMessage(e)); FALSE })',
+    `if (!ok || !(${p} %in% rownames(installed.packages(${checkLib}))) || ` +
       'length(setdiff(need, have())) > 0) quit(status = 1)'
   ].join('; ');
 }

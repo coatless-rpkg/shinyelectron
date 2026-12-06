@@ -139,54 +139,95 @@ const hasR = (() => {
 const needsR = { skip: hasR ? false : 'needs R' };
 
 // A user profile that stands in for a repository and for R's package
-// functions, so the install code runs in a real R without the network:
-// topA (a ready-made build) imports readyB (a ready-made build), which
-// imports srcOnlyC (source only), as DOSE reaches GO.db through GOSemSim.
-// Like a portable R's Rprofile.site, it keeps only R's own library (and the
-// site libraries) on the library path. Environment variables steer it:
-// FAKE_LOG records each install.packages() call as "<type> <packages>",
-// FAKE_PKG_TYPE replaces .Platform$pkgType, FAKE_SKIP names a package that
-// install.packages() leaves out, and FAKE_SEEN makes install.packages()
-// start an R process, as R CMD INSTALL does, that records its library path.
+// functions, so the install code runs in a real R without the network. Like
+// a portable R's Rprofile.site, it keeps only R's own library (and the site
+// libraries) on the library path. FAKE_WORLD picks the repository:
+// - chain: topA (a ready-made build) imports readyB (a ready-made build),
+//   which imports srcOnlyC (source only), as DOSE reaches GO.db through
+//   GOSemSim.
+// - outdated: topX (a ready-made build) imports oldDep (>= 2.0); oldDep 1.0
+//   is installed and the repository has 2.0 (source only).
+// - sourcefirst: topS (source only) imports readyB (a ready-made build),
+//   which imports srcOnlyC (source only).
+// Other environment variables: FAKE_LOG records each install.packages() call
+// as "<type> <packages>", FAKE_PKG_TYPE replaces .Platform$pkgType,
+// FAKE_SKIP names a package that install.packages() leaves out, and
+// FAKE_SEEN makes install.packages() start an R process, as R CMD INSTALL
+// does, that records its library path. loadNamespace() fails, with R's
+// wording, when a package or a dependency is missing or older than required.
 function fakeRProfile(dir) {
   const profile = path.join(dir, 'fake-r-profile.R');
-  fs.writeFileSync(profile, [
-    '.libPaths(.Library)',
-    '.fake <- new.env()',
-    '.fake$imports <- c(topA = "readyB", readyB = "srcOnlyC", srcOnlyC = NA)',
-    '.fake$binary <- c("topA", "readyB")',
-    '.fake$installed <- c("base", "methods", "utils")',
-    'if (nzchar(Sys.getenv("FAKE_PKG_TYPE"))) {',
-    '  .Platform <- utils::modifyList(base::.Platform, list(pkgType = Sys.getenv("FAKE_PKG_TYPE")))',
-    '}',
-    'available.packages <- function(repos = NULL, type = getOption("pkgType"), ...) {',
-    '  pkgs <- if (identical(type, "binary")) .fake$binary else names(.fake$imports)',
-    '  m <- cbind(Package = pkgs, Version = "1.0", Depends = NA,',
-    '             Imports = unname(.fake$imports[pkgs]), LinkingTo = NA)',
-    '  rownames(m) <- pkgs',
-    '  m',
-    '}',
-    'installed.packages <- function(...) {',
-    '  matrix(.fake$installed, ncol = 1, dimnames = list(.fake$installed, "Package"))',
-    '}',
-    'install.packages <- function(pkgs, ..., type = "default") {',
-    '  log <- Sys.getenv("FAKE_LOG")',
-    '  if (nzchar(log)) cat(sprintf("%s %s\\n", type, paste(pkgs, collapse = ",")), file = log, append = TRUE)',
-    '  .fake$installed <- c(.fake$installed, setdiff(pkgs, Sys.getenv("FAKE_SKIP")))',
-    '  seen <- Sys.getenv("FAKE_SEEN")',
-    '  if (nzchar(seen)) {',
-    '    system2(file.path(R.home("bin"), "Rscript"), c("-e", shQuote(sprintf(',
-    '      "writeLines(normalizePath(.libPaths(), winslash = \'/\'), \'%s\')", seen))))',
-    '  }',
-    '  invisible()',
-    '}',
-    ''
-  ].join('\n'));
+  fs.writeFileSync(profile, String.raw`.libPaths(.Library)
+.fake <- new.env()
+.fake$world <- list(
+  chain = list(
+    imports = c(topA = "readyB", readyB = "srcOnlyC", srcOnlyC = NA),
+    versions = c(topA = "1.0", readyB = "1.0", srcOnlyC = "1.0"),
+    binary = c("topA", "readyB"), installed = character(0)),
+  outdated = list(
+    imports = c(topX = "oldDep (>= 2.0)", oldDep = NA),
+    versions = c(topX = "1.0", oldDep = "2.0"),
+    binary = "topX", installed = c(oldDep = "1.0")),
+  sourcefirst = list(
+    imports = c(topS = "readyB", readyB = "srcOnlyC", srcOnlyC = NA),
+    versions = c(topS = "1.0", readyB = "1.0", srcOnlyC = "1.0"),
+    binary = "readyB", installed = character(0))
+)[[Sys.getenv("FAKE_WORLD", "chain")]]
+.fake$installed <- c(base = "4.6.0", methods = "4.6.0", utils = "4.6.0", .fake$world$installed)
+if (nzchar(Sys.getenv("FAKE_PKG_TYPE"))) {
+  .Platform <- utils::modifyList(base::.Platform, list(pkgType = Sys.getenv("FAKE_PKG_TYPE")))
+}
+available.packages <- function(repos = NULL, type = getOption("pkgType"), ...) {
+  w <- .fake$world
+  pkgs <- if (identical(type, "binary")) w$binary else names(w$imports)
+  m <- cbind(Package = pkgs, Version = unname(w$versions[pkgs]), Depends = NA,
+             Imports = unname(w$imports[pkgs]), LinkingTo = NA)
+  rownames(m) <- pkgs
+  m
+}
+installed.packages <- function(...) {
+  v <- .fake$installed
+  m <- cbind(Package = names(v), Version = unname(v))
+  rownames(m) <- names(v)
+  m
+}
+install.packages <- function(pkgs, ..., type = "default") {
+  log <- Sys.getenv("FAKE_LOG")
+  if (nzchar(log)) cat(sprintf("%s %s\n", type, paste(pkgs, collapse = ",")), file = log, append = TRUE)
+  got <- setdiff(pkgs, Sys.getenv("FAKE_SKIP"))
+  .fake$installed[got] <- .fake$world$versions[got]
+  seen <- Sys.getenv("FAKE_SEEN")
+  if (nzchar(seen)) {
+    system2(file.path(R.home("bin"), "Rscript"), c("-e", shQuote(sprintf(
+      "writeLines(normalizePath(.libPaths(), winslash = '/'), '%s')", seen))))
+  }
+  invisible()
+}
+loadNamespace <- function(package, ...) {
+  if (is.na(.fake$installed[package])) {
+    stop(sprintf("there is no package called '%s'", package), call. = FALSE)
+  }
+  spec <- .fake$world$imports[package]
+  if (!is.na(spec)) {
+    parts <- strsplit(spec, " (>= ", fixed = TRUE)[[1]]
+    loadNamespace(parts[1])
+    if (length(parts) == 2) {
+      min <- sub(")", "", parts[2], fixed = TRUE)
+      have <- .fake$installed[[parts[1]]]
+      if (package_version(have) < min) {
+        stop(sprintf("namespace '%s' %s is being loaded, but >= %s is required",
+                     parts[1], have, min), call. = FALSE)
+      }
+    }
+  }
+  invisible()
+}
+`);
   return profile;
 }
 
-// Run the install code for `pkg` in R with the fake profile; returns the exit
-// status and the logged install.packages() calls.
+// Run install code in R with the fake profile; returns the exit status, the
+// logged install.packages() calls and R's output.
 function runWithFakeR(dir, code, env = {}) {
   const log = path.join(dir, 'install-calls.txt').replace(/\\/g, '/');
   fs.rmSync(log, { force: true });
@@ -209,16 +250,17 @@ function withTempDir(fn) {
   }
 }
 
+const READY = 'mac.binary.big-sur-arm64';
+
 test('rInstallCode installs every missing package it needs, ready-made builds first', needsR, () => {
   withTempDir((dir) => {
     const lib = path.join(dir, 'lib');
     fs.mkdirSync(lib);
-    const run = runWithFakeR(dir, rInstallCode('topA', repos, lib),
-      { FAKE_PKG_TYPE: 'mac.binary.big-sur-arm64' });
+    const run = runWithFakeR(dir, rInstallCode('topA', repos, lib), { FAKE_PKG_TYPE: READY });
     // A portable R on macOS fixes the ready-made builds only once
     // install.packages() returns, so they come first, in a call of their own.
     // The source-only package reached through them is installed too.
-    assert.deepStrictEqual(run.calls, ['binary topA,readyB', 'both srcOnlyC'], run.output);
+    assert.deepStrictEqual(run.calls, ['binary readyB,topA', 'both srcOnlyC'], run.output);
     assert.strictEqual(run.status, 0, run.output);
   });
 });
@@ -227,20 +269,62 @@ test('rInstallCode installs from source, without a ready-made step, in an R that
   withTempDir((dir) => {
     // Homebrew's R, for one, stops on type = "both".
     const run = runWithFakeR(dir, rInstallCode('topA', repos, null), { FAKE_PKG_TYPE: 'source' });
-    assert.deepStrictEqual(run.calls, ['default topA,readyB,srcOnlyC'], run.output);
+    assert.deepStrictEqual(run.calls, ['default readyB,srcOnlyC,topA'], run.output);
     assert.strictEqual(run.status, 0, run.output);
   });
 });
 
-test('rInstallCode fails when any package it needs is still missing', needsR, () => {
+test('rInstallCode fails with R\'s message when any package it needs is still missing', needsR, () => {
   withTempDir((dir) => {
     const lib = path.join(dir, 'lib');
     fs.mkdirSync(lib);
-    for (const pkgType of ['mac.binary.big-sur-arm64', 'source']) {
+    for (const pkgType of [READY, 'source']) {
       const run = runWithFakeR(dir, rInstallCode('topA', repos, lib),
         { FAKE_PKG_TYPE: pkgType, FAKE_SKIP: 'srcOnlyC' });
       assert.strictEqual(run.status, 1, `${pkgType}: ${run.output}`);
+      assert.ok(run.output.includes("there is no package called 'srcOnlyC'"), `${pkgType}: ${run.output}`);
     }
+  });
+});
+
+test('rInstallCode updates an installed dependency that is older than a package requires', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const ready = runWithFakeR(dir, rInstallCode('topX', repos, lib),
+      { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: READY });
+    assert.deepStrictEqual(ready.calls, ['binary topX', 'both oldDep'], ready.output);
+    assert.strictEqual(ready.status, 0, ready.output);
+    const source = runWithFakeR(dir, rInstallCode('topX', repos, lib),
+      { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: 'source' });
+    assert.deepStrictEqual(source.calls, ['default oldDep,topX'], source.output);
+    assert.strictEqual(source.status, 0, source.output);
+  });
+});
+
+test('rInstallCode fails with R\'s message when a dependency is still too old', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const run = runWithFakeR(dir, rInstallCode('topX', repos, lib),
+      { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: READY, FAKE_SKIP: 'oldDep' });
+    assert.strictEqual(run.status, 1, run.output);
+    assert.ok(run.output.includes("namespace 'oldDep' 1.0 is being loaded, but >= 2.0 is required"),
+      run.output);
+  });
+});
+
+test('rInstallCode installs the package after the source packages it reaches through ready-made builds', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    // topS's load test loads readyB, which needs srcOnlyC. install.packages()
+    // orders source packages only by the dependencies it sees between them,
+    // and topS reaches srcOnlyC only through readyB, so topS goes last.
+    const run = runWithFakeR(dir, rInstallCode('topS', repos, lib),
+      { FAKE_WORLD: 'sourcefirst', FAKE_PKG_TYPE: READY });
+    assert.deepStrictEqual(run.calls, ['binary readyB', 'both srcOnlyC,topS'], run.output);
+    assert.strictEqual(run.status, 0, run.output);
   });
 });
 
