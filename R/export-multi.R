@@ -554,6 +554,15 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
     languages[[1]]
   }
   chosen <- container[languages == language]
+  left_out <- container[languages != language]
+  if (length(left_out) > 0) {
+    left_ids <- vapply(config$apps[left_out], function(a) a$id, character(1))
+    language_name <- if (language == "r") "R" else "Python"
+    cli::cli_warn(c(
+      "The suite's container image installs only the packages of its {language_name} container apps.",
+      "x" = "Left out of the image: {.val {left_ids}}."
+    ), class = "shinyelectron_suite_mixed_container_languages")
+  }
   app_type <- if (language == "r") "r-shiny" else "py-shiny"
 
   manifests <- list()
@@ -564,8 +573,33 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
     }
   }
 
+  if (language == "python") warn_conflicting_requirements(manifests, config$apps[chosen])
+
   copy_and_bake_dockerfiles(output_dir, app_type, config = config,
                             manifests = manifests, verbose = verbose)
+}
+
+# Warn when container apps list one Python package with different specs. The
+# image still passes every spec to pip.
+warn_conflicting_requirements <- function(manifests, apps) {
+  seen <- data.frame(app = character(), name = character(), spec = character())
+  for (i in seq_along(manifests)) {
+    specs <- as.character(unlist(manifests[[i]]$requirements %||% manifests[[i]]$packages))
+    if (length(specs) == 0) next
+    seen <- rbind(seen, data.frame(
+      app = apps[[i]]$id, name = py_normalize_name(py_spec_name(specs)), spec = specs
+    ))
+  }
+  for (name in unique(seen$name)) {
+    rows <- unique(seen[seen$name == name, ])
+    if (length(unique(rows$spec)) < 2) next
+    detail <- paste0(rows$app, " (", rows$spec, ")")
+    cli::cli_warn(c(
+      "Container apps list {.val {name}} with different requirements.",
+      "x" = "{detail}",
+      "i" = "The image passes every one to pip, which may fail or install only one."
+    ), class = "shinyelectron_suite_conflicting_requirements")
+  }
 }
 
 #' Validate that each language uses a single native runtime strategy

@@ -1097,3 +1097,120 @@ test_that("a suite whose default strategy is not container still copies the Dock
   expect_match(install, "'ggplot2'", fixed = TRUE)
   expect_no_match(install, "scales", fixed = TRUE)
 })
+
+# --- Suite Dockerfile: language choice, empty case, merged repositories ---
+
+# A build directory holding each app's dependencies.json, and the config
+# naming the apps. `deps` is a named list of parsed dependency files.
+suite_build_dir <- function(deps, env = parent.frame()) {
+  out <- withr::local_tempdir(.local_envir = env)
+  for (id in names(deps)) {
+    fs::dir_create(fs::path(out, "src", "apps", id), recurse = TRUE)
+    jsonlite::write_json(deps[[id]], fs::path(out, "src", "apps", id, "dependencies.json"),
+                         auto_unbox = TRUE)
+  }
+  out
+}
+
+suite_config <- function(ids) {
+  list(apps = lapply(ids, function(id) list(id = id)))
+}
+
+test_that("a suite with no container app writes no Dockerfile", {
+  local_no_r_lookup()
+  out <- suite_build_dir(list(a = list(language = "r", packages = "ggplot2")))
+  copy_suite_dockerfile(out, suite_config("a"), "r-shiny", "bundled", "r-shiny",
+                        verbose = FALSE)
+  expect_false(fs::dir_exists(fs::path(out, "dockerfiles")))
+})
+
+test_that("a mixed suite's image is for the default type's language and names the apps left out", {
+  local_no_r_lookup()
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  deps <- list(
+    py = list(language = "python", packages = "pandas", requirements = "pandas"),
+    r1 = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org"),
+    r2 = list(language = "r", packages = "scales", repos = "https://cloud.r-project.org")
+  )
+  out <- suite_build_dir(deps)
+  config <- suite_config(c("py", "r1", "r2"))
+  types <- c("py-shiny", "r-shiny", "r-shiny")
+
+  expect_warning(
+    copy_suite_dockerfile(out, config, types, rep("container", 3), "r-shiny",
+                          verbose = FALSE),
+    class = "shinyelectron_suite_mixed_container_languages"
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("ggplot2', 'scales", lines, fixed = TRUE)))
+  expect_false(any(grepl("pandas", lines, fixed = TRUE)))
+
+  out2 <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out2, config, types, rep("container", 3), "r-shiny",
+                          verbose = FALSE),
+    shinyelectron_suite_mixed_container_languages = function(e) e
+  )
+  expect_match(conditionMessage(cnd), "py", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "R container apps", fixed = TRUE)
+})
+
+test_that("a suite whose default type has no container app uses the first container app's language", {
+  deps <- list(
+    py = list(language = "python", packages = "pandas", requirements = "pandas"),
+    r1 = list(language = "r", packages = "ggplot2")
+  )
+  out <- suite_build_dir(deps)
+  suppressWarnings(
+    copy_suite_dockerfile(out, suite_config(c("py", "r1")), c("py-shiny", "r-shiny"),
+                          c("container", "bundled"), "r-shiny", verbose = FALSE)
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("pip install", lines, fixed = TRUE)))
+  expect_false(any(grepl("ggplot2", lines, fixed = TRUE)))
+})
+
+test_that("a suite image merges CRAN, Bioconductor and r-universe repositories without duplicates", {
+  local_no_r_lookup()
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  cran <- "https://cloud.r-project.org"
+  bioc <- "https://bioconductor.org/packages/3.24/bioc"
+  universe <- "https://acme.r-universe.dev"
+  deps <- list(
+    a = list(language = "r", packages = c("ggplot2", "Biostrings"), repos = c(cran, bioc)),
+    b = list(language = "r", packages = c("ggplot2", "acme"), repos = c(cran, universe, bioc))
+  )
+  out <- suite_build_dir(deps)
+  copy_suite_dockerfile(out, suite_config(c("a", "b")), c("r-shiny", "r-shiny"),
+                        c("container", "container"), "r-shiny", verbose = FALSE)
+
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  run <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_match(run, "c('ggplot2', 'Biostrings', 'acme')", fixed = TRUE)
+  expect_equal(lengths(regmatches(run, gregexpr("packages/3.24/bioc", run, fixed = TRUE))), 1)
+  expect_equal(lengths(regmatches(run, gregexpr("acme.r-universe.dev", run, fixed = TRUE))), 1)
+  expect_no_match(run, "cloud.r-project.org", fixed = TRUE)
+})
+
+test_that("a suite image warns when container apps pin one Python package differently", {
+  deps <- list(
+    a = list(language = "python", packages = "pandas", requirements = "pandas==1.5.0"),
+    b = list(language = "python", packages = "pandas", requirements = "pandas==2.0.0")
+  )
+  out <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out, suite_config(c("a", "b")), c("py-shiny", "py-shiny"),
+                          c("container", "container"), "py-shiny", verbose = FALSE),
+    shinyelectron_suite_conflicting_requirements = function(e) e
+  )
+  expect_s3_class(cnd, "shinyelectron_suite_conflicting_requirements")
+  expect_match(conditionMessage(cnd), "pandas", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "a", fixed = TRUE)
+
+  # Both specs still reach pip, as before.
+  suppressWarnings(copy_suite_dockerfile(
+    out, suite_config(c("a", "b")), c("py-shiny", "py-shiny"),
+    c("container", "container"), "py-shiny", verbose = FALSE))
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("pandas==1.5.0", lines, fixed = TRUE) & grepl("pandas==2.0.0", lines, fixed = TRUE)))
+})
