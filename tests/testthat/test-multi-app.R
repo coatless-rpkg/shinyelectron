@@ -1208,7 +1208,8 @@ test_that("a suite image warns when container apps pin one Python package differ
   )
   expect_s3_class(cnd, "shinyelectron_suite_conflicting_requirements")
   expect_match(conditionMessage(cnd), "pandas", fixed = TRUE)
-  expect_match(conditionMessage(cnd), "a", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "a (pandas==1.5.0)", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "b (pandas==2.0.0)", fixed = TRUE)
 
   # Both specs still reach pip, as before.
   suppressWarnings(copy_suite_dockerfile(
@@ -1216,4 +1217,22 @@ test_that("a suite image warns when container apps pin one Python package differ
     c("container", "container"), "py-shiny", verbose = FALSE))
   lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
   expect_true(any(grepl("pandas==1.5.0", lines, fixed = TRUE) & grepl("pandas==2.0.0", lines, fixed = TRUE)))
+})
+
+test_that("the conflicting-requirements warning names the right apps when one has no dependency file", {
+  deps <- list(
+    beta = list(language = "python", packages = "pandas", requirements = "pandas==1.5.0"),
+    gamma = list(language = "python", packages = "pandas", requirements = "pandas==2.0.0")
+  )
+  out <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out, suite_config(c("alpha", "beta", "gamma")),
+                          rep("py-shiny", 3), rep("container", 3), "py-shiny",
+                          verbose = FALSE),
+    shinyelectron_suite_conflicting_requirements = function(e) e
+  )
+  expect_s3_class(cnd, "shinyelectron_suite_conflicting_requirements")
+  expect_match(conditionMessage(cnd), "beta (pandas==1.5.0)", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "gamma (pandas==2.0.0)", fixed = TRUE)
+  expect_no_match(conditionMessage(cnd), "alpha", fixed = TRUE)
 })

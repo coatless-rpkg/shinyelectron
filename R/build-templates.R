@@ -262,8 +262,11 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     repos <- unlist(deps$repos)
     bioc_releases <- stats::na.omit(bioc_repo_release(repos))
 
-    # Gather system deps: Posit sysreqs API (ubuntu 24.04, matching the
-    # rocker/r-ver base) + the config escape hatch.
+    # Gather system deps: Posit sysreqs API + the config escape hatch. The
+    # service is asked for Ubuntu package names, since rocker/r-ver is built
+    # on Ubuntu. Which Ubuntu release depends on the R version, and the RUN
+    # line below reads its codename from /etc/os-release; the query names one
+    # release, whose package names the others mostly share.
     sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", "24.04",
                          bioc_release = if (length(bioc_releases) > 0) bioc_releases[[1]])
     sys <- unique(c(sys, config$dependencies$system_packages))

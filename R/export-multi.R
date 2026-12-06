@@ -566,29 +566,34 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
   }
   app_type <- if (language == "r") "r-shiny" else "py-shiny"
 
+  # An app without a dependency file has no packages to install, so the app
+  # ids are kept beside the files that were read.
   manifests <- list()
+  manifest_ids <- character(0)
   for (i in chosen) {
-    path <- fs::path(output_dir, "src", "apps", config$apps[[i]]$id, "dependencies.json")
+    id <- config$apps[[i]]$id
+    path <- fs::path(output_dir, "src", "apps", id, "dependencies.json")
     if (fs::file_exists(path)) {
       manifests <- c(manifests, list(jsonlite::fromJSON(path, simplifyVector = FALSE)))
+      manifest_ids <- c(manifest_ids, id)
     }
   }
 
-  if (language == "python") warn_conflicting_requirements(manifests, config$apps[chosen])
+  if (language == "python") warn_conflicting_requirements(manifests, manifest_ids)
 
   copy_and_bake_dockerfiles(output_dir, app_type, config = config,
                             manifests = manifests, verbose = verbose)
 }
 
 # Warn when container apps list one Python package with different specs. The
-# image still passes every spec to pip.
-warn_conflicting_requirements <- function(manifests, apps) {
+# image still passes every spec to pip. `ids` names the app of each manifest.
+warn_conflicting_requirements <- function(manifests, ids) {
   seen <- data.frame(app = character(), name = character(), spec = character())
   for (i in seq_along(manifests)) {
     specs <- as.character(unlist(manifests[[i]]$requirements %||% manifests[[i]]$packages))
     if (length(specs) == 0) next
     seen <- rbind(seen, data.frame(
-      app = apps[[i]]$id, name = py_normalize_name(py_spec_name(specs)), spec = specs
+      app = ids[[i]], name = py_normalize_name(py_spec_name(specs)), spec = specs
     ))
   }
   for (name in unique(seen$name)) {

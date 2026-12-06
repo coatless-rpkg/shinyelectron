@@ -72,8 +72,11 @@ server <- function(input, output, session) {
   output$n_significant <- renderText(format(sum(fit$padj < 0.05), big.mark = ","))
   output$gene_title <- renderText(paste("Normalized counts for", gene_label(gene())))
 
+  # Read gene() on its own line: inside an S4 method call, req()'s silent
+  # stop while no gene is chosen would show as an error.
   output$counts <- renderPlot({
-    counts <- plotCounts(dds, gene = gene(), intgroup = "dex", returnData = TRUE)
+    g <- gene()
+    counts <- plotCounts(dds, gene = g, intgroup = "dex", returnData = TRUE)
     oldpar <- par(mar = c(4, 4, 1, 1))
     on.exit(par(oldpar))
     stripchart(count ~ dex, data = counts, vertical = TRUE, log = "y",
@@ -84,7 +87,8 @@ server <- function(input, output, session) {
   })
 
   output$gene_result <- renderTable({
-    row <- fit[gene(), ]
+    g <- gene()
+    row <- fit[g, ]
     data.frame(
       Measure = c("Mean normalized count", "Log2 fold change",
                   "Standard error", "P-value", "Adjusted p-value"),

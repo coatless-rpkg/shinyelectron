@@ -148,6 +148,50 @@ test_that("embed_r_runtime allows 30 minutes for the packages and says when they
   expect_equal(mockery::mock_args(run_rec)[[1]]$timeout, 1800)
 })
 
+test_that("embed_r_runtime gives R a library path that holds a quote intact", {
+  skip_if_not_installed("mockery")
+  out <- fs::path(withr::local_tempdir(), "O'Brien's app")
+  fs::dir_create(out)
+  lib <- as.character(fs::path_abs(fs::path(out, "runtime", "R", "library")))
+
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(version, platform, arch, verbose) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "library"), recurse = TRUE)
+    fs::dir_create(fs::path(dst, "bin"))
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(version, platform, arch) fs::path(out, "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies",
+                function(packages, db, which, recursive) list(shiny = character(0)))
+  run_rec <- mockery::mock()
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
+    run_rec(args = args)
+    fs::dir_create(fs::path(lib, "shiny"))
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  for (host in c("mac", "linux")) {
+    mockery::stub(embed_r_runtime, "detect_current_platform", function() host)
+    if (fs::dir_exists(fs::path(out, "runtime"))) fs::dir_delete(fs::path(out, "runtime"))
+    embed_r_runtime(
+      output_dir = out, packages = "shiny",
+      repos = c(CRAN = "https://cloud.r-project.org"),
+      version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
+    )
+    r_code <- mockery::mock_args(run_rec)[[length(mockery::mock_args(run_rec))]]$args[[2]]
+    tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
+    strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
+                      function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
+    expect_true(lib %in% strings, label = host)
+    expect_false(any(grepl("Brien", strings) & strings != lib), label = host)
+  }
+})
+
 test_that("embed_r_runtime counts the bundled R's own packages as installed", {
   skip_if_not_installed("mockery")
   out <- withr::local_tempdir()

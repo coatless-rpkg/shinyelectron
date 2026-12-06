@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'R/**'
       - 'inst/electron/**'
       - 'inst/demos/demo-bioc/**'
       - 'e2e-tests/**'

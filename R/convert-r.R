@@ -102,7 +102,8 @@ convert_shiny_to_shinylive <- function(
         "Cannot convert to shinylive: required packages are not installed.",
         "x" = "Not installed: {.pkg {missing}}",
         "i" = "shinylive compiles the WebAssembly bundle from your installed packages, so they must be present here first.",
-        "i" = "Install them, then export again: {.code {install_hint}}"
+        "i" = "Install them, then export again: {.code {install_hint}}",
+        "i" = "Bioconductor packages install with {.code BiocManager::install()} instead."
       ),
       class = "shinyelectron_shinylive_missing_deps"
     )

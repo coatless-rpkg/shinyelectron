@@ -351,8 +351,14 @@ read_repo_indexes <- function(repos) {
 # The packages that `roots` need through the Depends, Imports and LinkingTo
 # fields of `db`, followed as far as `db` goes, leaving out `roots` and base
 # packages. Returns, for each package needed, a package that needs it, named
-# by the package needed. Where `db` lists a package twice, the first entry
-# counts, as it does for install.packages().
+# by the package needed. Where `db` lists a package twice, only the first
+# entry's dependencies are followed, since tools::package_dependencies()
+# matches a name to its first row. check_r_packages_on_repos() puts the
+# configured repositories first, so for a package that Bioconductor has too,
+# the configured repository's entry is the one checked. install.packages()
+# takes the highest version across repositories instead, so it may install
+# the other entry, whose dependencies can differ; a package on both is rare
+# enough that the check does not follow both.
 r_package_needs <- function(roots, db) {
   needs <- character(0)
   next_round <- roots

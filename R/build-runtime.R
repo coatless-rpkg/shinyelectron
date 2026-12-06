@@ -163,9 +163,12 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
         cli::cli_alert_info("Installing {length(all_pkgs)} package{?s} into bundled library")
       }
 
+      # The R code quotes the library path and repositories in single
+      # quotes, so a quote in them, as in a folder named O'Brien, is escaped.
+      r_quote <- function(x) gsub("'", "\\'", x, fixed = TRUE)
       pkg_str <- paste0("'", all_pkgs, "'", collapse = ", ")
-      repo_str <- paste0("'", repos, "'", collapse = ", ")
-      lib_str <- gsub("\\\\", "/", lib_path)
+      repo_str <- paste0("'", r_quote(repos), "'", collapse = ", ")
+      lib_str <- r_quote(gsub("\\\\", "/", lib_path))
       install_call <- function(pkgs, type = NULL) {
         sprintf(
           "install.packages(%s, lib = '%s', repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
