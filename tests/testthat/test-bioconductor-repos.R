@@ -305,3 +305,141 @@ test_that("a pinned release stops under system even when nothing is missing", {
     class = "shinyelectron_bioc_pin_system"
   )
 })
+
+test_that("a dependency still missing on an R with no Bioconductor release says Bioconductor was not searched", {
+  cran <- local_cran_repo("foo", fields = c(foo = "Imports: ghost"))
+  local_fake_bioc()
+
+  # fake_map() has only a future row for R 4.8.
+  w <- expect_warning(
+    check_r_packages_on_repos("foo", cran, "bundled", r_version = "4.8.0"),
+    class = "shinyelectron_r_dependencies_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(w))
+  expect_match(msg, "ghost", fixed = TRUE)
+  expect_match(msg, "Bioconductor has no release for R 4.8", fixed = TRUE)
+  expect_match(msg, "did not look for it\\s+there")
+})
+
+test_that("an unreadable Bioconductor package index warns and goes on", {
+  cran <- local_cran_repo("shiny")
+  gone <- "file:///shinyelectron-no-such-bioconductor"
+  local_mocked_bindings(
+    bioc_version_map_safe = function() fake_map(),
+    bioc_repo_urls = function(release) c(BioCsoft = gone)
+  )
+
+  w <- expect_warning(
+    res <- check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                     r_version = "4.6.2"),
+    class = "shinyelectron_repos_unreachable"
+  )
+
+  expect_match(conditionMessage(w), "no-such-bioconductor", fixed = TRUE)
+  expect_match(conditionMessage(w), "Biostrings", fixed = TRUE)
+  expect_equal(res, list(repos = cran, bioconductor = NULL, missing = "Biostrings"))
+})
+
+test_that("an app with no packages gets a configured Bioconductor address replaced", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc()
+  old <- "https://bioconductor.org/packages/3.22/bioc"
+
+  expect_message(
+    res <- check_r_packages_on_repos(character(0), c(cran, old), "bundled", r_version = "4.6.2"),
+    "3.22"
+  )
+
+  expect_equal(res$repos, c(cran, unname(bioc)))
+  expect_equal(res$bioconductor, list(release = "3.24", per_user = FALSE))
+})
+
+test_that("an app with no packages and no Bioconductor address is returned as it is", {
+  cran <- local_cran_repo("shiny")
+
+  expect_silent(res <- check_r_packages_on_repos(character(0), cran, "bundled"))
+  expect_equal(res, list(repos = cran, bioconductor = NULL, missing = character(0)))
+})
+
+test_that("the note on replaced Bioconductor addresses names workflows and books", {
+  cran <- local_cran_repo("shiny")
+  bioc <- local_fake_bioc()
+  repos <- c(cran,
+             "https://bioconductor.org/packages/3.22/bioc",
+             "https://bioconductor.org/packages/3.22/workflows",
+             "https://bioconductor.org/packages/3.22/books")
+
+  msgs <- capture_messages(
+    res <- check_r_packages_on_repos("shiny", repos, "bundled", r_version = "4.6.2")
+  )
+  text <- cli::ansi_strip(paste(msgs, collapse = "\n"))
+
+  expect_match(text, "packages/3.22/workflows", fixed = TRUE)
+  expect_match(text, "packages/3.22/books", fixed = TRUE)
+  expect_no_match(text, "packages/3.22/bioc\\b")
+  expect_equal(res$repos, c(cran, unname(bioc)))
+})
+
+test_that("the note names workflows and books under system too", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc()
+  repos <- c(cran, "https://bioconductor.org/packages/3.22/workflows")
+
+  msgs <- capture_messages(check_r_packages_on_repos("shiny", repos, "system"))
+
+  expect_match(cli::ansi_strip(paste(msgs, collapse = "\n")), "packages/3.22/workflows", fixed = TRUE)
+})
+
+test_that("a configured Bioconductor address on an R without a release gives advice", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc()
+
+  err <- expect_error(
+    check_r_packages_on_repos("shiny", c(cran, "https://bioconductor.org/packages/3.24/bioc"),
+                              "bundled", r_version = "4.8.0"),
+    class = "shinyelectron_bioc_no_release"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "R 4.8", fixed = TRUE)
+  expect_match(msg, "dependencies.r.version", fixed = TRUE)
+})
+
+test_that("a release table with no current release is not called unreadable", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg")
+  ))
+  map <- fake_map()
+  map$bioc_status[map$bioc_status == "release"] <- "out-of-date"
+  local_fake_bioc()
+  local_mocked_bindings(bioc_version_map_safe = function() map)
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("ghpkg", "shiny"), cran, "system", lib.loc = lib),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "no current release", fixed = TRUE)
+  expect_no_match(msg, "release table could not be read", fixed = TRUE)
+
+  expect_error(
+    check_r_packages_on_repos("shiny", c(cran, "https://bioconductor.org/packages/3.24/bioc"),
+                              "system"),
+    "no current release",
+    class = "shinyelectron_bioc_no_release"
+  )
+})
+
+test_that("the newest R is not looked up when the release table could not be read", {
+  skip_if_not_installed("mockery")
+  cran <- local_cran_repo("shiny")
+  version <- mockery::mock("4.6.2", cycle = TRUE)
+  local_mocked_bindings(bioc_version_map_safe = function() NULL)
+
+  expect_warning(
+    check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled", r_version = version),
+    class = "shinyelectron_repos_unreachable"
+  )
+
+  mockery::expect_called(version, 0)
+})

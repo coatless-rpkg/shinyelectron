@@ -137,22 +137,24 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   direct <- setdiff(unique(c(packages, local_deps)), BASE_R_PACKAGES)
   repos <- unname(unlist(repos))
   result <- list(repos = repos, bioconductor = NULL, missing = character(0))
-  if (length(direct) == 0) return(invisible(result))
 
   use_bioc <- !isFALSE(bioconductor)
   # A configured Bioconductor address says that the app uses Bioconductor,
   # not which release: that is chosen below.
   configured_bioc <- if (use_bioc) repos[is_bioc_repo_url(repos)] else character(0)
+  if (length(direct) == 0 && length(configured_bioc) == 0) return(invisible(result))
   other <- setdiff(repos, configured_bioc)
   automatic <- is.null(pin) && length(configured_bioc) == 0
 
-  index <- read_repo_indexes(other)
+  # With no packages to look for, the repositories need not be read, but a
+  # configured Bioconductor address is still replaced.
+  index <- read_repo_indexes(if (length(direct) > 0) other)
   db <- index$db
   unread <- index$unread
   needs <- r_package_needs(direct, db)
   missing <- setdiff(c(direct, names(needs)), db[, "Package"])
   table_unread <- FALSE
-  no_release_for <- NULL
+  no_release <- NULL
   searched <- NULL
 
   # When no repository could be read, the build is most likely offline, so an
@@ -160,8 +162,12 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   offline <- length(unread) > 0 && length(unread) == length(other)
   if (length(configured_bioc) > 0 || (use_bioc && length(missing) > 0 && !(automatic && offline))) {
     map <- bioc_version_map_safe()
-    if (!per_user && is.function(r_version)) r_version <- r_version()
-    r_short <- if (!per_user && !is.null(r_version)) format(package_version(r_version)[, 1:2])
+    # Finding the newest R needs the network, and without the table it would
+    # have no use.
+    if (!per_user && !is.null(map) && is.function(r_version)) r_version <- r_version()
+    r_short <- if (!per_user && !is.null(map) && !is.null(r_version)) {
+      format(package_version(r_version)[, 1:2])
+    }
     pick <- if (automatic) {
       # Nothing says that the app uses Bioconductor, so an R it has no release
       # for leaves the missing packages to the error below.
@@ -174,11 +180,16 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     if (is.null(pick)) {
       table_unread <- TRUE
     } else if (inherits(pick, "shinyelectron_bioc_no_release")) {
-      no_release_for <- r_short
+      no_release <- if (is.null(r_short)) {
+        "Bioconductor's release table has no current release"
+      } else {
+        paste0("Bioconductor has no release for R ", r_short)
+      }
+      no_release <- paste0(no_release, ", so the export did not look for {cli::qty(n)}{?it/them} there.")
     } else {
       searched <- pick
       urls <- unname(bioc_repo_urls(pick$release))
-      bioc_index <- read_repo_indexes(urls)
+      bioc_index <- read_repo_indexes(if (length(direct) > 0) urls)
       found <- intersect(missing, bioc_index$db[, "Package"])
       # The configured repositories come first, so they win for a package
       # that Bioconductor has too.
@@ -190,7 +201,8 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
       if (length(found) > 0 || length(configured_bioc) > 0) {
         result$repos <- unique(c(other, if (!per_user) urls))
         result$bioconductor <- list(release = pick$release, per_user = per_user)
-        tell_bioc_release(pick, found, bioc_repo_release(configured_bioc), per_user)
+        tell_bioc_release(pick, found, bioc_repo_release(configured_bioc), per_user,
+                          configured_bioc[is_bioc_extra_repo_url(configured_bioc)])
       }
     }
   }
@@ -228,6 +240,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
       "{cli::qty(n)}{?A package/Packages} the app needs through other packages {?is/are} not on {.field dependencies.r.repos}:",
       bullets,
       "i" = "The app may fail when it uses {cli::qty(n)}{?it/them}.",
+      "i" = no_release,
       advice
     ), r_repos_snippet(repos, sources))
     rlang::warn(lines, class = "shinyelectron_r_dependencies_unavailable")
@@ -244,9 +257,6 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   advice <- unlist(lapply(seq_len(n), function(i) {
     r_package_advice(missing[[i]], sources[[i]], strategy, searched)
   }), use.names = TRUE)
-  no_release <- if (!is.null(no_release_for)) {
-    "Bioconductor has no release for R {no_release_for}, so the export did not look for {cli::qty(n)}{?it/them} there."
-  }
   # A need of a local package is not something the app uses directly.
   from_app <- intersect(missing, packages)
   header <- if (length(from_app) == 0) {
@@ -401,7 +411,16 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
 
   pick <- if (is.null(r_short)) {
     current <- bioc_current_release(map)
-    if (!is.null(current)) list(release = current, status = "release")
+    if (is.null(current)) {
+      cli::cli_abort(
+        c(
+          "Bioconductor's release table has no current release.",
+          "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
+        ),
+        class = "shinyelectron_bioc_no_release"
+      )
+    }
+    list(release = current, status = "release")
   } else {
     bioc_release_for_r(r_short, map)
   }
@@ -412,9 +431,13 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
 
 # Say which Bioconductor release the app's packages come from: `pick` from
 # bioc_release_for_app(), `found` the packages found there, `old` the
-# releases of the configured Bioconductor addresses.
-tell_bioc_release <- function(pick, found, old, per_user) {
+# releases of the configured Bioconductor addresses and `dropped` the
+# configured addresses that have no replacement, such as `workflows`.
+tell_bioc_release <- function(pick, found, old, per_user, dropped = character(0)) {
   release <- pick$release
+  if (length(dropped) > 0) {
+    cli::cli_inform("Dropping {.url {dropped}} from {.field dependencies.r.repos}: the app keeps only the software, annotation and experiment repositories of a Bioconductor release.")
+  }
   if (per_user) {
     old <- unique(old)
     if (length(old) > 0) {

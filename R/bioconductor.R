@@ -28,14 +28,25 @@ bioc_version_map_safe <- function() {
 #' @param r_version R version, such as "4.6.2" or "4.6".
 #' @param map Release table from `bioc_version_map_safe()`.
 #' @return A list with `release` and `status`, or `NULL` when `map` is `NULL`.
-#'   Aborts with class `shinyelectron_bioc_no_release` when the table has no
-#'   row for the R version.
+#'   Aborts with class `shinyelectron_bioc_bad_r_version` when `r_version` has
+#'   no minor number, and with class `shinyelectron_bioc_no_release` when the
+#'   table has no row for the R version.
 #' @keywords internal
 bioc_release_for_r <- function(r_version, map = bioc_version_map_safe()) {
+  version <- as.character(r_version)
+  if (length(version) != 1L || !grepl("^[0-9]+\\.[0-9]+(\\.|$)", version)) {
+    cli::cli_abort(
+      c(
+        "{.arg r_version} must be an R version with a minor number, such as {.val 4.6} or {.val 4.6.2}, not {.val {r_version}}.",
+        "i" = "Bioconductor releases go with the first two numbers of an R version."
+      ),
+      class = "shinyelectron_bioc_bad_r_version"
+    )
+  }
   if (is.null(map)) {
     return(NULL)
   }
-  short <- paste(strsplit(as.character(r_version), ".", fixed = TRUE)[[1]][1:2], collapse = ".")
+  short <- paste(strsplit(version, ".", fixed = TRUE)[[1]][1:2], collapse = ".")
   rows <- map[map$r_version == short, , drop = FALSE]
   pick <- NULL
   for (status in c("release", "out-of-date", "devel")) {
@@ -48,7 +59,10 @@ bioc_release_for_r <- function(r_version, map = bioc_version_map_safe()) {
   }
   if (is.null(pick)) {
     cli::cli_abort(
-      "Bioconductor has no release for R {short}.",
+      c(
+        "Bioconductor has no release for R {short}.",
+        "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
+      ),
       class = "shinyelectron_bioc_no_release"
     )
   }
@@ -116,6 +130,21 @@ bioc_repo_pattern <- "^https?://(www\\.)?bioconductor\\.org/packages/([0-9]+\\.[
 #' @keywords internal
 is_bioc_repo_url <- function(url) {
   grepl(bioc_repo_pattern, url)
+}
+
+#' Recognise Bioconductor addresses other than the three the export keeps
+#'
+#' The export replaces Bioconductor addresses with the software, annotation
+#' and experiment repositories of one release. Addresses such as `workflows`
+#' and `books` have no replacement.
+#'
+#' @param url Character vector of repository addresses.
+#' @return A logical vector.
+#' @keywords internal
+is_bioc_extra_repo_url <- function(url) {
+  tail <- sub(bioc_repo_pattern, "", url)
+  tail <- sub("/+$", "", tail)
+  is_bioc_repo_url(url) & !tail %in% c("bioc", "data/annotation", "data/experiment")
 }
 
 #' Release named in a Bioconductor repository address

@@ -51,3 +51,60 @@ test_that("bioc_version_map_safe returns NULL when pkgcache fails", {
   local_mocked_bindings(bioc_version_map = function(...) stop("offline"), .package = "pkgcache")
   expect_null(bioc_version_map_safe())
 })
+
+test_that("bioc_version_map_safe turns version and factor columns into text", {
+  raw <- data.frame(
+    bioc_version = package_version(c("3.23", "3.24")),
+    r_version = package_version(c("4.6", "4.6")),
+    bioc_status = factor(c("out-of-date", "release")),
+    stringsAsFactors = FALSE
+  )
+  local_mocked_bindings(bioc_version_map = function(...) raw, .package = "pkgcache")
+
+  map <- bioc_version_map_safe()
+
+  expect_type(map$bioc_version, "character")
+  expect_type(map$r_version, "character")
+  expect_type(map$bioc_status, "character")
+  expect_equal(map$bioc_version, c("3.23", "3.24"))
+  expect_equal(map$bioc_status, c("out-of-date", "release"))
+})
+
+test_that("bioc_release_for_r takes the newest of several out-of-date rows", {
+  map <- data.frame(
+    bioc_version = c("3.9", "3.10", "3.8"),
+    r_version = c("4.0", "4.0", "4.0"),
+    bioc_status = c("out-of-date", "out-of-date", "out-of-date")
+  )
+
+  # 3.10 is newer than 3.9, though it sorts before it as text.
+  expect_equal(bioc_release_for_r("4.0", map), list(release = "3.10", status = "out-of-date"))
+})
+
+test_that("bioc_release_table keeps R 4.4 and newer by default", {
+  map <- data.frame(
+    bioc_version = c("3.19", "3.20", "3.22", "3.25"),
+    r_version = c("4.3", "4.4", "4.5", "4.8"),
+    bioc_status = c("out-of-date", "out-of-date", "out-of-date", "future")
+  )
+
+  tab <- bioc_release_table(map)
+
+  expect_equal(vapply(tab, `[[`, "", "release"), c("3.20", "3.22"))
+})
+
+test_that("bioc_release_for_r needs an R version with a minor number", {
+  for (bad in c("4", "", "R", NA_character_)) {
+    expect_error(bioc_release_for_r(bad, fake_map()), class = "shinyelectron_bioc_bad_r_version")
+  }
+  expect_equal(bioc_release_for_r("4.6.2.1", fake_map())$release, "3.24")
+})
+
+test_that("a repository address on workflows or books is not one of the three kept", {
+  urls <- c(bioc_repo_urls("3.24"),
+            "https://bioconductor.org/packages/3.24/workflows",
+            "https://bioconductor.org/packages/3.24/books/",
+            "https://cloud.r-project.org")
+  expect_equal(is_bioc_extra_repo_url(unname(urls)),
+               c(FALSE, FALSE, FALSE, TRUE, TRUE, FALSE))
+})
