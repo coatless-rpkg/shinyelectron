@@ -156,24 +156,29 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
 
       pkg_str <- paste0("'", all_pkgs, "'", collapse = ", ")
       repo_str <- paste0("'", repos, "'", collapse = ", ")
-      # type = "binary" is unsupported on Linux (.Platform$pkgType ==
-      # "source"); only request it on the platforms that accept it.
+      # On macOS and Windows take a ready-made build when there is one and
+      # the source otherwise (Bioconductor annotation and experiment data
+      # repositories only offer source). type = "both" is unsupported on
+      # Linux (.Platform$pkgType == "source"), which keeps R's default.
       # Keyed on the build HOST pkgType (detect_current_platform()), not the
       # target `platform` argument; they coincide for any successful build.
-      type_clause <- if (identical(detect_current_platform(), "linux")) {
-        ""
+      if (identical(detect_current_platform(), "linux")) {
+        compile_clause <- ""
+        type_clause <- ""
       } else {
-        "type = 'binary', "
+        compile_clause <- "options(install.packages.compile.from.source = 'never'); "
+        type_clause <- "type = 'both', "
       }
       # Use the bundled library as both destination AND the only lib on
       # .libPaths, which avoids install.packages getting confused by
       # packages the caller's R_LIBS_USER may have inherited.
       r_code <- sprintf(
         paste0(
-          ".libPaths('%s'); ",
+          "%s.libPaths('%s'); ",
           "install.packages(c(%s), lib = '%s', repos = c(%s), ",
           "%sdependencies = FALSE, quiet = TRUE)"
         ),
+        compile_clause,
         gsub("\\\\", "/", lib_path),
         pkg_str,
         gsub("\\\\", "/", lib_path),
@@ -201,12 +206,12 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
         timeout = 600
       )
 
-      # Verify every app-direct package is present in the bundled library
+      # Verify every requested package and dependency is present in the bundled library
       # after install. A post-install check is far easier to diagnose
       # than "no package called 'htmltools'" from a running Shiny server.
       present <- c(pre_installed,
                    list.dirs(lib_path, recursive = FALSE, full.names = FALSE))
-      missing_pkgs <- setdiff(pkgs, c(present, local_names))
+      missing_pkgs <- setdiff(unique(c(pkgs, all_pkgs)), c(present, local_names))
       if (length(missing_pkgs) > 0) {
         cli::cli_abort(c(
           "Failed to install bundled R packages: {paste(missing_pkgs, collapse = ', ')}",

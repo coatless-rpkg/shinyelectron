@@ -2,8 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const {
-  requirementsFor, pipInstallArgs, asList, checkMissingPy
+  requirementsFor, pipInstallArgs, asList, checkMissingPy,
+  rInstallCode, lastLines, installR
 } = require('../../inst/electron/backends/dependency-checker');
 
 test('requirementsFor: the specs of the missing packages, markers and all', () => {
@@ -91,4 +95,56 @@ test('checkMissingPy: one spec that applies here is enough to check the name', n
     `${absent}==2.0 ; sys_platform != 'no-such-platform'`
   ];
   assert.deepStrictEqual(await checkMissingPy([absent], python, specs), [absent]);
+});
+
+const repos = ['https://cloud.r-project.org'];
+
+test('rInstallCode installs what a package needs to run, not its suggestions', () => {
+  const code = rInstallCode('DESeq2', repos, null, 'linux');
+  assert.ok(code.includes('dependencies = c("Depends", "Imports", "LinkingTo")'));
+  assert.ok(!code.includes('dependencies=TRUE'));
+});
+
+test('rInstallCode prefers ready-made builds and falls back to source on macOS and Windows', () => {
+  for (const platform of ['darwin', 'win32']) {
+    const code = rInstallCode('DESeq2', repos, null, platform);
+    assert.ok(code.includes('type = "both"'), platform);
+    assert.ok(code.includes('options(install.packages.compile.from.source = "never")'), platform);
+  }
+  const linux = rInstallCode('DESeq2', repos, null, 'linux');
+  assert.ok(!linux.includes('type = "both"'));
+  assert.ok(!linux.includes('compile.from.source'));
+});
+
+test('rInstallCode fails when the package did not install', () => {
+  const withLib = rInstallCode('DESeq2', repos, '/tmp/my lib', 'linux');
+  assert.ok(withLib.includes('installed.packages(lib.loc = "/tmp/my lib")'));
+  assert.ok(withLib.includes('quit(status = 1)'));
+  const noLib = rInstallCode('DESeq2', repos, null, 'linux');
+  assert.ok(noLib.includes('installed.packages()'));
+  assert.ok(noLib.endsWith('quit(status = 1)'));
+});
+
+test('rInstallCode drops unsafe characters from the package name', () => {
+  const code = rInstallCode('a"); system("x"); ("b', repos, null, 'linux');
+  assert.ok(!code.includes('system("x")'));
+});
+
+test("lastLines keeps the end of R's output", () => {
+  assert.strictEqual(lastLines('a\nb\n\nc\nd\n', 2), 'c\nd');
+  assert.strictEqual(lastLines('', 3), '');
+});
+
+test("installR reports R's last lines when an install fails", { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-'));
+  try {
+    const script = path.join(dir, 'fake-rscript');
+    fs.writeFileSync(script, '#!/bin/sh\necho "ERROR: dependency not available" >&2\nexit 1\n', { mode: 0o755 });
+    const result = await installR(['DESeq2'], repos, script, null, null);
+    assert.strictEqual(result.success, false);
+    assert.ok(result.error.includes('Failed to install DESeq2'));
+    assert.ok(result.error.includes('ERROR: dependency not available'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

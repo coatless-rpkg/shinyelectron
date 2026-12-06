@@ -1,5 +1,5 @@
 // Dependency checker -- checks and installs missing R/Python packages at launch
-const { execFileSync } = require('child_process');
+const { execFileSync, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -148,7 +148,46 @@ print(json.dumps(missing))
 }
 
 /**
- * Install missing R packages (binary only).
+ * The last lines of a command's output, for an error message.
+ * @param {string} text - The output.
+ * @param {number} n - How many lines to keep.
+ * @returns {string} The last n non-empty lines.
+ */
+function lastLines(text, n) {
+  return String(text || '').split(/\r?\n/).filter(l => l.trim() !== '').slice(-n).join('\n');
+}
+
+/**
+ * The R code that installs one package and fails if it did not arrive.
+ * Installs what the package needs to run, not its suggestions. On macOS and
+ * Windows it takes a ready-made build when there is one and the source
+ * otherwise, since some repositories (Bioconductor annotation and
+ * experiment data) only offer source.
+ * @param {string} pkg - Package name.
+ * @param {string[]} repos - Repository URLs.
+ * @param {string|null} libPath - Target library path (null = R default).
+ * @param {string} platform - process.platform value.
+ * @returns {string} R code.
+ */
+function rInstallCode(pkg, repos, libPath, platform) {
+  // Sanitize before interpolating into R code
+  const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
+  const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(', ');
+  const lib = libPath ? libPath.replace(/\\/g, '/').replace(/"/g, '\\"') : null;
+  const libArg = lib ? `, lib = "${lib}"` : '';
+  const checkLib = lib ? `lib.loc = "${lib}"` : '';
+  // type = "binary" is unsupported on Linux (.Platform$pkgType == "source");
+  // R picks the platform default there.
+  const ready = platform !== 'linux';
+  const prefix = ready ? 'options(install.packages.compile.from.source = "never"); ' : '';
+  const typeArg = ready ? ', type = "both"' : '';
+  return `${prefix}install.packages("${safePkg}", repos = c(${repoStr})${typeArg}, quiet = TRUE, ` +
+    `dependencies = c("Depends", "Imports", "LinkingTo")${libArg}); ` +
+    `if (!("${safePkg}" %in% rownames(installed.packages(${checkLib})))) quit(status = 1)`;
+}
+
+/**
+ * Install missing R packages, one per call so progress counts packages.
  * @param {string[]} packages - Packages to install.
  * @param {string[]} repos - CRAN-like repository URLs.
  * @param {string} rscript - Path to Rscript.
@@ -158,11 +197,6 @@ print(json.dumps(missing))
  */
 function installR(packages, repos, rscript, libPath, onProgress) {
   return new Promise((resolve) => {
-    // Sanitize repo URLs -- only allow URL-safe characters
-    const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(',');
-    // Escape backslashes and double quotes in libPath to prevent R code injection
-    const libArg = libPath ? `, lib="${libPath.replace(/\\/g, '/').replace(/"/g, '\\"')}"` : '';
-
     // Create lib directory if needed
     if (libPath) {
       fs.mkdirSync(libPath, { recursive: true });
@@ -180,23 +214,24 @@ function installR(packages, repos, rscript, libPath, onProgress) {
       const pkg = packages[completed];
       if (onProgress) onProgress(pkg, completed, total);
 
-      // Sanitize package name before interpolating into R code
-      const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
-      // type="binary" is unsupported on Linux (.Platform$pkgType == "source");
-      // let R pick the platform default there to avoid an install error.
-      const typeArg = process.platform === 'linux' ? '' : ', type="binary"';
-      const rCode = `install.packages("${safePkg}", repos=c(${repoStr})${typeArg}, quiet=TRUE, dependencies=TRUE${libArg})`;
+      const rCode = rInstallCode(pkg, repos, libPath, process.platform);
 
-      try {
-        execFileSync(rscript, ['-e', rCode], {
-          timeout: 300000,
-          stdio: 'ignore'
-        });
+      // Asynchronous, so the main process stays free while R installs.
+      execFile(rscript, ['-e', rCode], {
+        timeout: 1800000,
+        maxBuffer: 64 * 1024 * 1024,
+        encoding: 'utf8'
+      }, (err, stdout, stderr) => {
+        if (err) {
+          resolve({
+            success: false,
+            error: `Failed to install ${pkg}:\n${lastLines(`${stderr || ''}\n${stdout || ''}`, 15) || err.message}`
+          });
+          return;
+        }
         completed++;
         installNext();
-      } catch (err) {
-        resolve({ success: false, error: `Failed to install ${pkg}: ${err.message}` });
-      }
+      });
     }
 
     installNext();
@@ -381,6 +416,8 @@ module.exports = {
   checkMissingR,
   checkMissingPy,
   installR,
+  rInstallCode,
+  lastLines,
   installPy,
   requirementsFor,
   pipInstallArgs,

@@ -66,6 +66,45 @@ test_that("embed_r_runtime resolves the recursive closure minus pre_installed an
   expect_match(r_code, "'shiny'", fixed = TRUE)
   expect_match(r_code, "'htmltools'", fixed = TRUE)
   expect_false(grepl("'rlang'", r_code, fixed = TRUE))
+
+  # A ready-made build when there is one, the source otherwise.
+  expect_match(r_code, "type = 'both'", fixed = TRUE)
+  expect_match(r_code, "install.packages.compile.from.source", fixed = TRUE)
+})
+
+test_that("embed_r_runtime names a dependency that did not arrive", {
+  skip_if_not_installed("mockery")
+  out <- withr::local_tempdir()
+
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(version, platform, arch, verbose) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "library"), recurse = TRUE)
+    fs::dir_create(fs::path(dst, "bin"))
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(version, platform, arch) fs::path(out, "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies",
+                function(packages, db, which, recursive) list(shiny = "htmltools"))
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  # Only the app's own package arrives; its dependency does not.
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
+    fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"))
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  expect_error(
+    embed_r_runtime(
+      output_dir = out, packages = "shiny",
+      repos = c(CRAN = "https://cloud.r-project.org"),
+      version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
+    ),
+    "Failed to install bundled R packages: htmltools"
+  )
 })
 
 test_that("embed_r_runtime embeds the interpreter even when packages is empty", {
