@@ -197,19 +197,24 @@ const killRequested = new WeakSet();
  * callers that need it gone wait on waitForExit().
  * On Windows, by default, runs taskkill /pid N /f /t and waits for it. The
  * app can exit right after, and the tree is gone by then: a child that broke
- * away from the app's job object, such as the Rterm.exe that Rscript.exe
- * starts, would otherwise outlive the app.
+ * away from the app's job object, such as the R_HOME\bin\x64\Rscript.exe
+ * that R_HOME\bin\Rscript.exe starts, would otherwise outlive the app.
  * On Windows with wait: false, starts taskkill detached and returns at once,
  * for a caller that must not block. Detached keeps taskkill out of the app's
  * job object, so it finishes the tree even if the app exits first.
  * On Unix: SIGTERM, then SIGKILL after 500ms if still alive. The wait option
- * does not apply.
+ * does not apply. With descendants: true, the processes it started, and
+ * those they started, as `ps` lists them just before, get SIGTERM too, as
+ * on Windows; they are listed first, since once the process has ended they
+ * no longer count as its own.
  * @param {object} proc - child_process instance with .pid
  * @param {object} [options]
  * @param {boolean} [options.wait=true] - On Windows, whether to wait for
  *   taskkill to finish.
+ * @param {boolean} [options.descendants=false] - On Unix, whether to stop
+ *   the processes it started too.
  */
-function killProcessTree(proc, { wait = true } = {}) {
+function killProcessTree(proc, { wait = true, descendants = false } = {}) {
   if (!proc || !proc.pid || killRequested.has(proc)) return;
   killRequested.add(proc);
   try {
@@ -225,6 +230,12 @@ function killProcessTree(proc, { wait = true } = {}) {
         taskkill.unref();
       }
     } else {
+      // Only while the process runs: once it has exited, its id may belong
+      // to another process.
+      const running = proc.exitCode === null && proc.signalCode === null;
+      for (const pid of descendants && running ? descendantPids(proc.pid) : []) {
+        try { process.kill(pid, 'SIGTERM'); } catch { /* already ended */ }
+      }
       proc.kill('SIGTERM');
       setTimeout(() => {
         // Skip the fallback once the process has exited: its PID may already
@@ -236,6 +247,39 @@ function killProcessTree(proc, { wait = true } = {}) {
   } catch (err) {
     console.error('Error killing process:', err.message);
   }
+}
+
+/**
+ * The ids of the processes a process started, those they started, and so
+ * on, as `ps` lists them on macOS and Linux. None when `ps` cannot be run.
+ * @param {number} pid - Process id.
+ * @returns {number[]} The ids, the nearest first.
+ */
+function descendantPids(pid) {
+  let listed;
+  try {
+    const { execFileSync } = require('child_process');
+    listed = execFileSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8' });
+  } catch {
+    return [];
+  }
+  const children = new Map();
+  for (const line of listed.split('\n')) {
+    const [id, parent] = line.trim().split(/\s+/).map(Number);
+    if (!Number.isInteger(id) || !Number.isInteger(parent)) continue;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(id);
+  }
+  const found = [];
+  const seen = new Set([pid]);
+  for (let i = -1; i < found.length; i++) {
+    for (const id of children.get(i < 0 ? pid : found[i]) || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      found.push(id);
+    }
+  }
+  return found;
 }
 
 /**

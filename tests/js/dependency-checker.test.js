@@ -898,12 +898,15 @@ test('waitForInstall waits for the install running into a library', async (t) =>
 
 test('installR says when a package did not finish installing within 30 minutes', async (t) => {
   const stub = stubInstalls(t);
+  // The time limit's timer only; the waits below take turns of the event loop.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const done = installR(['DESeq2', 'airway'], repos, 'Rscript', null, null);
-  await until(() => stub.calls.length === 1);
-  assert.strictEqual(stub.calls[0].options.timeout, 30 * 60 * 1000);
+  for (let i = 0; i < 200 && stub.calls.length === 0; i++) await new Promise(setImmediate);
+  assert.strictEqual(stub.calls.length, 1);
 
-  // execFile stops R when the time runs out, and says so.
-  const err = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM', code: null });
+  // At 30 minutes R is stopped, and then ends with an error.
+  t.mock.timers.tick(30 * 60 * 1000);
+  const err = Object.assign(new Error('Command failed'), { killed: false, signal: 'SIGTERM', code: null });
   stub.calls[0].finish(err);
   const result = await done;
 
@@ -911,6 +914,58 @@ test('installR says when a package did not finish installing within 30 minutes',
   assert.match(result.error, /^The install of DESeq2 did not finish within 30 minutes\./);
   assert.strictEqual(stub.calls.length, 1);
 });
+
+// Whether a process is still there.
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('installR ends R and every process R started when the time runs out',
+  { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
+    tempHome(t);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-timeout-'));
+    const pids = () => ['r', 'child'].map((name) => readPid(path.join(dir, `${name}.pid`)));
+    t.after(() => {
+      // End what the stand-in started if the install left it running.
+      for (const pid of pids()) {
+        if (Number.isInteger(pid) && alive(pid)) process.kill(pid, 'SIGKILL');
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    // A stand-in for Rscript that starts a process of its own, as R starts R
+    // CMD INSTALL for a source package, and waits for it.
+    const script = path.join(dir, 'fake-rscript');
+    fs.writeFileSync(script, [
+      '#!/bin/sh',
+      'sleep 60 >/dev/null 2>&1 &',
+      `echo $! > "${dir}/child.pid"`,
+      `echo $$ > "${dir}/r.pid"`,
+      'wait',
+      ''
+    ].join('\n'), { mode: 0o755 });
+
+    const result = await installR(['DESeq2'], repos, script, path.join(dir, 'lib'), null,
+      { timeoutMs: 1000 });
+
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /^The install of DESeq2 did not finish within 1 second\./);
+    const [rPid, childPid] = pids();
+    assert.ok(Number.isInteger(rPid) && Number.isInteger(childPid), `ids: ${rPid}, ${childPid}`);
+    await until(() => !alive(rPid) && !alive(childPid));
+  });
+
+function readPid(file) {
+  try {
+    return Number.parseInt(fs.readFileSync(file, 'utf8').trim(), 10);
+  } catch {
+    return null;
+  }
+}
 
 test('installR says in plain words when R writes more output than it can hold', async (t) => {
   const stub = stubInstalls(t);
@@ -1116,9 +1171,10 @@ test('installR waits while the R process that recorded its id still installs, af
   const stub = stubInstalls(t);
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-rterm-'));
   t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
-  // On Windows, Rscript.exe runs R as a separate Rterm.exe, which keeps
-  // installing when the app quits and Rscript.exe is stopped: both ids in
-  // the lock have ended, and only the id R recorded is still running.
+  // On Windows, R_HOME\bin\Rscript.exe runs R as a separate
+  // R_HOME\bin\x64\Rscript.exe, which keeps installing when the app quits and
+  // the first one is stopped: both ids in the lock have ended, and only the
+  // id R recorded is still running.
   const lock = writeLock(lib, { pid: endedPid(), rPid: endedPid() });
   fs.writeFileSync(installPidPath('Rscript', lib), `${process.ppid}\n`);
 
@@ -1128,7 +1184,7 @@ test('installR waits while the R process that recorded its id still installs, af
   assert.strictEqual(stub.calls.length, 0);
   assert.strictEqual(await waitForInstall('Rscript', lib, { isCancelled: () => true }), false);
 
-  // Rterm.exe ends; the lock is left over and is removed.
+  // R ends; the lock is left over and is removed.
   fs.writeFileSync(installPidPath('Rscript', lib), String(endedPid()));
   await until(() => stub.calls.length === 1);
   stub.calls[0].finish();
@@ -1258,8 +1314,9 @@ test('installR ends the install when its code file cannot be removed, as when R 
     fs.rmSync(tmp, { recursive: true, force: true });
   });
   t.mock.method(os, 'tmpdir', () => tmp);
-  // On Windows, Node stops Rscript.exe at the time limit while Rterm.exe
-  // runs on with the code file open, and Windows refuses to remove it.
+  // On Windows, Node stops R_HOME\bin\Rscript.exe when R writes more than it
+  // keeps, while R_HOME\bin\x64\Rscript.exe runs on with the code file open,
+  // and Windows refuses to remove it.
   const rmSync = fs.rmSync;
   const kept = [];
   t.mock.method(fs, 'rmSync', (file, ...rest) => {
@@ -1273,10 +1330,11 @@ test('installR ends the install when its code file cannot be removed, as when R 
 
   const done = installR(['a'], repos, 'Rscript', lib, null);
   await until(() => stub.calls.length === 1);
-  stub.calls[0].finish(Object.assign(new Error('Command failed'), { killed: true }));
+  stub.calls[0].finish(Object.assign(new Error('stdout maxBuffer length exceeded'),
+    { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', killed: true }));
   const result = await done;
   assert.strictEqual(result.success, false);
-  assert.match(result.error, /^The install of a did not finish within 30 minutes/);
+  assert.match(result.error, /^R wrote more than 64 MB of output while installing a/);
   assert.strictEqual(kept.length, 1);
   assert.ok(!fs.existsSync(installLockPath('Rscript', lib)));
 });

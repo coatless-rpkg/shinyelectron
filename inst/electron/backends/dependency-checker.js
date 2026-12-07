@@ -5,7 +5,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { checkManifestSchema, logDebug, lastLines, delay } = require('./utils');
+const {
+  checkManifestSchema, logDebug, lastLines, delay, formatSeconds, killProcessTree
+} = require('./utils');
 
 /**
  * Read the dependencies manifest from the app directory.
@@ -215,10 +217,11 @@ function rString(value) {
  * Without a target library, R installs into its default library, which it
  * keeps first.
  *
- * With `pidFile`, R first writes its process id there. On Windows Rscript.exe
- * runs R as a separate process, which keeps installing when the app quits and
- * Rscript.exe is stopped, so the id Node knows is not enough to tell whether
- * an install is still running (see readLock()).
+ * With `pidFile`, R first writes its process id there. On Windows,
+ * R_HOME\bin\Rscript.exe only starts R_HOME\bin\x64\Rscript.exe, which runs
+ * R and keeps installing when the app quits and the first one is stopped, so
+ * the id Node knows is not enough to tell whether an install is still running
+ * (see readLock()).
  *
  * With `indexDir`, R shares the repository indexes it reads through that
  * folder: R keeps each index it downloads in its temporary folder and reads
@@ -610,13 +613,16 @@ async function waitForInstall(rscript, libPath, { isCancelled = () => false, onW
  *   install.
  * @param {number} [options.pollMs] - How often a wait looks at the lock.
  * @param {number} [options.touchMs] - How often the install touches its lock.
+ * @param {number} [options.timeoutMs] - How long R may take to install one
+ *   package.
  * @returns {Promise<{success: boolean, cancelled?: boolean, error?: string}>}
  *   Never rejects: an error becomes { success: false, error }.
  */
 function installR(packages, repos, rscript, libPath, onProgress,
-  { isCancelled = () => false, onWait, pollMs = LOCK_POLL_MS, touchMs = LOCK_TOUCH_MS } = {}) {
+  { isCancelled = () => false, onWait, pollMs = LOCK_POLL_MS, touchMs = LOCK_TOUCH_MS,
+    timeoutMs = INSTALL_TIMEOUT_MS } = {}) {
   const key = libraryKey(rscript, libPath);
-  const options = { isCancelled, onWait, pollMs, touchMs };
+  const options = { isCancelled, onWait, pollMs, touchMs, timeoutMs };
   const run = (libraryInstalls.get(key) || Promise.resolve())
     .then(() => installLocked(packages, repos, rscript, libPath, onProgress, options))
     .catch((err) => ({ success: false, error: `Could not install ${packages.join(', ')}: ${err.message}` }));
@@ -629,7 +635,8 @@ function installR(packages, repos, rscript, libPath, onProgress,
 }
 
 // The install under the library's lock; see installR().
-async function installLocked(packages, repos, rscript, libPath, onProgress, { isCancelled, onWait, pollMs, touchMs }) {
+async function installLocked(packages, repos, rscript, libPath, onProgress,
+  { isCancelled, onWait, pollMs, touchMs, timeoutMs }) {
   const lockPath = installLockPath(rscript, libPath);
   const folder = libPath ? path.resolve(libPath) : path.dirname(lockPath);
   let indexDir = null;
@@ -690,8 +697,10 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
       const pkg = packages[i];
       if (onProgress) onProgress(pkg, i, total);
       const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing: i > 0 });
-      const { err, stdout, stderr } = await runInstall(rscript, code, started);
-      if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
+      const { err, stdout, stderr, timedOut } = await runInstall(rscript, code, started, timeoutMs);
+      if (err) {
+        return { success: false, error: installFailure(pkg, err, stdout, stderr, timedOut && timeoutMs) };
+      }
     }
     return { success: true };
   } finally {
@@ -756,40 +765,61 @@ function removeLeftOverCode() {
 // from a file of its own, removed when R ends: R's front end on macOS and
 // Linux passes code given with -e through echo, which turns each pair of
 // backslashes into one, so a quoted Windows address or path would not reach
-// R as written. A file R still has open stays: on Windows, Node stops
-// Rscript.exe at the time limit while Rterm.exe runs on, and Windows refuses
-// to remove the file. A later install removes it (removeLeftOverCode()).
-function runInstall(rscript, rCode, started) {
+// R as written.
+//
+// At the time limit, R is stopped with every process it started
+// (killProcessTree()), so that no R installs into the library once its lock
+// is released: on Windows, R_HOME\bin\Rscript.exe only starts
+// R_HOME\bin\x64\Rscript.exe, which runs R, and on every system R runs R CMD
+// INSTALL for each source package. The result comes once the processes that
+// hold R's output have ended. When R writes more than Node keeps, Node stops
+// only the process it started. A file R still has open then stays, since
+// Windows refuses to remove it; a later install removes it
+// (removeLeftOverCode()).
+function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
   const id = crypto.randomBytes(8).toString('hex');
   const file = path.join(os.tmpdir(), `shinyelectron-install-${process.pid}-${id}.R`);
   fs.writeFileSync(file, `${rCode}\n`, { flag: 'wx', mode: 0o600 });
   return new Promise((resolve) => {
+    let timedOut = false;
+    let timer = null;
     const child = childProcess.execFile(rscript, [file], {
-      timeout: INSTALL_TIMEOUT_MS,
       maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
       encoding: 'utf8'
     }, (err, stdout, stderr) => {
+      clearTimeout(timer);
       try {
         fs.rmSync(file, { force: true });
       } catch (rmErr) {
         logDebug(`Could not remove the install code ${file}: ${rmErr.message}`);
       }
-      resolve({ err, stdout, stderr });
+      resolve({ err, stdout, stderr, timedOut });
     });
+    timer = setTimeout(() => {
+      timedOut = true;
+      killProcessTree(child, { wait: false, descendants: true });
+    }, timeoutMs);
     if (child && child.pid) started(child.pid);
   });
 }
 
-// The error for a package R did not install, with R's last lines.
-function installFailure(pkg, err, stdout, stderr) {
+// A time limit in words: whole minutes in minutes.
+function limitInWords(ms) {
+  return ms % 60000 === 0 ? `${ms / 60000} minutes` : formatSeconds(ms);
+}
+
+// The error for a package R did not install, with R's last lines;
+// `timedOut` is the time limit R was stopped at, if it was.
+function installFailure(pkg, err, stdout, stderr, timedOut) {
   const said = lastLines(`${stderr || ''}\n${stdout || ''}`, 15);
   const tail = said ? `\n${said}` : '';
-  // Node stops R when it writes more than maxBuffer, and when the time runs out.
+  // Node stops R when it writes more than maxBuffer, and runInstall() when
+  // the time runs out.
   if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
     return `R wrote more than ${INSTALL_MAX_OUTPUT_MB} MB of output while installing ${pkg}, so the install was stopped.${tail}`;
   }
-  if (err.killed) {
-    return `The install of ${pkg} did not finish within ${INSTALL_TIMEOUT_MS / 60000} minutes.${tail}`;
+  if (timedOut) {
+    return `The install of ${pkg} did not finish within ${limitInWords(timedOut)}.${tail}`;
   }
   return `Failed to install ${pkg}:\n${said || err.message}`;
 }
