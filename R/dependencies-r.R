@@ -144,7 +144,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     cli::cli_abort(c(
       "{.field dependencies.r.bioconductor} is {.val {pin}}, but under the {.val system} strategy each user's R decides the Bioconductor release.",
       "i" = "Remove the setting, or build with a strategy that provides R, such as {.val bundled}."
-    ), class = "shinyelectron_bioc_pin_system")
+    ), class = c("shinyelectron_bioc_pin_system", "shinyelectron_dependency_unresolvable"))
   }
 
   direct <- setdiff(unique(c(packages, local_deps)), BASE_R_PACKAGES)
@@ -278,7 +278,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     explained$advice,
     "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.r.packages}."
   ), r_repos_snippet(repos, sources))
-  rlang::abort(lines, class = "shinyelectron_r_packages_unavailable")
+  rlang::abort(lines, class = c("shinyelectron_r_packages_unavailable", "shinyelectron_dependency_unresolvable"))
 }
 
 # Format cli `bullets`, then `verbatim` lines under them with their spacing
@@ -443,14 +443,14 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
     if (is.null(pin_r)) {
       cli::cli_abort(
         "{.field dependencies.r.bioconductor} is {.val {pin}}, which is not a Bioconductor release.",
-        class = "shinyelectron_bioc_release_mismatch"
+        class = c("shinyelectron_bioc_release_mismatch", "shinyelectron_dependency_unresolvable")
       )
     }
     if (!is.null(r_short) && pin_r != r_short) {
       cli::cli_abort(c(
         "{.field dependencies.r.bioconductor} is {.val {pin}}, the Bioconductor release for R {pin_r}, but the app uses R {r_short}.",
         "i" = "Remove the setting to use the release for R {r_short}, or set {.field dependencies.r.version} to an R {pin_r} version."
-      ), class = "shinyelectron_bioc_release_mismatch")
+      ), class = c("shinyelectron_bioc_release_mismatch", "shinyelectron_dependency_unresolvable"))
     }
     return(list(release = pin, status = NULL, r_version = pin_r))
   }
@@ -464,7 +464,7 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
           "{headline}.",
           "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
         ),
-        class = "shinyelectron_bioc_no_release",
+        class = c("shinyelectron_bioc_no_release", "shinyelectron_dependency_unresolvable"),
         headline = headline
       )
     }

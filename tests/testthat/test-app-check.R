@@ -325,17 +325,62 @@ test_that("app_check fails on the Bioconductor errors export stops on", {
   appdir <- withr::local_tempdir()
   writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
              file.path(appdir, "app.R"))
-  for (class in c("shinyelectron_bioc_release_mismatch",
-                  "shinyelectron_bioc_pin_system",
-                  "shinyelectron_bioc_no_release")) {
-    local_mocked_bindings(resolve_app_dependencies = function(...) {
-      cli::cli_abort("Bioconductor trouble for {class}.", class = class)
-    })
+  # Each raised as export() raises it, named by words of its message.
+  cases <- list(
+    "which is not a Bioconductor release" = function() {
+      bioc_release_for_app(fake_map(), "4.6", pin = "9.99")
+    },
+    "each user's R decides the Bioconductor release" = function() {
+      check_r_packages_on_repos("shiny", "https://cloud.r-project.org", "system",
+                                bioconductor = "3.24")
+    },
+    "Bioconductor has no release for R 3.6" = function() {
+      bioc_release_for_r("3.6", fake_map())
+    }
+  )
+  for (expected in names(cases)) {
+    local_mocked_bindings(resolve_app_dependencies = function(...) cases[[expected]]())
     res <- app_check(appdir, verbose = FALSE)
-    expect_false(res$pass, info = class)
-    expect_true(any(grepl(paste0("Bioconductor trouble for ", class),
-                          res$errors, fixed = TRUE)), info = class)
+    expect_false(res$pass, info = expected)
+    expect_true(any(grepl(expected, gsub("\\s+", " ", res$errors), fixed = TRUE)),
+                info = expected)
   }
+})
+
+test_that("the dependency errors export stops on share one class", {
+  cran <- local_cran_repo("shiny")
+  no_current <- fake_map()
+  no_current <- no_current[no_current$bioc_status != "release", ]
+  cases <- list(
+    pin_under_system = function() {
+      check_r_packages_on_repos("shiny", cran, "system", bioconductor = "3.24")
+    },
+    package_not_on_repos = function() {
+      check_r_packages_on_repos("nosuchpkg", cran, "bundled", bioconductor = FALSE)
+    },
+    pin_not_a_release = function() bioc_release_for_app(fake_map(), "4.6", pin = "9.99"),
+    pin_for_another_r = function() bioc_release_for_app(fake_map(), "4.5", pin = "3.24"),
+    no_current_release = function() bioc_release_for_app(no_current),
+    no_release_for_r = function() bioc_release_for_r("3.6", fake_map()),
+    python_direct_reference = function() {
+      resolve_py_dependencies("app", list(), reqs = list(
+        packages = character(0), requirements = character(0),
+        direct = "other @ git+https://example.org/other.git",
+        ignored = character(0), indexed = list()
+      ))
+    },
+    python_pin_conflict = function() {
+      check_py_pin_conflicts(list(One = "pandas==2.0.3", Two = "pandas==2.2.3"))
+    }
+  )
+  for (name in names(cases)) {
+    err <- tryCatch(cases[[name]](), error = identity)
+    expect_true(inherits(err, "shinyelectron_dependency_unresolvable"), info = name)
+  }
+  # export() does not stop on this one, so app_check() leaves it a warning.
+  err <- expect_error(bioc_release_for_r("4", fake_map()),
+                      class = "shinyelectron_bioc_bad_r_version")
+  expect_false(inherits(err, "shinyelectron_dependency_unresolvable"))
 })
 
 test_that("app_check records dependency warnings and still passes", {

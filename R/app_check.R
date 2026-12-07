@@ -583,14 +583,9 @@ check_app_dependencies <- function(appdir, app_type, runtime_strategy, config,
   }
   # export() stops on packages it cannot install from the configured
   # repositories or index, and on a Bioconductor release it cannot use, so
-  # those fail the check. Other errors stay warnings, since dependency
-  # detection is best effort.
-  if (inherits(err, c("shinyelectron_r_packages_unavailable",
-                      "shinyelectron_python_direct_reference",
-                      "shinyelectron_bioc_release_mismatch",
-                      "shinyelectron_bioc_pin_system",
-                      "shinyelectron_bioc_no_release",
-                      "shinyelectron_python_pin_conflict"))) {
+  # those fail the check; their conditions share one class. Other errors stay
+  # warnings, since dependency detection is best effort.
+  if (inherits(err, "shinyelectron_dependency_unresolvable")) {
     errors <- c(errors, conditionMessage(err))
     if (verbose) cli::cli_alert_danger("Dependencies: {err$message}")
   } else if (!is.null(err)) {

@@ -67,7 +67,7 @@ bioc_release_for_r <- function(r_version, map) {
         "{headline}.",
         "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
       ),
-      class = "shinyelectron_bioc_no_release",
+      class = c("shinyelectron_bioc_no_release", "shinyelectron_dependency_unresolvable"),
       headline = headline
     )
   }

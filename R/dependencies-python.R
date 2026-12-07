@@ -334,7 +334,7 @@ resolve_py_dependencies <- function(appdir, config_deps, reqs = read_py_requirem
       cli_items("{.code {reqs$direct[[%1$d]]}}", n),
       "i" = "Install a released version from an index by name, or publish a wheel to an index and list that index in {.field dependencies.python.index_urls} of {.file {CONFIG_FILENAME}}.",
       "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.python.packages}."
-    ), class = "shinyelectron_python_direct_reference")
+    ), class = c("shinyelectron_python_direct_reference", "shinyelectron_dependency_unresolvable"))
   }
 
   warn_py_requirements_ignored(reqs$ignored, appdir)
@@ -409,7 +409,7 @@ check_py_pin_conflicts <- function(specs_by_app) {
     "The apps of a bundled suite share one Python library, so they cannot pin different versions of {cli::qty(n)}{?a package/packages}:",
     cli_items("{conflicts[[%1$d]]}", n, bullet = "x"),
     "i" = "Give the apps the same pin, or list the suite's packages in a {.file requirements.txt} at the suite root."
-  ), class = "shinyelectron_python_pin_conflict")
+  ), class = c("shinyelectron_python_pin_conflict", "shinyelectron_dependency_unresolvable"))
 }
 
 #' Merge detected Python dependencies with config declarations
