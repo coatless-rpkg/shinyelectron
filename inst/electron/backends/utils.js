@@ -201,20 +201,23 @@ const killRequested = new WeakSet();
  * that R_HOME\bin\Rscript.exe starts, would otherwise outlive the app.
  * On Windows with wait: false, starts taskkill detached and returns at once,
  * for a caller that must not block. Detached keeps taskkill out of the app's
- * job object, so it finishes the tree even if the app exits first.
+ * job object, so it finishes the tree even if the app exits first. A
+ * taskkill that fails runs once more, and a second failure is logged.
  * On Unix: SIGTERM, then SIGKILL after 500ms if still alive. The wait option
  * does not apply. With descendants: true, the processes it started, and
  * those they started, as `ps` lists them just before, get SIGTERM too, as
- * on Windows; they are listed first, since once the process has ended they
- * no longer count as its own.
+ * on Windows, and SIGKILL `graceMs` later if they still run; they are listed
+ * first, since once the process has ended they no longer count as its own.
  * @param {object} proc - child_process instance with .pid
  * @param {object} [options]
  * @param {boolean} [options.wait=true] - On Windows, whether to wait for
  *   taskkill to finish.
  * @param {boolean} [options.descendants=false] - On Unix, whether to stop
  *   the processes it started too.
+ * @param {number} [options.graceMs=3000] - On Unix, how long the processes
+ *   it started have to end after SIGTERM.
  */
-function killProcessTree(proc, { wait = true, descendants = false } = {}) {
+function killProcessTree(proc, { wait = true, descendants = false, graceMs = 3000 } = {}) {
   if (!proc || !proc.pid || killRequested.has(proc)) return;
   killRequested.add(proc);
   try {
@@ -225,15 +228,28 @@ function killProcessTree(proc, { wait = true, descendants = false } = {}) {
         execFileSync('taskkill', args, { stdio: 'ignore', windowsHide: true });
       } else {
         const { spawn } = require('child_process');
-        const taskkill = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true, detached: true });
-        taskkill.on('error', (err) => console.error('Error killing process:', err.message));
-        taskkill.unref();
+        const run = (again) => {
+          const taskkill = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true, detached: true });
+          taskkill.on('error', (err) => console.error('Error killing process:', err.message));
+          taskkill.on('exit', (code) => {
+            if (code === 0) return;
+            if (again) {
+              run(false);
+            } else {
+              console.error(`taskkill could not stop process ${proc.pid} and the processes it started ` +
+                `in two tries (exit code ${code}); they may still run.`);
+            }
+          });
+          taskkill.unref();
+        };
+        run(true);
       }
     } else {
       // Only while the process runs: once it has exited, its id may belong
       // to another process.
       const running = proc.exitCode === null && proc.signalCode === null;
-      for (const pid of descendants && running ? descendantPids(proc.pid) : []) {
+      const listed = descendants && running ? descendantPids(proc.pid) : [];
+      for (const pid of listed) {
         try { process.kill(pid, 'SIGTERM'); } catch { /* already ended */ }
       }
       proc.kill('SIGTERM');
@@ -243,6 +259,16 @@ function killProcessTree(proc, { wait = true, descendants = false } = {}) {
         if (proc.exitCode !== null || proc.signalCode !== null) return;
         try { process.kill(proc.pid, 'SIGKILL'); } catch { /* already dead */ }
       }, 500);
+      if (listed.length > 0) {
+        // The system hands out process ids in turn and comes back to one
+        // only after tens of thousands of new processes, so a few seconds
+        // later each id still names the process listed, or none.
+        setTimeout(() => {
+          for (const pid of listed) {
+            try { process.kill(pid, 'SIGKILL'); } catch { /* already ended */ }
+          }
+        }, graceMs);
+      }
     }
   } catch (err) {
     console.error('Error killing process:', err.message);

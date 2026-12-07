@@ -983,6 +983,67 @@ function readPid(file) {
   }
 }
 
+// Run installR() with a stand-in for Rscript, a shell script whose lines are
+// `lines`, written in a folder of the test's own, `dir` in the lines. The
+// processes it records in `names`.pid there are ended when the test ends.
+async function installWithStandIn(t, lines, names) {
+  tempHome(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-stop-'));
+  const pids = () => names.map((name) => readPid(path.join(dir, `${name}.pid`)));
+  t.after(() => {
+    for (const pid of pids()) {
+      if (Number.isInteger(pid) && alive(pid)) process.kill(pid, 'SIGKILL');
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const script = path.join(dir, 'fake-rscript');
+  fs.writeFileSync(script, ['#!/bin/sh', ...lines(dir), ''].join('\n'), { mode: 0o755 });
+  const lib = path.join(dir, 'lib');
+  const began = Date.now();
+  const result = await installR(['DESeq2'], repos, script, lib, null, { timeoutMs: 1000 });
+  return { result, took: Date.now() - began, lock: installLockPath(script, lib), pids };
+}
+
+test('installR ends within a few seconds of the time limit when a process R started ignores SIGTERM',
+  { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
+    // A process R started, like a build stuck in R CMD INSTALL, ignores
+    // SIGTERM and holds R's output open for 30 seconds.
+    const { result, took, lock, pids } = await installWithStandIn(t, (dir) => [
+      'echo "building DESeq2"',
+      `sh -c 'trap "" TERM; echo $$ > "${dir}/child.pid"; exec sleep 30' &`,
+      'wait'
+    ], ['child']);
+
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /^The install of DESeq2 did not finish within 1 second\.\n.*building DESeq2/s);
+    // The time limit, a grace period of 3 seconds, and 3 seconds to spare.
+    assert.ok(took < 7000, `the install took ${took} ms`);
+    assert.ok(!fs.existsSync(lock), 'the lock is released');
+    const [childPid] = pids();
+    assert.ok(Number.isInteger(childPid), `id: ${childPid}`);
+    await until(() => !alive(childPid));
+  });
+
+test('installR ends with the time-limit message, and frees the library, when a process outside R\'s tree holds its output open',
+  { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
+    // A process R started that left R's tree, so that it is not stopped with
+    // R, holds R's output open for 30 seconds.
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { result, took, lock } = await installWithStandIn(t, (dir) => [
+      'echo "building DESeq2"',
+      `( sh -c 'echo $$ > "${dir}/stray.pid"; exec sleep 30' & )`,
+      'exec sleep 60'
+    ], ['stray']);
+
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /^The install of DESeq2 did not finish within 1 second\.\n.*building DESeq2/s);
+    // The time limit, 5 seconds of waiting for R's output, and 4 seconds to spare.
+    assert.ok(took < 10000, `the install took ${took} ms`);
+    assert.ok(!fs.existsSync(lock), 'the lock is released');
+    const said = warn.mock.calls.map((c) => c.arguments.join(' '));
+    assert.ok(said.some((m) => /still held R's output 5 seconds after the install time limit/.test(m)), said.join('\n'));
+  });
+
 test('installR says in plain words when R writes more output than it can hold', async (t) => {
   const stub = stubInstalls(t);
   const done = installR(['DESeq2'], repos, 'Rscript', null, null);

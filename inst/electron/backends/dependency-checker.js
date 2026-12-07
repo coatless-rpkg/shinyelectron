@@ -324,6 +324,11 @@ function rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing }
 
 // How long R may take to install one package and everything it needs.
 const INSTALL_TIMEOUT_MS = 30 * 60 * 1000;
+// How long the processes R started have to end after the time limit before
+// they are killed; see runInstall().
+const INSTALL_STOP_GRACE_MS = 3000;
+// How long after the time limit the install waits for R's output to close.
+const INSTALL_STOP_WAIT_MS = INSTALL_STOP_GRACE_MS + 2000;
 // The most output R may write while installing one package; Node stops R
 // when it writes more.
 const INSTALL_MAX_OUTPUT_MB = 64;
@@ -771,11 +776,14 @@ function removeLeftOverCode() {
 // (killProcessTree()), so that no R installs into the library once its lock
 // is released: on Windows, R_HOME\bin\Rscript.exe only starts
 // R_HOME\bin\x64\Rscript.exe, which runs R, and on every system R runs R CMD
-// INSTALL for each source package. The result comes once the processes that
-// hold R's output have ended. When R writes more than Node keeps, Node stops
-// only the process it started. A file R still has open then stays, since
-// Windows refuses to remove it; a later install removes it
-// (removeLeftOverCode()).
+// INSTALL for each source package. On macOS and Linux, those that still run
+// INSTALL_STOP_GRACE_MS later are killed. The result comes once the
+// processes that hold R's output have ended, or INSTALL_STOP_WAIT_MS after
+// the time limit, with the last of R's output so far, if one still holds it:
+// one that left R's tree, or one taskkill could not stop. When R writes more
+// than Node keeps, Node stops only the process it started. A file R still
+// has open then stays, since Windows refuses to remove it; a later install
+// removes it (removeLeftOverCode()).
 function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
   const id = crypto.randomBytes(8).toString('hex');
   const file = path.join(os.tmpdir(), `shinyelectron-install-${process.pid}-${id}.R`);
@@ -783,21 +791,36 @@ function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
   return new Promise((resolve) => {
     let timedOut = false;
     let timer = null;
-    const child = childProcess.execFile(rscript, [file], {
-      maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
-      encoding: 'utf8'
-    }, (err, stdout, stderr) => {
+    let giveUp = null;
+    const end = (result) => {
       clearTimeout(timer);
+      clearTimeout(giveUp);
       try {
         fs.rmSync(file, { force: true });
       } catch (rmErr) {
         logDebug(`Could not remove the install code ${file}: ${rmErr.message}`);
       }
-      resolve({ err, stdout, stderr, timedOut });
-    });
+      resolve(result);
+    };
+    const child = childProcess.execFile(rscript, [file], {
+      maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
+      encoding: 'utf8'
+    }, (err, stdout, stderr) => end({ err, stdout, stderr, timedOut }));
+    // The last of R's output, for a result that does not wait for all of it.
+    let heard = '';
+    const hear = (chunk) => {
+      heard = `${heard}${chunk}`.slice(-16384);
+    };
+    if (child && child.stdout) child.stdout.on('data', hear);
+    if (child && child.stderr) child.stderr.on('data', hear);
     timer = setTimeout(() => {
       timedOut = true;
-      killProcessTree(child, { wait: false, descendants: true });
+      killProcessTree(child, { wait: false, descendants: true, graceMs: INSTALL_STOP_GRACE_MS });
+      giveUp = setTimeout(() => {
+        console.warn(`A process R started still held R's output ${formatSeconds(INSTALL_STOP_WAIT_MS)} ` +
+          'after the install time limit, so the install ended without waiting for it.');
+        end({ err: new Error('R did not end after the time limit'), stdout: heard, stderr: '', timedOut });
+      }, INSTALL_STOP_WAIT_MS);
     }, timeoutMs);
     if (child && child.pid) started(child.pid);
   });

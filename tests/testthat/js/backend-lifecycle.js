@@ -1375,6 +1375,37 @@ test('probe', 'killProcessTree({ wait: false }) starts a detached taskkill on Wi
   assertEqual(seen.execFileSync.length, 0, 'execFileSync calls');
 });
 
+test('probe', 'killProcessTree({ wait: false }) runs taskkill once more on Windows when it fails, and logs a second failure', async () => {
+  // taskkill ends with `code` the `i`th time it runs.
+  const ends = (s, i, code) => {
+    const exit = s.spawned[i] && s.spawned[i].listeners.exit;
+    if (exit) exit(code, null);
+  };
+  const twice = asWindows((s) => {
+    utils.killProcessTree({ pid: 4244 }, { wait: false });
+    ends(s, 0, 1);
+    ends(s, 1, 1);
+  });
+  assertEqual(twice.spawned.map((c) => [c.command, c.args]),
+    [['taskkill', taskkillArgs(4244)], ['taskkill', taskkillArgs(4244)]], 'taskkill runs');
+  assert(twice.logged.some((line) => /could not stop process 4244 /.test(line)), `logged: ${twice.logged}`);
+
+  const once = asWindows((s) => {
+    utils.killProcessTree({ pid: 4245 }, { wait: false });
+    ends(s, 0, 1);
+    ends(s, 1, 0);
+  });
+  assertEqual(once.spawned.length, 2, 'taskkill runs when the second one succeeds');
+  assertEqual(once.logged, [], 'logged when the second one succeeds');
+
+  const first = asWindows((s) => {
+    utils.killProcessTree({ pid: 4246 }, { wait: false });
+    ends(s, 0, 0);
+  });
+  assertEqual(first.spawned.length, 1, 'taskkill runs when the first one succeeds');
+  assertEqual(first.logged, [], 'logged when the first one succeeds');
+});
+
 for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', NativePy, 'pyProcess']]) {
   test('probe', `${label}: stop() waits for taskkill on Windows unless given { wait: false }`, async () => {
     // A child that never exits; nothing awaits the stop() promises.
