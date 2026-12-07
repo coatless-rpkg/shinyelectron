@@ -4,10 +4,11 @@ const assert = require('node:assert');
 const childProcess = require('node:child_process');
 const { execFileSync, spawnSync } = childProcess;
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  requirementsFor, pipInstallArgs, asList, checkMissingPy,
+  requirementsFor, pipInstallArgs, asList, checkMissingPy, checkMissingR,
   rInstallCode, lastLines, installR, waitForInstall, installLockPath, installPidPath
 } = require('../../inst/electron/backends/dependency-checker');
 
@@ -479,6 +480,25 @@ test("rInstallCode puts the target library first in R's install processes when t
   });
 });
 
+// The checks below need a folder name that holds a backslash, which R's
+// front end on macOS and Linux would change in -e code: it turns each pair
+// of backslashes there into one.
+const needsBackslashFolder = {
+  skip: !hasR ? 'needs R' : process.platform === 'win32' ? 'a backslash separates folders on Windows' : false
+};
+
+test('checkMissingR reads a library whose path holds a backslash', needsBackslashFolder, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-missing-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lib = path.join(dir, 'a\\b');
+  // A package as installed.packages() finds it: by its metadata.
+  execFileSync('Rscript', ['-e',
+    'd <- file.path(commandArgs(TRUE)[1], "present", "Meta"); dir.create(d, recursive = TRUE); ' +
+    'saveRDS(list(DESCRIPTION = c(Package = "present", Version = "1.0")), file.path(d, "package.rds"))',
+    lib]);
+  assert.deepStrictEqual(await checkMissingR(['present', 'absent'], 'Rscript', lib), ['absent']);
+});
+
 test('rInstallCode records the id of the R process in the file it is given', needsR, () => {
   withTempDir((dir) => {
     const lib = path.join(dir, 'lib');
@@ -493,7 +513,8 @@ test('rInstallCode records the id of the R process in the file it is given', nee
 
 test('rInstallCode keeps backslashes and quotes in repository addresses intact', needsR, () => {
   const addresses = ['file:///C:\\repo\\', 'https://example.org/a"b', 'https://x.example/"); system("echo pwned'];
-  const code = rInstallCode('airway', addresses, 'C:\\Users\\me\\R lib\\');
+  const lib = 'C:\\Users\\me\\R lib\\';
+  const code = rInstallCode('airway', addresses, lib);
   const read = execFileSync('Rscript', ['-e', [
     'exprs <- parse(text = commandArgs(TRUE)[1])',
     'calls <- unlist(lapply(exprs, function(e) all.names(e)))',
@@ -501,7 +522,7 @@ test('rInstallCode keeps backslashes and quotes in repository addresses intact',
     'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("r"))) writeLines(eval(e[[3]]))',
     'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("libs"))) writeLines(eval(e[[3]][[2]]))'
   ].join('\n'), code], { encoding: 'utf8' });
-  assert.deepStrictEqual(read.split(/\r?\n/).filter(Boolean), [...addresses, 'C:/Users/me/R lib/']);
+  assert.deepStrictEqual(read.split(/\r?\n/).filter(Boolean), [...addresses, lib]);
 });
 
 test('rInstallCode writes R code that parses', needsR, () => {
@@ -539,6 +560,64 @@ test("installR reports R's last lines when an install fails", { skip: process.pl
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A repository on 127.0.0.1 with two small source packages, pkga, which
+// imports pkgb, and pkgb, for installs by a real R. It records the path of every
+// request. It has no ready-made builds, so R installs the sources. The
+// temporary folder is one of the test's own, for the install code files and
+// the folders installR() makes there.
+async function localRepo(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-repo-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tmp = path.join(dir, 'tmp');
+  fs.mkdirSync(tmp);
+  t.mock.method(os, 'tmpdir', () => tmp);
+  const contrib = path.join(dir, 'repo', 'src', 'contrib');
+  fs.mkdirSync(contrib, { recursive: true });
+  const index = [];
+  for (const [name, imports] of [['pkga', 'pkgb'], ['pkgb', null]]) {
+    const pkg = path.join(dir, 'build', name);
+    fs.mkdirSync(path.join(pkg, 'R'), { recursive: true });
+    const fields = [`Package: ${name}`, 'Version: 1.0', ...(imports ? [`Imports: ${imports}`] : []),
+      'NeedsCompilation: no'];
+    fs.writeFileSync(path.join(pkg, 'DESCRIPTION'), [...fields, 'Title: A Test Package',
+      'Description: A package for tests.', 'Author: Test', 'Maintainer: Test <test@example.org>',
+      'License: MIT', ''].join('\n'));
+    fs.writeFileSync(path.join(pkg, 'NAMESPACE'),
+      `export(${name})\n${imports ? `importFrom(${imports}, ${imports})\n` : ''}`);
+    fs.writeFileSync(path.join(pkg, 'R', `${name}.R`), `${name} <- function() "${name}"\n`);
+    index.push(fields.join('\n'));
+  }
+  execFileSync('Rscript', ['-e',
+    'a <- commandArgs(TRUE); setwd(a[1]); for (p in c("pkga", "pkgb")) ' +
+    'utils::tar(file.path(a[2], paste0(p, "_1.0.tar.gz")), p, compression = "gzip", tar = "internal")',
+    path.join(dir, 'build'), contrib]);
+  fs.writeFileSync(path.join(contrib, 'PACKAGES'), `${index.join('\n\n')}\n`);
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    requests.push(req.url);
+    const file = path.join(dir, 'repo', ...req.url.split('/').filter(Boolean));
+    if (!req.url.includes('..') && fs.existsSync(file) && fs.statSync(file).isFile()) {
+      res.end(fs.readFileSync(file));
+    } else {
+      res.statusCode = 404;
+      res.end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return { dir, url: `http://127.0.0.1:${server.address().port}`, requests };
+}
+
+test('installR installs into a library whose path holds a backslash', needsBackslashFolder, async (t) => {
+  const repo = await localRepo(t);
+  const lib = path.join(repo.dir, 'a\\b');
+  assert.deepStrictEqual(await installR(['pkgb'], [repo.url], 'Rscript', lib, null), { success: true });
+  assert.ok(fs.existsSync(path.join(lib, 'pkgb', 'DESCRIPTION')));
 });
 
 // Stand in for Rscript in installR(): each install call is recorded, and

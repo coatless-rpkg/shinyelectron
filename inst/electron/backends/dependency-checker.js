@@ -37,20 +37,17 @@ async function checkMissingR(packages, rscript, libPath) {
 
   // Sanitize package names -- strip anything that isn't alphanumeric, dot, or dash
   const pkgList = packages.map(p => `"${p.replace(/[^a-zA-Z0-9._-]/g, '')}"`).join(',');
-  let rCode;
-  if (libPath) {
-    // Escape backslashes and double quotes in libPath to prevent R code injection
-    const safeLibPath = libPath.replace(/\\/g, '/').replace(/"/g, '\\"');
-    // Use base R only -- no jsonlite required -- so this works with a bare R
-    // (e.g. system strategy with minimal packages).  cat() prints one package
-    // name per line; JS splits on newlines to get the missing list.
-    rCode = `cat(setdiff(c(${pkgList}), rownames(installed.packages(lib.loc="${safeLibPath}"))), sep="\\n")`;
-  } else {
-    rCode = `cat(setdiff(c(${pkgList}), rownames(installed.packages())), sep="\\n")`;
-  }
+  // Use base R only -- no jsonlite required -- so this works with a bare R
+  // (e.g. system strategy with minimal packages).  cat() prints one package
+  // name per line; JS splits on newlines to get the missing list. The
+  // library reaches R as an argument, as given: R's front end on macOS and
+  // Linux turns each pair of backslashes in -e code into one. Without one,
+  // R looks in all of its libraries.
+  const rCode = 'lib <- commandArgs(TRUE)[1]; if (is.na(lib)) lib <- NULL; ' +
+    `cat(setdiff(c(${pkgList}), rownames(installed.packages(lib.loc = lib))), sep="\\n")`;
 
   try {
-    const result = execFileSync(rscript, ['-e', rCode], {
+    const result = execFileSync(rscript, ['-e', rCode, ...(libPath ? [libPath] : [])], {
       encoding: 'utf8',
       timeout: 30000,
       stdio: ['ignore', 'pipe', 'pipe']
@@ -229,7 +226,7 @@ function rInstallCode(pkg, repos, libPath, { pidFile } = {}) {
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
   const p = `"${safePkg}"`;
   const repoStr = asList(repos).map(rString).join(', ');
-  const lib = libPath ? rString(libPath.replace(/\\/g, '/')) : null;
+  const lib = libPath ? rString(libPath) : null;
   const libArg = lib ? `, lib = ${lib}` : '';
   const checkLib = lib ? `lib.loc = ${lib}` : '';
   const install = (pkgs, type) =>
