@@ -204,6 +204,14 @@ You do not pass `app_type` or `runtime_strategy`. The YAML owns those choices, t
 
 All five [runtime strategies](runtime-strategies.html) (shinylive, system, bundled, auto-download, container) work with suites, exactly as they do with single apps. Per-app overrides let one suite mix them, subject to the one-native-strategy-per-language rule described above.
 
+To check a suite before you build it, run `app_check()` on its root, as you would on a single app. It reports problems in the `apps` list first, such as a missing `path` or two native strategies for one language. It then checks each app in its own folder with its own type and runtime strategy, and lists the result for each app under its id. The check fails when any app fails.
+
+```{r}
+#| eval: false
+result <- app_check(r_suite)
+result$apps$dashboard$pass
+```
+
 ## Launcher and app switching
 
 The Electron window opens to a launcher page. Each app gets a card with its name, description, type badge, and icon (your image, or a generated initial).

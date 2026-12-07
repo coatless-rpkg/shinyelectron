@@ -14,12 +14,17 @@ app_check(
 )
 }
 \arguments{
-\item{appdir}{Character string. Path to the app directory. Default ".".}
+\item{appdir}{Character string. Path to the app directory, or to the root
+of a multi-app suite. Default ".".}
 
 \item{app_type}{Character string or NULL. App type override.
-If NULL, reads from config or autodetects from files in \code{appdir}.}
+If NULL, reads from config or autodetects from files in \code{appdir}. Not
+used for a suite, whose apps take their type from their \code{apps} entries
+and \code{build.type}, as in \code{\link[=export]{export()}}.}
 
-\item{runtime_strategy}{Character string or NULL. Runtime strategy override.}
+\item{runtime_strategy}{Character string or NULL. Runtime strategy
+override. For a suite, the strategy of each app that sets none of its
+own, as in \code{\link[=export]{export()}}.}
 
 \item{platform}{Character vector or NULL. Target platforms override. If
 NULL, uses \code{build.platforms} from \verb{_shinyelectron.yml}, then the current
@@ -36,6 +41,11 @@ Invisible list with:
 \item{errors}{Character vector of fatal issues.}
 \item{warnings}{Character vector of non-fatal issues.}
 \item{info}{Character vector of informational notes.}
+\item{apps}{For a suite only. A list named by app id, with one entry for
+each app whose \code{apps} entry gives a \code{path}. Each entry holds the app's
+\code{type} and \code{runtime_strategy}, and its own \code{pass}, \code{errors},
+\code{warnings} and \code{info}. The top-level \code{errors}, \code{warnings} and \code{info}
+also hold these, each starting with "App" and the app's id.}
 }
 \description{
 Validates that a Shiny application can be built as an Electron app.
@@ -57,6 +67,20 @@ release, a Bioconductor release that does not suit the app's R, or a Python
 requirement that points at a URL, a git repository, or a path. Other
 dependency problems are warnings.
 }
+\section{Suites}{
+
+When \code{appdir} holds a \verb{_shinyelectron.yml} with an \code{apps} list, it is the
+root of a multi-app suite, as for \code{\link[=export]{export()}}. The check then reports on
+the suite's configuration first: each entry needs an \code{id}, a \code{name} and a
+\code{path}, the ids must differ, the list needs at least two apps, and the
+native apps of one language must share a runtime strategy. The settings
+that apply to the whole suite, such as its build targets, icon, signing
+and slug, are checked once, as for a single app. Each app is then checked
+in its own folder with its own type and runtime strategy: its structure,
+the runtime it needs, and its dependencies. The report lists each app's
+result under its id, and the check fails when any app fails.
+}
+
 \examples{
 \donttest{
 # Check a bundled example app

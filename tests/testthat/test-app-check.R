@@ -356,3 +356,142 @@ test_that("app_check records dependency warnings and still passes", {
                            res$errors, fixed = TRUE)), info = class)
   }
 })
+
+# --- Suites ---
+
+# A suite root with an R app and a Python app under apps/, and the lines
+# `yml` as its _shinyelectron.yml. Checks that need a runtime, a container
+# engine or Node.js, and dependency detection, are replaced, so only the
+# suite's layout decides the result.
+local_suite_check <- function(yml, env = parent.frame()) {
+  root <- withr::local_tempdir(.local_envir = env)
+  dir.create(file.path(root, "apps", "dashboard"), recursive = TRUE)
+  dir.create(file.path(root, "apps", "explorer"), recursive = TRUE)
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(root, "apps", "dashboard", "app.R"))
+  writeLines("from shiny import App\napp = App(None, None)",
+             file.path(root, "apps", "explorer", "app.py"))
+  writeLines(yml, file.path(root, "_shinyelectron.yml"))
+  local_no_electron_lookup(env)
+  testthat::local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0"),
+    validate_r_available = function() "/usr/bin/Rscript",
+    validate_container_available = function(...) "docker",
+    .env = env
+  )
+  root
+}
+
+suite_yml <- c(
+  "apps:",
+  "  - id: dashboard",
+  "    name: Dashboard",
+  "    path: apps/dashboard",
+  "    runtime_strategy: system",
+  "  - id: explorer",
+  "    name: Explorer",
+  "    path: apps/explorer",
+  "    type: py-shiny",
+  "    runtime_strategy: container"
+)
+
+test_that("app_check checks each app of a suite with its own type and strategy", {
+  root <- local_suite_check(suite_yml)
+  resolve <- mockery::mock(list(language = "r", packages = "shiny"), cycle = TRUE)
+  local_mocked_bindings(resolve_app_dependencies = resolve)
+
+  res <- app_check(root, verbose = FALSE)
+
+  expect_true(res$pass)
+  expect_length(res$errors, 0)
+  expect_named(res$apps, c("dashboard", "explorer"))
+  expect_equal(res$apps$dashboard$type, "r-shiny")
+  expect_equal(res$apps$dashboard$runtime_strategy, "system")
+  expect_equal(res$apps$explorer$type, "py-shiny")
+  expect_equal(res$apps$explorer$runtime_strategy, "container")
+  expect_true(res$apps$dashboard$pass)
+  expect_true(res$apps$explorer$pass)
+  # Each app's dependencies are read from its own folder with its own type
+  # and strategy, and reported under its id.
+  calls <- mockery::mock_args(resolve)
+  expect_length(calls, 2)
+  expect_equal(basename(calls[[1]][[1]]), "dashboard")
+  expect_equal(calls[[1]][2:3], list("r-shiny", "system"))
+  expect_equal(basename(calls[[2]][[1]]), "explorer")
+  expect_equal(calls[[2]][2:3], list("py-shiny", "container"))
+  expect_true("Dependencies (r): shiny" %in% res$apps$dashboard$info)
+  expect_true("App dashboard: Dependencies (r): shiny" %in% res$info)
+})
+
+test_that("app_check fails a suite when one of its apps fails, and says which", {
+  root <- local_suite_check(suite_yml)
+  local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+  unlink(file.path(root, "apps", "explorer", "app.py"))
+
+  res <- app_check(root, verbose = FALSE)
+
+  expect_false(res$pass)
+  expect_true(res$apps$dashboard$pass)
+  expect_false(res$apps$explorer$pass)
+  expect_true(any(grepl("app.py", res$apps$explorer$errors, fixed = TRUE)))
+  expect_true(any(startsWith(res$errors, "App explorer: ")))
+  expect_false(any(startsWith(res$errors, "App dashboard: ")))
+  expect_false(any(grepl("Invalid Shiny application structure", res$errors, fixed = TRUE)))
+})
+
+test_that("app_check reports an app folder of a suite that does not exist", {
+  root <- local_suite_check(suite_yml)
+  local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+  unlink(file.path(root, "apps", "explorer"), recursive = TRUE)
+
+  res <- app_check(root, verbose = FALSE)
+
+  expect_false(res$pass)
+  expect_true(res$apps$dashboard$pass)
+  expect_true(any(grepl("App directory does not exist", res$apps$explorer$errors, fixed = TRUE)))
+})
+
+test_that("app_check reports the suite config problems that export() stops on", {
+  cases <- list(
+    "Duplicate app id" = sub("id: explorer", "id: dashboard", suite_yml, fixed = TRUE),
+    "Conflicting native runtime strategies" = c(
+      suite_yml,
+      "  - id: report", "    name: Report", "    path: apps/dashboard",
+      "    runtime_strategy: bundled"
+    ),
+    "needs at least 2 apps" = suite_yml[1:5]
+  )
+  for (expected in names(cases)) {
+    root <- local_suite_check(cases[[expected]])
+    local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+    res <- app_check(root, verbose = FALSE)
+    expect_false(res$pass, info = expected)
+    expect_true(any(grepl(expected, res$errors, fixed = TRUE)), info = expected)
+  }
+})
+
+test_that("app_check gives a suite's apps the runtime_strategy argument as their default", {
+  yml <- c("apps:",
+           "  - id: dashboard", "    name: Dashboard", "    path: apps/dashboard",
+           "  - id: explorer", "    name: Explorer", "    path: apps/explorer",
+           "    type: py-shiny", "    runtime_strategy: container")
+  root <- local_suite_check(yml)
+  local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+
+  res <- app_check(root, runtime_strategy = "system", verbose = FALSE)
+
+  expect_equal(res$apps$dashboard$runtime_strategy, "system")
+  expect_equal(res$apps$explorer$runtime_strategy, "container")
+})
+
+test_that("app_check gives a single app the same result fields as before", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+
+  res <- app_check(appdir, runtime_strategy = "system", verbose = FALSE)
+
+  expect_named(res, c("pass", "errors", "warnings", "info"))
+})

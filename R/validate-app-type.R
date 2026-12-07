@@ -141,7 +141,53 @@ resolve_app_strategy <- function(app, config) {
 #' @keywords internal
 validate_multi_app_config <- function(config, basedir) {
   apps <- config$apps
+  validate_suite_entries(apps)
 
+  # Validate each app directory and structure
+  for (app in apps) {
+    app_path <- resolve_config_path(app$path, basedir)
+    if (!fs::dir_exists(app_path)) {
+      cli::cli_abort("App {.val {app$id}} directory does not exist: {.path {app_path}}")
+    }
+
+    app_type <- resolve_app_type(app, config)
+    if (grepl("^r-", app_type)) {
+      validate_shiny_app_structure(app_path)
+    } else if (grepl("^py-", app_type)) {
+      validate_python_app_structure(app_path)
+    }
+  }
+
+  invisible(TRUE)
+}
+
+#' Stop on a suite of one app
+#'
+#' An `apps:` list of one entry is not a suite. [export()] stops on it rather
+#' than building the single app at the suite root, which would ignore the
+#' entry and usually stop later with a confusing error.
+#'
+#' @param config List. Configuration.
+#' @keywords internal
+check_suite_size <- function(config) {
+  if (!is.null(config$apps) && length(config$apps) == 1) {
+    cli::cli_abort(c(
+      "An {.field apps:} suite needs at least 2 apps, but only 1 was declared.",
+      "i" = "Remove the {.field apps:} block to build the single app directly.",
+      "x" = "Found 1 app entry: {.val {config$apps[[1]]$id %||% config$apps[[1]]$name}}"
+    ), class = "shinyelectron_one_app_suite")
+  }
+  invisible(TRUE)
+}
+
+#' Check the entries of a suite's apps list
+#'
+#' Each entry needs an `id`, a `name` and a `path`, and no two entries may
+#' share an id.
+#'
+#' @param apps List. The `apps` entries of a suite configuration.
+#' @keywords internal
+validate_suite_entries <- function(apps) {
   # Check for required fields
   example_hint <- "Example: {.code apps: [{ id: 'dashboard', name: 'Dashboard', path: './src/dashboard' }]}"
   for (i in seq_along(apps)) {
@@ -172,21 +218,6 @@ validate_multi_app_config <- function(config, basedir) {
   dupes <- ids[duplicated(ids)]
   if (length(dupes) > 0) {
     cli::cli_abort("Duplicate app id{?s}: {.val {dupes}}")
-  }
-
-  # Validate each app directory and structure
-  for (app in apps) {
-    app_path <- resolve_config_path(app$path, basedir)
-    if (!fs::dir_exists(app_path)) {
-      cli::cli_abort("App {.val {app$id}} directory does not exist: {.path {app_path}}")
-    }
-
-    app_type <- resolve_app_type(app, config)
-    if (grepl("^r-", app_type)) {
-      validate_shiny_app_structure(app_path)
-    } else if (grepl("^py-", app_type)) {
-      validate_python_app_structure(app_path)
-    }
   }
 
   invisible(TRUE)

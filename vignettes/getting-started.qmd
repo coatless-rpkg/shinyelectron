@@ -259,7 +259,7 @@ See the [Configuration Guide](configuration.html) for every option.
 | Function | Purpose |
 |----------|---------|
 | `export()` | Convert and build Shiny app to Electron |
-| `app_check()` | Pre-flight validation without building |
+| `app_check()` | Pre-flight validation of an app or suite without building |
 | `wizard()` | Interactive config generator |
 | `sitrep_shinyelectron()` | Full system diagnostics |
 | `install_nodejs()` | Install Node.js locally |

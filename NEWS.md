@@ -34,6 +34,10 @@
   the enclosing git repository ignores, as when a `.gitignore` there holds `*`.
   Before, they found none and gave no warning.
 
+* `app_check()` now checks a multi-app suite from its root: the `apps` list,
+  then each app with its own type and runtime strategy, with a result for
+  each app.
+
 * At first launch, `auto-download` and `system` apps now install only what
   each package needs to run, no longer its suggested packages.
 
