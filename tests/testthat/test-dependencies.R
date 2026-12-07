@@ -98,6 +98,65 @@ test_that("detect_r_dependencies returns empty for no dependencies", {
   expect_length(deps, 0)
 })
 
+# A temporary git repository with the app folder `app` (a path inside it)
+# and the ignore files `ignores`, a list of lines named by the folder, inside
+# the repository, that holds them. renv finds the repository by its .git
+# folder; a plain folder stands in for one when git is not installed.
+local_git_repo <- function(app, ignores, env = parent.frame()) {
+  repo <- withr::local_tempdir(.local_envir = env)
+  if (nzchar(Sys.which("git"))) {
+    system2("git", c("init", "-q", shQuote(repo)))
+  } else {
+    dir.create(file.path(repo, ".git"))
+  }
+  appdir <- file.path(repo, app)
+  dir.create(appdir, recursive = TRUE)
+  for (folder in names(ignores)) {
+    writeLines(ignores[[folder]], file.path(repo, folder, ".gitignore"))
+  }
+  appdir
+}
+
+test_that("detect_r_dependencies finds the packages of an app in a folder the enclosing git repository ignores", {
+  skip_if_not_installed("renv")
+  # A folder that ignores all it holds, and a rule naming the app's folder.
+  layouts <- list(
+    list(app = "scratch/myapp", ignores = list(scratch = "*")),
+    list(app = "apps/myapp", ignores = list("." = "myapp/"))
+  )
+  for (layout in layouts) {
+    appdir <- local_git_repo(layout$app, layout$ignores)
+    writeLines(c("library(shiny)", "library(ggplot2)"), file.path(appdir, "app.R"))
+    dir.create(file.path(appdir, "R"))
+    writeLines("DT::datatable(iris)", file.path(appdir, "R", "table.R"))
+
+    expect_equal(detect_r_dependencies(appdir), c("DT", "ggplot2", "shiny"),
+                 info = layout$app)
+  }
+})
+
+test_that("detect_r_dependencies still applies the app's own ignore files in an ignored folder", {
+  skip_if_not_installed("renv")
+  appdir <- local_git_repo("scratch/myapp", list(scratch = "*"))
+  writeLines("library(shiny)", file.path(appdir, "app.R"))
+  writeLines("library(ggplot2)", file.path(appdir, "draft.R"))
+  writeLines("draft.R", file.path(appdir, ".renvignore"))
+
+  expect_equal(detect_r_dependencies(appdir), "shiny")
+})
+
+test_that("detect_r_dependencies finds the same packages as before for an app the repository does not ignore", {
+  skip_if_not_installed("renv")
+  # The repository ignores one file inside the app, not the app's folder.
+  appdir <- local_git_repo("apps/myapp", list("." = "notes.R"))
+  writeLines("library(shiny)", file.path(appdir, "app.R"))
+  writeLines("library(ggplot2)", file.path(appdir, "notes.R"))
+
+  expect_equal(detect_r_dependencies(appdir), "shiny")
+  expected <- sort(setdiff(unique(renv::dependencies(appdir, quiet = TRUE)$Package), BASE_R_PACKAGES))
+  expect_equal(detect_r_dependencies(appdir), expected)
+})
+
 test_that("detect_r_dependencies errors gracefully when renv not installed", {
   mockery::stub(detect_r_dependencies, "requireNamespace", function(...) FALSE)
   expect_error(detect_r_dependencies(tempdir()), "renv")

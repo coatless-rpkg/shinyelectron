@@ -14,6 +14,14 @@ BASE_R_PACKAGES <- c(
 #' references. This catches `library()`, `require()`,
 #' `pkg::func()`, `loadNamespace()`, and other patterns.
 #'
+#' renv skips the files that the `.gitignore` and `.renvignore` files of the
+#' enclosing git repository or project ignore, including those of the folders
+#' above the app. When one of those hides the app's whole folder, as a
+#' `.gitignore` holding `*` in a folder of scratch copies does, renv finds
+#' nothing. The app's folder is then read again on its own, with only the
+#' ignore files inside it, so such an app still gets its packages. Any other
+#' app gets what renv finds in the usual way.
+#'
 #' @param appdir Character string. Path to the app directory.
 #' @return Character vector of unique package names (sorted), excluding
 #'   base and recommended R packages.
@@ -27,7 +35,16 @@ detect_r_dependencies <- function(appdir) {
   }
 
   deps_df <- tryCatch(
-    renv::dependencies(appdir, quiet = TRUE),
+    {
+      found <- renv::dependencies(appdir, quiet = TRUE)
+      if (nrow(found) == 0) {
+        # With the app's folder as its root, renv reads no ignore file above
+        # it. The root must be written as renv writes the folder's path.
+        root <- normalizePath(appdir, winslash = "/", mustWork = TRUE)
+        found <- renv::dependencies(appdir, root = root, quiet = TRUE)
+      }
+      found
+    },
     error = function(e) {
       cli::cli_warn(c(
         "Failed to detect R dependencies",

@@ -30,6 +30,10 @@
   your copy came from, such as the `_shinyelectron.yml` lines that add its
   r-universe.
 
+* `export()` and `app_check()` now find the R packages of an app whose folder
+  the enclosing git repository ignores, as when a `.gitignore` there holds `*`.
+  Before, they found none and gave no warning.
+
 * At first launch, `auto-download` and `system` apps now install only what
   each package needs to run, no longer its suggested packages.
 

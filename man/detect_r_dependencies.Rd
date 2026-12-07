@@ -18,4 +18,13 @@ Uses \code{renv::dependencies()} to scan R source files for package
 references. This catches \code{library()}, \code{require()},
 \code{pkg::func()}, \code{loadNamespace()}, and other patterns.
 }
+\details{
+renv skips the files that the \code{.gitignore} and \code{.renvignore} files of the
+enclosing git repository or project ignore, including those of the folders
+above the app. When one of those hides the app's whole folder, as a
+\code{.gitignore} holding \code{*} in a folder of scratch copies does, renv finds
+nothing. The app's folder is then read again on its own, with only the
+ignore files inside it, so such an app still gets its packages. Any other
+app gets what renv finds in the usual way.
+}
 \keyword{internal}
