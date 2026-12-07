@@ -319,6 +319,95 @@ test_that("export() rejects local packages in a suite without a bundled R app", 
   expect_false(dir.exists(destdir))
 })
 
+# The errors app_check() gives on local packages.
+local_package_errors <- function(res) grep("^Local R packages: ", res$errors, value = TRUE)
+
+# Leave out the checks of app_check() that need Node.js or the network.
+local_quick_app_check <- function(env = parent.frame()) {
+  local_no_electron_lookup(env)
+  testthat::local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0"),
+    resolve_app_dependencies = function(...) NULL,
+    .env = env
+  )
+}
+
+test_that("app_check fails on the local packages export() stops on, and only on those", {
+  local_quick_app_check()
+  root <- withr::local_tempdir()
+  write_local_pkg(root, "MyPkg")
+  dir.create(file.path(root, "NotAPkg"))
+  appdir <- file.path(root, "app")
+  destdir <- file.path(withr::local_tempdir(), "out")
+  check <- function(strategy, entries) {
+    write_app_with_config(appdir, list(
+      build = list(runtime_strategy = strategy),
+      dependencies = list(r = list(local_packages = entries))
+    ))
+    app_check(appdir, verbose = FALSE)
+  }
+
+  # A bundled app whose sources cannot be read.
+  bad <- list(
+    missing = list(entries = list("../missing"), says = "not found"),
+    invalid = list(entries = list("../NotAPkg"), says = "DESCRIPTION"),
+    invalid = list(entries = list(42L), says = "must be a path")
+  )
+  for (i in seq_along(bad)) {
+    res <- check("bundled", bad[[i]]$entries)
+    expect_false(res$pass)
+    expect_match(local_package_errors(res), bad[[i]]$says, fixed = TRUE, all = FALSE)
+    expect_error(export(appdir, destdir, build = FALSE, verbose = FALSE),
+                 class = paste0("shinyelectron_local_packages_", names(bad)[i]))
+  }
+
+  # An app that does not use the bundled strategy, which shinylive is by default.
+  for (strategy in c("system", "auto-download", "container", "shinylive")) {
+    res <- check(strategy, list("../MyPkg"))
+    expect_match(local_package_errors(res), "only works for R apps that use the",
+                 fixed = TRUE, all = FALSE, info = strategy)
+    expect_error(export(appdir, destdir, build = FALSE, verbose = FALSE),
+                 class = "shinyelectron_local_packages_strategy")
+  }
+
+  # Nothing that export() takes.
+  expect_length(local_package_errors(check("bundled", list("../MyPkg"))), 0)
+  expect_length(local_package_errors(check("system", list())), 0)
+  expect_false(dir.exists(destdir))
+})
+
+test_that("app_check fails on the local packages of a suite that export() stops on", {
+  local_quick_app_check()
+  suite <- withr::local_tempdir()
+  write_local_pkg(file.path(suite, "pkgs"), "MyPkg")
+  check <- function(config) {
+    write_suite_with_config(suite, config)
+    app_check(suite, verbose = FALSE)
+  }
+
+  # No R app of the suite uses the bundled strategy.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "system"),
+    dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
+  ))
+  expect_match(local_package_errors(res), "only works for R apps that use the",
+               fixed = TRUE, all = FALSE)
+
+  # A source that cannot be read, in a bundled suite.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    dependencies = list(r = list(local_packages = list("pkgs/missing")))
+  ))
+  expect_match(local_package_errors(res), "not found", fixed = TRUE, all = FALSE)
+
+  # A bundled suite whose sources can be read.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
+  ))
+  expect_length(local_package_errors(res), 0)
+})
+
 test_that("export() resolves suite local packages against the suite root", {
   local_no_electron_lookup()
   local_no_r_lookup()

@@ -64,8 +64,10 @@ gives one icon to every target platform.
 A dependency problem that \code{\link[=export]{export()}} stops on is an error too: an R package
 the app uses that is on neither \code{dependencies.r.repos} nor the Bioconductor
 release, a Bioconductor release that does not suit the app's R, or a Python
-requirement that points at a URL, a git repository, or a path. Other
-dependency problems are warnings.
+requirement that points at a URL, a git repository, or a path. So are
+\code{dependencies.r.local_packages} entries that cannot be read, and any such
+entries when no R app uses the \code{bundled} strategy. Other dependency
+problems are warnings.
 }
 \section{Suites}{
 

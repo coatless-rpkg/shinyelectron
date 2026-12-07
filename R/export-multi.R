@@ -161,14 +161,10 @@ export_multi_app <- function(appdir, destdir, config,
   # a bundled R app. Paths resolve against the suite root, whose config is the
   # only one read; check and read them before anything is copied or
   # downloaded. The config then holds what was read, for the build to use.
-  suite_bundled_r <- any(vapply(config$apps, function(a) {
-    grepl("^r-", resolve_app_type(a, config)) &&
-      identical(resolve_app_strategy(a, config), "bundled")
-  }, logical(1)))
   local_packages <- resolve_local_packages(
     config$dependencies$r$local_packages,
     base_dir = appdir,
-    bundled_r = suite_bundled_r
+    bundled_r = suite_has_bundled_r(config)
   )
   if (length(local_packages) > 0) {
     config$dependencies$r$local_packages <- local_packages

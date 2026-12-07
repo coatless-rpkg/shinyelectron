@@ -114,6 +114,21 @@ resolve_app_type <- function(app, config) {
   normalized$app_type %||% "r-shiny"
 }
 
+#' Whether a suite has an R app that uses the bundled strategy
+#'
+#' Local R packages go into the bundled R library that such an app has, so
+#' [export()] stops on `dependencies.r.local_packages` in a suite without one.
+#'
+#' @param config List. The suite configuration.
+#' @return Logical.
+#' @keywords internal
+suite_has_bundled_r <- function(config) {
+  any(vapply(config$apps, function(a) {
+    is.list(a) && grepl("^r-", resolve_app_type(a, config)) &&
+      identical(resolve_app_strategy(a, config), "bundled")
+  }, logical(1)))
+}
+
 #' Resolve the runtime strategy for a multi-app entry
 #'
 #' Order of precedence: explicit per-app `runtime_strategy`, then

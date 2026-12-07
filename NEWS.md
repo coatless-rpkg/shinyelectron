@@ -22,6 +22,10 @@
 * `app_check()` now fails an app on the Bioconductor errors that stop
   `export()`, such as a pinned release that does not go with the app's R.
 
+* `app_check()` now fails an app whose `dependencies.r.local_packages` cannot
+  be read, or that lists local packages without a `bundled` R app, as
+  `export()` stops on both.
+
 * `export()` and `app_check()` now also check the packages that the app's
   packages need, and warn about one that is not on the repositories, naming
   the package that needs it.

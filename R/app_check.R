@@ -15,8 +15,10 @@
 #' A dependency problem that [export()] stops on is an error too: an R package
 #' the app uses that is on neither `dependencies.r.repos` nor the Bioconductor
 #' release, a Bioconductor release that does not suit the app's R, or a Python
-#' requirement that points at a URL, a git repository, or a path. Other
-#' dependency problems are warnings.
+#' requirement that points at a URL, a git repository, or a path. So are
+#' `dependencies.r.local_packages` entries that cannot be read, and any such
+#' entries when no R app uses the `bundled` strategy. Other dependency
+#' problems are warnings.
 #'
 #' @section Suites:
 #' When `appdir` holds a `_shinyelectron.yml` with an `apps` list, it is the
@@ -115,20 +117,6 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
 
   # File paths in the config are relative to the app directory, as in export().
   config <- resolve_config_paths(config, appdir)
-  # So are local R packages, which are read once here, as export() reads
-  # them, for every dependency check below. Sources that cannot be read count
-  # as none; the dependency check does not report them. A warning while
-  # reading them is reported.
-  if (length(config$dependencies$r$local_packages) > 0) {
-    read_local <- catch_conditions(
-      resolve_local_packages(config$dependencies$r$local_packages, base_dir = appdir)
-    )
-    for (msg in read_local$warnings) {
-      warnings <- c(warnings, paste0("Local R packages: ", msg))
-      if (verbose) cli::cli_alert_warning("Local R packages: {msg}")
-    }
-    config$dependencies$r$local_packages <- read_local$value %||% list()
-  }
 
   # A config with an `apps` list makes `appdir` a suite root, as in export().
   # export() stops on a list of one app; the check reports that with the
@@ -166,6 +154,34 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
       }
     }
     runtime_strategy <- runtime_strategy %||% config$build$runtime_strategy %||% "shinylive"
+  }
+
+  # Local R packages are relative to the app directory too. They are read
+  # once here, as export() reads them, for every dependency check below.
+  # export() stops when it cannot read them, and when no R app uses the
+  # bundled strategy, whose library is the only one they go into, so those
+  # fail the check; the dependency check then counts them as none. A warning
+  # while reading them is reported.
+  if (length(config$dependencies$r$local_packages) > 0) {
+    bundled_r <- if (suite) {
+      # An app entry that export() stops on first is reported with the suite.
+      tryCatch(suppressWarnings(suite_has_bundled_r(config)), error = function(e) TRUE)
+    } else {
+      identical(runtime_strategy, "bundled") && grepl("^r-", app_type)
+    }
+    read_local <- catch_conditions(resolve_local_packages(
+      config$dependencies$r$local_packages, base_dir = appdir, bundled_r = bundled_r
+    ))
+    for (msg in read_local$warnings) {
+      warnings <- c(warnings, paste0("Local R packages: ", msg))
+      if (verbose) cli::cli_alert_warning("Local R packages: {msg}")
+    }
+    if (!is.null(read_local$error)) {
+      msg <- conditionMessage(read_local$error)
+      errors <- c(errors, paste0("Local R packages: ", msg))
+      if (verbose) cli::cli_alert_danger("Local R packages: {msg}")
+    }
+    config$dependencies$r$local_packages <- read_local$value %||% list()
   }
 
   # Targets as export() resolves them: the platform argument, else
