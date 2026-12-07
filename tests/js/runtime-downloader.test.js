@@ -18,6 +18,14 @@ function tempDir(t, prefix) {
   return dir;
 }
 
+// Have downloadRuntime() download into a folder of the test's own, as its
+// temporary folder; returns a function that lists what is left there.
+function downloadsFolder(t) {
+  const dir = tempDir(t, 'download-tmp-');
+  t.mock.method(os, 'tmpdir', () => dir);
+  return () => fs.readdirSync(dir);
+}
+
 // Stand in for the server: each request gets the next of `answers`. An
 // answer is the bytes to send and whether to end the response after them; a
 // response that does not end sends nothing more, as a stalled connection.
@@ -58,6 +66,58 @@ test('downloadFile stops a download that sends no data for the stall time', asyn
     /Download stalled: no data for 0\.1 seconds/);
   assert.ok(requests[0].req.destroyed);
   assert.ok(!fs.existsSync(dest));
+});
+
+test('downloadFile removes the file when the download fails before the file is open', async (t) => {
+  const dir = tempDir(t, 'download-early-');
+  const dest = path.join(dir, 'r.tar.gz');
+  // The server answers in the same turn as the request, before the file
+  // can be open, and the connection is cut off at once.
+  t.mock.method(https, 'get', (url, callback) => {
+    const req = new EventEmitter();
+    req.destroy = () => req;
+    req.setTimeout = () => req;
+    const response = new PassThrough();
+    response.statusCode = 200;
+    response.headers = { 'content-length': '1000' };
+    callback(response);
+    response.write('partial');
+    response.emit('aborted');
+    return req;
+  });
+
+  await assert.rejects(downloadFile('https://example.invalid/r.tar.gz', dest, null, { stallMs: 50 }),
+    /^Error: The download was cut off$/);
+  // Time for a file opened late to show up.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepStrictEqual(fs.readdirSync(dir), []);
+});
+
+test('downloadFile follows a redirect and keeps what the new address sends', async (t) => {
+  const dir = tempDir(t, 'download-redirect-');
+  const dest = path.join(dir, 'r.tar.gz');
+  const urls = [];
+  t.mock.method(https, 'get', (url, callback) => {
+    urls.push(url);
+    const req = new EventEmitter();
+    req.destroy = () => req;
+    req.setTimeout = () => req;
+    const moved = urls.length === 1;
+    const response = new PassThrough();
+    response.statusCode = moved ? 302 : 200;
+    response.headers = moved
+      ? { location: 'https://example.invalid/moved.tar.gz' }
+      : { 'content-length': '4' };
+    setImmediate(() => {
+      callback(response);
+      response.end(moved ? '' : 'data');
+    });
+    return req;
+  });
+
+  await downloadFile('https://example.invalid/r.tar.gz', dest, null, { stallMs: 5000 });
+  assert.deepStrictEqual(urls, ['https://example.invalid/r.tar.gz', 'https://example.invalid/moved.tar.gz']);
+  assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'data');
 });
 
 test('downloadFile keeps going while data arrives', async (t) => {
@@ -109,6 +169,7 @@ function runtimeArchive(t) {
 
 test('downloadRuntime tries a stalled download again and says so', async (t) => {
   const { bytes, manifest } = runtimeArchive(t);
+  const left = downloadsFolder(t);
   const requests = stubServer(t, [
     { bytes: bytes.subarray(0, 10), total: bytes.length, end: false },
     { bytes, end: true }
@@ -122,10 +183,12 @@ test('downloadRuntime tries a stalled download again and says so', async (t) => 
   assert.ok(fs.existsSync(rscript));
   assert.ok(messages.some((m) => /^Download stalled: no data for 0\.1 seconds\. Trying again \(attempt 2 of 3\)\.\.\.$/.test(m)),
     messages.join('\n'));
+  assert.deepStrictEqual(left(), []);
 });
 
 test('downloadRuntime gives up after three tries', async (t) => {
   const { manifest } = runtimeArchive(t);
+  const left = downloadsFolder(t);
   const requests = stubServer(t, [{ bytes: Buffer.alloc(0), total: 100, end: false }]);
   const messages = [];
 
@@ -138,6 +201,7 @@ test('downloadRuntime gives up after three tries', async (t) => {
   );
   assert.strictEqual(requests.length, 3);
   assert.strictEqual(messages.filter((m) => /Trying again/.test(m)).length, 2);
+  assert.deepStrictEqual(left(), []);
 });
 
 test('downloadFile stops a download whose connection is cut off, or whose response fails', async (t) => {
@@ -164,12 +228,14 @@ test('downloadRuntime tries a download that was cut off, failed or met a server 
   ]) {
     t.mock.restoreAll();
     fs.rmSync(manifest.install_path, { recursive: true, force: true });
+    const left = downloadsFolder(t);
     const requests = stubServer(t, [first, { bytes, end: true }]);
     const messages = [];
     await downloadRuntime(manifest, (msg) => messages.push(msg), { stallMs: 5000, retryDelayMs: 0 });
     assert.strictEqual(requests.length, 2);
     assert.strictEqual(messages.filter((m) => /Trying again \(attempt 2 of 3\)/.test(m)).length, 1,
       messages.join('\n'));
+    assert.deepStrictEqual(left(), []);
   }
 });
 
@@ -177,6 +243,7 @@ test('downloadRuntime does not try again when the server refuses the download', 
   const { manifest } = runtimeArchive(t);
   for (const status of [403, 404]) {
     t.mock.restoreAll();
+    const left = downloadsFolder(t);
     const requests = stubServer(t, [{ bytes: Buffer.from('no'), end: true, status }]);
     const messages = [];
     await assert.rejects(
@@ -188,5 +255,6 @@ test('downloadRuntime does not try again when the server refuses the download', 
     );
     assert.strictEqual(requests.length, 1);
     assert.ok(!messages.some((m) => /Trying again/.test(m)), messages.join('\n'));
+    assert.deepStrictEqual(left(), []);
   }
 });

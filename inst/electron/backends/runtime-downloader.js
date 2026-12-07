@@ -37,12 +37,12 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
     let timer = null;
     let settled = false;
 
-    const cleanup = () => {
+    // Close the file, then remove it, then go on with `next`. The file is
+    // removed only once it is closed: a failure can come before the file is
+    // open, and opening it later would create it again.
+    const discard = (next) => {
       clearTimeout(timer);
-      file.close();
-      if (fs.existsSync(dest)) {
-        try { fs.unlinkSync(dest); } catch { /* ignore */ }
-      }
+      file.close(() => fs.rm(dest, { force: true }, () => next()));
     };
 
     // Settle once: stop the request, remove the partial file, and reject. A
@@ -54,8 +54,7 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
       settled = true;
       if (response) response.destroy();
       if (req) req.destroy();
-      cleanup();
-      reject(err);
+      discard(() => reject(err));
     };
 
     // Restart the stall timer; called when the request starts and whenever
@@ -80,13 +79,16 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         settled = true;
         res.resume();
-        cleanup();
-        if (redirectsLeft <= 0) {
-          reject(new Error('Too many redirects while downloading runtime'));
-          return;
-        }
-        downloadFile(res.headers.location, dest, onProgress, { stallMs, redirectsLeft: redirectsLeft - 1 })
-          .then(resolve, reject);
+        // The next download writes the same file, so it starts once this
+        // one's file is gone.
+        discard(() => {
+          if (redirectsLeft <= 0) {
+            reject(new Error('Too many redirects while downloading runtime'));
+            return;
+          }
+          downloadFile(res.headers.location, dest, onProgress, { stallMs, redirectsLeft: redirectsLeft - 1 })
+            .then(resolve, reject);
+        });
         return;
       }
 
