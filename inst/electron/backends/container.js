@@ -14,9 +14,13 @@ const { containerStatsArgs, parseContainerStats } = require('./resource-usage');
 // the Dockerfile and the files beside it, such as entrypoint.sh.
 const DOCKERFILE_LABEL = 'io.shinyelectron.dockerfile';
 
-// How many of the last lines of a build's output, or of a container's log, an
-// error message shows.
+// How many of the last lines of each stream of a build's output the build's
+// error holds.
 const TAIL_LINES = 30;
+// How many of the last lines of each part, such as the container's log or a
+// build's error, the message on the error screen shows. Show details holds
+// all of them.
+const SCREEN_LINES = 15;
 // How much of a stream is kept to find those lines in.
 const TAIL_BYTES = 64 * 1024;
 
@@ -328,9 +332,10 @@ class ContainerBackend extends EventEmitter {
    * @param {object} config - Backend configuration.
    * @param {function} [isSuperseded] - Returns true once the start that needs
    *   the image has been superseded; build output is then no longer reported.
-   * @returns {Promise<?string>} The build's error when a build failed and the
-   *   image built before is used instead, so that a start that then fails
-   *   can say so; otherwise null.
+   * @returns {Promise<?{reason: string, error: string}>} When the image
+   *   used may be out of date, as when its rebuild failed, why that is and
+   *   the error that caused it, so that a start that then fails can say so;
+   *   otherwise null.
    */
   async ensureImage(image, config, isSuperseded = () => false) {
     const env = this.getContainerEnv();
@@ -383,7 +388,11 @@ class ContainerBackend extends EventEmitter {
         // the image built before, if there is one, as when a rebuild fails.
         if (this.imageExists(image, env)) {
           console.warn(`Could not read which files container image ${image} was built from, so using it as it is.\n${err.message}`);
-          return null;
+          return {
+            reason: 'The container engine could not say which files the container image was built from, ' +
+              'so the image was used as it is. It may be out of date. The engine said:',
+            error: err.message
+          };
         }
         console.warn(`Could not read which files container image ${image} was built from, so building it.\n${err.message}`);
       }
@@ -472,7 +481,11 @@ class ContainerBackend extends EventEmitter {
         // may lack packages the update added, but often still runs the app.
         if (!this.imageExists(image, env)) throw err;
         console.warn(`Could not build container image ${image} again, so using the image built before.\n${err.message}`);
-        return err.message;
+        return {
+          reason: 'This version of the app could not build its container image, so the image built before was used. ' +
+            'It may lack packages this version needs. The build failed with:',
+          error: err.message
+        };
       }
     } else if (config?.container_image) {
       this.emit('status', {
@@ -572,21 +585,21 @@ class ContainerBackend extends EventEmitter {
     logDebug(`Port: ${port}`);
 
     // Ensure image is available (build locally or pull from registry)
-    let buildError;
+    let staleImage;
     try {
-      buildError = await this.ensureImage(image, config, superseded);
+      staleImage = await this.ensureImage(image, config, superseded);
     } catch (err) {
       throwIfSuperseded();
       throw err;
     }
     throwIfSuperseded();
-    // When this version's image could not be built and the one built before
-    // is used, a start that fails says so: that image may lack packages this
-    // version needs.
-    const buildNote = buildError
-      ? `\n\nThis version of the app could not build its container image, so the image built before was used. ` +
-        `It may lack packages this version needs. The build failed with:\n${buildError}`
-      : '';
+    // When the image used may be out of date, as when this version's image
+    // could not be built and the one built before is used, a start that
+    // fails says so: the error screen with the last lines of the error that
+    // caused it, Show details with all of it.
+    const imageNote = (text) => (staleImage ? `\n\n${staleImage.reason}\n${text}` : '');
+    const screenImageNote = imageNote(staleImage ? lastLines(staleImage.error, SCREEN_LINES) : '');
+    const detailImageNote = imageNote(staleImage ? staleImage.error : '');
 
     this.emit('status', { phase: 'starting_server', message: 'Starting container...' });
 
@@ -693,16 +706,20 @@ class ContainerBackend extends EventEmitter {
           if (logs) console.error(`Container logs:\n${logs}`);
           if (this.containerId === containerId) this.containerId = null;
           this.removeContainer(containerId, engine, env);
-          const tail = lastLines(logs);
+          const tail = lastLines(logs, SCREEN_LINES);
           const stopErr = new Error(
             `The container stopped before the Shiny server was ready` +
             (exitCode === null ? '.' : ` (exit code ${exitCode}).`) + `\n\n` +
             `Container ID: ${containerId}\n` +
             `Image: ${image}\n\n` +
             (tail ? `Last lines of its log:\n${tail}` : 'It printed nothing that could be read.') +
-            buildNote
+            screenImageNote
           );
-          this.emit('status', { phase: 'error', message: stopErr.message, detail: { stderr: logs } });
+          this.emit('status', {
+            phase: 'error',
+            message: stopErr.message,
+            detail: { stderr: `${logs}${detailImageNote}`.trim() }
+          });
           settle(reject, stopErr);
         };
         // The log stream ends when the container stops; let it deliver the
@@ -741,10 +758,10 @@ class ContainerBackend extends EventEmitter {
             `Failed to start container (exit code ${code})\n` +
             `Engine: ${this.containerEngine}\n` +
             `Image: ${image}\n` +
-            `Error: ${stderr}` +
-            buildNote
+            `Error: ${lastLines(stderr, SCREEN_LINES)}` +
+            screenImageNote
           );
-          this.emit('status', { phase: 'error', message: err.message, detail: { stderr } });
+          this.emit('status', { phase: 'error', message: err.message, detail: { stderr: `${stderr}${detailImageNote}` } });
           settle(reject, err);
           return;
         }
@@ -880,9 +897,13 @@ class ContainerBackend extends EventEmitter {
               `- Container image does not contain required dependencies\n` +
               `- App has errors that prevent it from starting\n` +
               `- Port ${port} conflict inside the container` +
-              buildNote
+              screenImageNote
             );
-            this.emit('status', { phase: 'error', message: startErr.message, detail: { stderr: logs } });
+            this.emit('status', {
+              phase: 'error',
+              message: startErr.message,
+              detail: { stderr: `${logs}${detailImageNote}`.trim() }
+            });
             settle(reject, startErr);
           });
       });

@@ -149,21 +149,22 @@ test('ensureImage rebuilds an image whose label reads <no value>', async (t) => 
   assert.strictEqual(builds().length, 1);
 });
 
-test('ensureImage uses the existing image when a rebuild fails, with a warning naming the error, and returns the error', async (t) => {
+test('ensureImage uses the existing image when a rebuild fails, with a warning naming the error, and returns a note with the error', async (t) => {
   const { app, dockerfile, builds, failBuilds } = fakeEngine(t);
   assert.strictEqual(await app.ensureImage(IMAGE, {}), null);
 
   fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\nRUN R -e "install.packages(\'xml2\')"\n');
   failBuilds({ stderr: 'toomanyrequests: pull rate limit\n' });
   const warn = t.mock.method(console, 'warn', () => {});
-  const buildError = await app.ensureImage(IMAGE, {});
+  const note = await app.ensureImage(IMAGE, {});
 
   assert.strictEqual(builds().length, 2);
   assert.strictEqual(warn.mock.callCount(), 1);
   const warning = warn.mock.calls[0].arguments.join(' ');
   assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
   assert.match(warning, /toomanyrequests: pull rate limit/);
-  assert.match(buildError, /^Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
+  assert.match(note.reason, /could not build its container image, so the image built before was used/);
+  assert.match(note.error, /^Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
 });
 
 test('ensureImage fails when the first build fails', async (t) => {
@@ -207,13 +208,16 @@ test('ensureImage uses the existing image, with a warning naming the error, when
   hasImage('0123456789ab');
   failLabelReads();
   const warn = t.mock.method(console, 'warn', () => {});
-  await app.ensureImage(IMAGE, {});
+  const note = await app.ensureImage(IMAGE, {});
 
   assert.strictEqual(builds().length, 0);
   assert.strictEqual(warn.mock.callCount(), 1);
   const warning = warn.mock.calls[0].arguments.join(' ');
   assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
   assert.match(warning, /Cannot connect to the Docker daemon/);
+  // A start that then fails says the image may be out of date.
+  assert.match(note.reason, /may be out of date/);
+  assert.match(note.error, /Cannot connect to the Docker daemon/);
 });
 
 test('ensureImage builds when the engine cannot read the label and there is no image', async (t) => {

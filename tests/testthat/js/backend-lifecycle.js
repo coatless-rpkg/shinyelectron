@@ -666,7 +666,10 @@ test('container', 'Container: a container that stops before its server is ready 
 test('container', 'Container: a start that fails on the image built before names the build error', async () => {
   const be = newBackend(Container);
   // The rebuild for this version failed, so the image built before is used.
-  be.ensureImage = async () => 'Failed to build container image.\n\nPackages that did not install: xml2';
+  be.ensureImage = async () => ({
+    reason: 'This version of the app could not build its container image, so the image built before was used.',
+    error: 'Failed to build container image.\n\nPackages that did not install: xml2'
+  });
   const app = makeApp({ mode: 'hang' });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1200 }) }),
@@ -685,6 +688,33 @@ test('container', 'Container: a start that fails on the image built before names
   assert(!res2.ok, 'start() rejects');
   assert(/stopped before the Shiny server was ready/.test(res2.error.message) &&
     /Packages that did not install: xml2/.test(res2.error.message), `message: ${res2.error.message}`);
+});
+
+test('container', 'Container: an error screen shows the last lines of the log and of the build error, and Show details all of them', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const buildLines = Array.from({ length: 60 }, (_, i) => `build line ${i + 1}`).join('\n');
+  be.ensureImage = async () => ({
+    reason: 'This version of the app could not build its container image, so the image built before was used.',
+    error: `Failed to build container image.\n\n${buildLines}`
+  });
+  const app = makeApp({ mode: 'exit', code: 1, delay: 800, say: 40 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  const message = res.error.message;
+  assert(/^app line 40$/m.test(message) && /^app line 26$/m.test(message) && !/^app line 25$/m.test(message),
+    `the message holds the last 15 lines of the log: ${message}`);
+  assert(/image built before was used/.test(message) && /^build line 60$/m.test(message) &&
+    /^build line 46$/m.test(message) && !/^build line 45$/m.test(message),
+    `the message holds the last 15 lines of the build error: ${message}`);
+  assert(message.split('\n').length < 50, `the message has ${message.split('\n').length} lines`);
+  const detail = events[events.length - 1].detail;
+  assert(/^app line 1$/m.test(detail.stderr) && /^build line 1$/m.test(detail.stderr),
+    `Show details holds all of both: ${JSON.stringify(detail)}`);
 });
 
 test('container', 'Container: a container stopped without being removed, as when the app quits, removes itself', async () => {

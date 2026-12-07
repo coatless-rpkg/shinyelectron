@@ -7,15 +7,17 @@
 //   crash  print an error and exit with status 1
 //   signal die by `signal` (default SIGKILL) after `delay` ms, never listening
 //   exit   exit with `code` (default 0) after `delay` ms, never listening
+// With say: <n>, it first prints n lines, "app line 1" and on, on stderr.
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
 // stderr open for that long. With termExitCode: <n>, it exits with status n
 // on SIGTERM, as a process killed by taskkill /f does on Windows. Every run
 // is recorded in <appDir>/fake-runs.log.
 // The fake docker keeps its containers in $FAKE_DOCKER_STATE and logs every
 // call there in calls.log. A container run with --rm is gone, as Docker
-// removes it, once its process has ended. `docker logs -f` prints a line on
-// each stream and follows the container until its process ends. With
-// lateLogs: <ms>, it ignores SIGTERM instead and prints one more line after
+// removes it, once its process has ended. What a container prints goes to
+// <id>.out there. `docker logs` prints a line on each stream and then what
+// the container printed, on stderr; with -f it follows the container until
+// its process ends. With lateLogs: <ms>, it ignores SIGTERM instead and prints one more line after
 // that long, like log output still in the pipe when the backend stops
 // following the logs. `docker wait` prints the container's exit code once
 // its process ends: the code it exited with, or 137 when it was killed. With
@@ -74,6 +76,8 @@ function runApp(appDir, port) {
     process.on('SIGTERM', () => process.exit(mode.termExitCode));
   }
 
+  for (let i = 1; i <= (mode.say || 0); i++) process.stderr.write(`app line ${i}\n`);
+
   if (mode.holdStdio) {
     // A helper that inherits our stdio keeps the parent's pipes open after
     // we exit, which delays the child's 'close' event but not its 'exit'.
@@ -127,6 +131,7 @@ function fakeDocker() {
   appendLine(path.join(state, 'calls.log'), args.join(' '));
   const containerFile = (id) => path.join(state, `${id}.json`);
   const exitFile = (id) => path.join(state, `${id}.exit`);
+  const outFile = (id) => path.join(state, `${id}.out`);
   // The container, or null when there is none. One run with --rm is removed
   // once its process has ended.
   const readContainer = (id) => {
@@ -172,10 +177,12 @@ function fakeDocker() {
         probe.close(() => {
           const id = crypto.randomBytes(32).toString('hex');
           const short = id.slice(0, 12);
+          const out = fs.openSync(outFile(short), 'a');
           const container = spawn(process.execPath, [__filename, 'container', appDir, String(port), exitFile(short)], {
             detached: true,
-            stdio: 'ignore'
+            stdio: ['ignore', out, out]
           });
+          fs.closeSync(out);
           container.unref();
           fs.writeFileSync(containerFile(short), JSON.stringify({ pid: container.pid, port, appDir, rm }));
           process.stdout.write(id + '\n');
@@ -220,6 +227,14 @@ function fakeDocker() {
       if (!container) noSuchContainer(id);
       process.stdout.write('fake container log line\n');
       process.stderr.write('fake container error line\n');
+      // What the container printed from `from` on; returns where it ends.
+      const printFrom = (from) => {
+        let text = '';
+        try { text = fs.readFileSync(outFile(id), 'utf8'); } catch { /* printed nothing */ }
+        if (text.length > from) process.stderr.write(text.slice(from));
+        return Math.max(from, text.length);
+      };
+      let printedTo = printFrom(0);
       if (args[1] !== '-f') return;
       exitWithHarness();
       const lateLogs = readMode(container.appDir).lateLogs;
@@ -232,8 +247,9 @@ function fakeDocker() {
         }, lateLogs);
       } else {
         setInterval(() => {
+          printedTo = printFrom(printedTo);
           if (!isAlive(container.pid)) process.exit(0);
-        }, 100);
+        }, 50);
       }
       return;
     }
