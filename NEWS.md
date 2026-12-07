@@ -75,9 +75,11 @@
   installing into it at the same time.
 
 * At first launch, `auto-download` apps now stop a runtime download that
-  receives no data for 60 seconds. A download that stalls, loses its
-  connection or meets a server error gets up to three tries in all, and the
-  progress screen shows each new try.
+  receives no data for 60 seconds.
+
+* At first launch, `auto-download` apps now try a runtime download that
+  stalls, loses its connection or meets a server error up to three times in
+  all, and the progress screen shows each new try.
 
 * `auto-download` apps with Bioconductor packages now always use the R they
   download, with no R version picker, since their Bioconductor release goes
