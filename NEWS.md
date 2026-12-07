@@ -34,10 +34,12 @@
   packages, so the `.gitignore` and `.renvignore` files of an enclosing git
   repository no longer leave any of its files out. Before, they missed the
   packages of a file those listed, and found none for an app in an ignored
-  folder, with no warning. They skip the files that the app's own
-  `.gitignore` and `.renvignore` list, and its folders whose names start
-  with a dot, now also for an app outside any repository, where they skipped
-  nothing before.
+  folder, with no warning.
+
+* For an app outside any repository, `export()` and `app_check()` now skip
+  the files that the app's own `.gitignore` and `.renvignore` list, and its
+  folders whose names start with a dot, when they look for its packages.
+  Before, they read every file of such an app.
 
 * `app_check()` now checks a multi-app suite from its root: the `apps` list,
   then each app with its own type and runtime strategy, with a result for
