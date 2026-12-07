@@ -1,174 +1,72 @@
 # shinyelectron (development version)
 
-* The troubleshooting guide is now two articles: Troubleshooting for App Users,
-  which explains each error screen an installed app can show, and
-  Troubleshooting for Developers (#73).
+## New features
 
-* R packages from Bioconductor are now found with no configuration. When a
-  package the app uses, or a package that its packages need, is not on
-  `dependencies.r.repos`, `export()` and `app_check()` look for it on the
-  Bioconductor release that goes with the app's R, and the app installs it
-  from there. `system` apps choose the release for each user's R when they
-  first start.
+* Bioconductor packages now work with no setup. `export()` and `app_check()`
+  find a package that is not on `dependencies.r.repos` on the Bioconductor
+  release for the app's R, and every runtime strategy installs it from there.
+  `system` apps choose the release for each user's R at first launch.
 
-* Bioconductor addresses in `dependencies.r.repos` are now replaced by the
-  repositories of the release for the app's R, or in `system` apps of the
-  release for each user's R, so an app no longer installs a release that does
-  not suit its R.
+* New `dependencies.r.bioconductor` pins a Bioconductor release, such as
+  `"3.24"`, or turns the lookup off with `false`.
 
-* New `dependencies.r.bioconductor` sets the Bioconductor release, such as
-  `"3.24"`, or turns the Bioconductor lookup off with `false`.
-
-* `app_check()` now fails an app on the Bioconductor errors that stop
-  `export()`, such as a pinned release that does not go with the app's R.
-
-* `app_check()` now fails an app whose `dependencies.r.local_packages` cannot
-  be read, or that lists local packages without a `bundled` R app, as
-  `export()` stops on both.
-
-* `export()` and `app_check()` now also check the packages that the app's
-  packages need, and warn about one that is not on the repositories, naming
-  the package that needs it.
-
-* The error for a package that cannot be found now says what to do for where
-  your copy came from, such as the `_shinyelectron.yml` lines that add its
-  r-universe.
-
-* `export()` and `app_check()` now read an app's folder on its own for its
-  packages, so the `.gitignore` and `.renvignore` files of an enclosing git
-  repository no longer leave any of its files out. Before, they missed the
-  packages of a file those listed, and found none for an app in an ignored
-  folder, with no warning.
-
-* For an app outside any repository, `export()` and `app_check()` now skip
-  the files that the app's own `.gitignore` and `.renvignore` list, and its
-  folders whose names start with a dot, when they look for its packages.
-  Before, they read every file of such an app.
-
-* `app_check()` now checks a multi-app suite from its root: the `apps` list,
-  then each app with its own type and runtime strategy, with a result for
+* `app_check()` now checks a multi-app suite from its root, with a result for
   each app.
 
-* At first launch, `auto-download` and `system` apps now install only what
-  each package needs to run, no longer its suggested packages.
+* `container` apps without `container.image` now get an image of their own,
+  named after the app, and rebuild it when an update changes the app's
+  packages.
 
-* At first launch, `auto-download` and `system` apps now update an installed
-  package that is older than another package needs.
+## Minor improvements and fixes
 
-* At first launch, `auto-download` and `system` apps now install a package
-  from source when it has no ready-made build.
+* Bioconductor addresses in `dependencies.r.repos` now follow the release for
+  the app's R.
 
-* At first launch, `auto-download` and `system` apps now work with an R that
-  installs only from source, such as Homebrew's R on macOS.
+* `export()` and `app_check()` now also check the packages that the app's
+  packages need.
 
-* At first launch, `auto-download` and `system` apps now download the
-  repository indexes once per install instead of once for each package.
+* The error for a package that cannot be found now shows the
+  `_shinyelectron.yml` lines that add its source, such as its r-universe.
 
-* At first launch, `auto-download` and `system` apps no longer install again
-  a package that an earlier package brought in.
+* `export()` and `app_check()` now find the packages of an app in a folder
+  that an enclosing git repository ignores.
 
-* At first launch, a package that does not install or load now stops the
-  install with R's own error text, instead of the app failing when it opens.
+* `app_check()` now fails on every dependency error that stops `export()`.
 
-* Going back to a suite's launcher during a first-launch install now stops the
-  install after the package it is installing, and an app that shares the
-  library waits for that package before it installs into the library.
+* First-launch installs in `auto-download` and `system` apps are faster: they
+  skip suggested packages, download the repository indexes once, and install
+  each package once.
 
-* At first launch, an app now waits for another app's install into the same
-  library to finish, and says so on the progress screen, instead of
-  installing into it at the same time.
+* First-launch installs now build a package from source when it has no
+  ready-made build, so they also work with Homebrew's R on macOS.
 
-* At first launch, `auto-download` apps now stop a runtime download that
-  receives no data for 60 seconds.
+* First-launch installs now update an installed package that another package
+  needs in a newer version.
 
-* At first launch, `auto-download` apps now try a runtime download that
-  stalls, loses its connection or meets a server error up to three times in
-  all, and the progress screen shows each new try.
+* First-launch installs now stop with R's own error when a package does not
+  install or load, instead of the app failing when it opens.
 
-* `auto-download` apps with Bioconductor packages now always use the R they
-  download, with no R version picker, since their Bioconductor release goes
-  with that R.
+* `auto-download` apps now retry a runtime download that stalls or loses its
+  connection, up to three tries in all.
 
-* `bundled` builds now install a package from source when it has no
-  ready-made build.
-
-* `bundled` builds now install packages without reading your `~/.Rprofile`
-  and `~/.Renviron`, whose library settings could hide the bundled library.
-  Your R session's environment variables and download settings (`timeout`,
-  `download.file.method` and `download.file.extra`) still apply.
-
-* `bundled` builds now stop when any package the app needs did not install,
-  not only the app's own packages.
-
-* `bundled` builds now allow 30 minutes, up from 10, for installing the app's
-  packages, and say so when that time runs out.
-
-* `bundled` builds now work in a folder whose path holds a `'`, as in
-  `C:/Users/O'Brien`.
-
-* `bundled` builds now install local R packages from a folder whose path
-  holds a `\`.
-
-* `export()` no longer warns "cannot open URL" when Posit Package Manager
-  cannot be reached, or does not know a package, while it looks up the Linux
-  system libraries that an R app's packages need.
-
-* `container` apps without `container.image` now build an image of their own,
-  named after the app's slug, instead of sharing `shinyelectron/r-shiny` or
-  `shinyelectron/py-shiny` with every app on the same R or Python version.
-
-* `container` apps without `container.image` now build their image again when
-  an update changes the app's packages or the image's entrypoint.
-
-* `container` apps without `container.image` now start from the image they
-  built before, with a warning in the log, when building it again fails, for
-  example offline. If the app then fails to start, the error screen shows the
-  build error too.
+* `bundled` builds now stop when any package the app needs fails to install.
 
 * A `container` app whose container stops before the app is ready now fails
-  at once, with the last lines of the container's log, instead of after the
-  startup timeout.
+  at once, with the container's last log lines.
 
-* Quitting a `container` app now removes its container. Before, quitting
-  with Cmd+Q or from the menu left the stopped container behind.
+* A `container` app whose image cannot be built or pulled now shows the error
+  screen instead of staying on the progress screen.
 
-* What a `container` app's container prints now goes into the app log, while
-  the app starts and while it runs.
-
-* A `container` app's container that stops on its own after the app is ready
-  is now reported as a crash.
-
-* A `container` app whose image cannot be built, pulled or found now shows the
-  error screen, starting with what went wrong, instead of staying on the
-  progress screen.
-
-* A `container` app whose image cannot be pulled now says what the registry
-  answered, such as `pull access denied`, instead of only the command that
-  failed.
-
-* The error screen now shows each line of a message on its own line, such as
-  the last lines of a container's log, instead of running them together.
-
-* A `container` app's image now fails to build when a package does not
-  install, naming the package, instead of the app failing to start from it.
+* Quitting a `container` app now removes its container.
 
 * `container` images now install Bioconductor packages from Posit Package
-  Manager's ready-made Linux builds, with the system libraries they need.
+  Manager's ready-made Linux builds.
 
-* A suite's `container` image now installs the packages of all its container
-  apps. Before, an R suite's image held only shiny.
+* A suite's `container` image now holds the packages of all its container
+  apps.
 
-* `export()` now warns when a suite's container apps mix R and Python, naming
-  the apps that cannot start from the suite's image.
-
-* `export()` now warns when a suite's Python container apps list one package
-  with different requirements.
-
-* `export()` now also stops when two apps of a `bundled` Python suite that
-  share a name pin one package to different versions.
-
-* The shinylive error for app packages that are not installed now also says
-  that Bioconductor packages install with `BiocManager::install()`.
+* The troubleshooting guide is now two articles, one for app users and one for
+  developers (#73).
 
 # shinyelectron 0.3.0
 
