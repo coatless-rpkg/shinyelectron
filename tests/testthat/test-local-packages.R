@@ -690,22 +690,27 @@ test_that("install_local_r_packages installs local packages in dependency order"
   expect_equal(list.files(src, recursive = TRUE, all.files = TRUE), before)
 })
 
-test_that("local installs and load checks reach paths that hold a backslash", {
+test_that("local installs and load checks reach paths that hold a backslash, a space or a quote", {
   # R's front end on macOS and Linux turns each pair of backslashes in code
-  # given with -e into one. Windows paths hold none, since they use "/".
-  skip_on_os("windows")
+  # given with -e into one. Windows paths hold no backslash, since they use
+  # "/", but may hold a space or a quote.
   skip_on_cran()
   rscript <- local_test_rscript()
-  base <- file.path(withr::local_tempdir(), "back\\slash")
-  lib <- file.path(base, "lib")
-  dir.create(lib, recursive = TRUE)
-  write_local_pkg(base, "slashPkg", namespace = "export(f)", r_code = "f <- function() 1")
-  tarball <- tar_local_pkg(base, "slashPkg", "slashPkg_0.0.1.tar.gz")
+  folders <- c("a space", "O'Brien")
+  if (.Platform$OS.type != "windows") folders <- c("back\\slash", folders)
+  for (folder in folders) {
+    base <- file.path(withr::local_tempdir(), folder)
+    lib <- file.path(base, "lib")
+    dir.create(lib, recursive = TRUE)
+    write_local_pkg(base, "slashPkg", namespace = "export(f)", r_code = "f <- function() 1")
+    tarball <- tar_local_pkg(base, "slashPkg", "slashPkg_0.0.1.tar.gz")
 
-  install_local_r_package(rscript, "slashPkg", tarball, lib, verbose = FALSE)
+    install_local_r_package(rscript, "slashPkg", tarball, lib, verbose = FALSE)
 
-  expect_true(file.exists(file.path(lib, "slashPkg", "DESCRIPTION")))
-  expect_true(check_local_r_package_loads(rscript, "slashPkg", lib, local_r_env(lib))$ok)
+    expect_true(file.exists(file.path(lib, "slashPkg", "DESCRIPTION")), label = folder)
+    expect_true(check_local_r_package_loads(rscript, "slashPkg", lib, local_r_env(lib))$ok,
+                label = folder)
+  }
 })
 
 # Install a local package whose help page has a build-stage Sexpr, which makes

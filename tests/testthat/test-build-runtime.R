@@ -432,8 +432,9 @@ bundled_install_code <- function(packages, closure,
 # Run bundled install code in an R whose .Platform$pkgType is `pkg_type`,
 # where the repository indexes are `source` and `binary` (lists of Version
 # and NeedsCompilation by package), install.packages() records its calls as
-# "<type> <packages>", and options() records the names it sets as
-# "options <names>".
+# "<type> <packages>", options() records the names it sets as
+# "options <names>", and .libPaths() records the library it is given as
+# "libPaths <path>".
 run_bundled_install_code <- function(r_code, source, binary,
                                      pkg_type = "mac.binary.big-sur-arm64") {
   index <- function(x) {
@@ -450,7 +451,10 @@ run_bundled_install_code <- function(r_code, source, binary,
     rec$calls <- c(rec$calls, paste("options", paste(names(list(...)), collapse = ",")))
     invisible()
   }
-  env$.libPaths <- function(...) invisible()
+  env$.libPaths <- function(new) {
+    rec$calls <- c(rec$calls, paste("libPaths", paste(new, collapse = ",")))
+    invisible()
+  }
   env$available.packages <- function(repos, type = "source") {
     index(if (identical(type, "binary")) binary else source)
   }
@@ -477,7 +481,7 @@ test_that("embed_r_runtime installs each source package after everything it reac
   source <- lapply(closure, function(x) pkg_entry())
   binary <- list(readyB = pkg_entry(compiled = TRUE))
 
-  installs <- function(calls) grep("^options ", calls, value = TRUE, invert = TRUE)
+  installs <- function(calls) grep("^(options|libPaths) ", calls, value = TRUE, invert = TRUE)
   code <- bundled_install_code("topS", closure)
   calls <- run_bundled_install_code(code, source, binary)
   expect_equal(installs(calls), c("binary readyB", "both srcOnlyD", "both srcOnlyC", "both topS"))
@@ -500,7 +504,7 @@ test_that("embed_r_runtime installs a newer source of a package without compiled
 
   calls <- run_bundled_install_code(bundled_install_code("topN", closure), source, binary)
   # Only pureP builds without a compiler, so only pureP goes to the source step.
-  expect_equal(grep("^options ", calls, value = TRUE, invert = TRUE),
+  expect_equal(grep("^(options|libPaths) ", calls, value = TRUE, invert = TRUE),
                c("binary compC,topN", "both pureP"))
 })
 
@@ -514,9 +518,17 @@ test_that("embed_r_runtime keeps an R that installs ready-made builds from compi
   expect_true("options install.packages.compile.from.source" %in% ready_made)
   from_source <- run_bundled_install_code(code, source, list(), pkg_type = "source")
   expect_false(any(grepl("compile.from.source", from_source, fixed = TRUE)))
-  # Both still pass on the download settings first.
-  expect_match(ready_made[[1]], "^options timeout")
-  expect_match(from_source[[1]], "^options timeout")
+  # Both still pass on the download settings first, and set the bundled
+  # library before any install.
+  for (calls in list(ready_made, from_source)) {
+    expect_match(calls[[1]], "^options timeout")
+    lib_at <- grep("^libPaths ", calls)
+    installs_at <- grep("^(binary|both|default) ", calls)
+    expect_length(lib_at, 1)
+    expect_match(calls[[lib_at]], "runtime/R/library$")
+    expect_gt(length(installs_at), 0)
+    expect_lt(lib_at, min(installs_at))
+  }
 })
 
 test_that("embed_r_runtime gives the portable R its install code in a file, removed afterwards", {
