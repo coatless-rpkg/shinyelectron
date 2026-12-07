@@ -690,17 +690,22 @@ test('container', 'Container: an engine that never says the host port fails the 
 
 test('container', 'Container: a container that stops just before the startup timeout is reported as stopped', async () => {
   const be = newBackend(Container);
-  // It stops two seconds before the timeout, and its log stream stays open
-  // for five seconds after, which the report waits for, so the timeout comes
-  // while the stop is being reported.
-  be.logEndWaitMs = 10000;
-  const app = makeApp({ mode: 'exit', code: 3, delay: 1000, lastChunk: 5000 });
+  // It stops about nine seconds before the timeout, which leaves the backend
+  // time to see the stop on a busy machine, and its log stream stays open
+  // for fifteen seconds after, which the report waits for. So the wait for
+  // the server ends, cancelled once the stop is seen or at the timeout at
+  // the latest, while the stop is being reported, and must not replace it.
+  be.logEndWaitMs = 30000;
+  const app = makeApp({ mode: 'exit', code: 3, delay: 1000, lastChunk: 15000 });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 3000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }),
+    40000, 'start()'
   );
+  const gap = Date.now() - diedAt(app);
   assert(!res.ok && /stopped before the Shiny server was ready \(exit code 3\)/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
+  // The report waited for the log, past the moment the timeout came.
+  assert(gap > 10000, `reported ${gap} ms after the container stopped`);
 });
 
 test('container', 'Container: a container that stops before its server is ready fails the start at once, with its last log lines', async () => {
@@ -804,11 +809,17 @@ test('container', 'Container: a container removed before its host port is read s
 });
 
 // The pids of the `docker logs -f` and `docker wait` the backend started for
-// a container.
-const watchersOf = (id) => ['followers.log', 'waiters.log']
-  .flatMap((file) => readLines(path.join(dockerState, file)))
-  .filter((line) => line.endsWith(` ${id}`))
-  .map((line) => Number(line.split(' ')[0]));
+// a container, once each has written its line, or what is there after ten
+// seconds. The fake engine's commands start slowly on a busy machine, and a
+// container's server can be ready before they have written theirs.
+async function watchersOf(id) {
+  const lines = (file) => readLines(path.join(dockerState, file)).filter((line) => line.endsWith(` ${id}`));
+  const deadline = Date.now() + 10000;
+  while (!(lines('followers.log').length && lines('waiters.log').length) && Date.now() < deadline) {
+    await delay(20);
+  }
+  return [...lines('followers.log'), ...lines('waiters.log')].map((line) => Number(line.split(' ')[0]));
+}
 
 test('container', 'Container: a crash after the server is ready is reported, and its last lines reach the app log', async () => {
   const be = newBackend(Container);
@@ -831,7 +842,7 @@ test('container', 'Container: a crash after the server is ready is reported, and
     `message: ${crash.message}`);
   assert(/Error in server\(\): crashed after ready/.test(crash.detail.stderr), `detail: ${JSON.stringify(crash.detail)}`);
   assert(be.containerId === null && be.servingContainerId === null, 'the container is no longer current');
-  const watchers = watchersOf(id);
+  const watchers = await watchersOf(id);
   assertEqual(watchers.length, 2, 'watchers');
   await waitFor(() => watchers.every((pid) => !isAlive(pid)), 5000, 'the watchers to end');
   const mark = events.length;
@@ -921,7 +932,7 @@ test('container', 'Container: stopping a ready container reports no crash and st
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
-  const watchers = watchersOf(id);
+  const watchers = await watchersOf(id);
   assertEqual(watchers.length, 2, 'watchers');
   assert(watchers.every(isAlive), 'the backend follows the ready container');
   const output = [];
