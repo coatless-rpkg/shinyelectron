@@ -14,7 +14,9 @@
 #' packages. With `bioc_release`, the packages on that Bioconductor release
 #' are asked of the Bioconductor source, and the rest of CRAN. The
 #' Bioconductor source does not include the CRAN packages that Bioconductor
-#' packages need, so those are added to the CRAN query.
+#' packages need, so those are added to the CRAN query. When the service
+#' rejects that query, CRAN is asked again for the app's own CRAN packages,
+#' but not when the service could not be reached at all.
 #'
 #' @param pkgs Character vector of R package names.
 #' @param distribution Linux distribution, e.g. `"ubuntu"` or `"redhat"`.
@@ -28,10 +30,13 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
   pkgs <- unique(pkgs[nzchar(pkgs)])
   if (length(pkgs) == 0) return(character(0))
 
-  # The system packages Package Manager's `source` gives for `names`, or NULL
-  # when the request fails or the source rejects a name.
+  # What Package Manager's `source` gives for `names`: `packages`, the system
+  # packages, or NULL when the request fails, and `reached`, whether the
+  # service answered. It answers a name the source does not know with an HTTP
+  # error, which R reports as "HTTP status was ..."; any other failure, such
+  # as no network, means it was not reached.
   ask <- function(source, names, query = "") {
-    if (length(names) == 0) return(character(0))
+    if (length(names) == 0) return(list(packages = character(0), reached = TRUE))
     url <- paste0(
       "https://packagemanager.posit.co/__api__/repos/", source, "/sysreqs",
       "?all=false&distribution=", distribution, "&release=", release, query,
@@ -39,18 +44,31 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
     )
     tmp <- tempfile(fileext = ".json")
     on.exit(unlink(tmp), add = TRUE)
+    said <- new.env(parent = emptyenv())
+    said$messages <- character(0)
     ok <- tryCatch(
-      identical(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"), 0L),
-      error = function(e) FALSE
+      withCallingHandlers(
+        identical(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"), 0L),
+        warning = function(w) said$messages <- c(said$messages, conditionMessage(w))
+      ),
+      error = function(e) {
+        said$messages <- c(said$messages, conditionMessage(e))
+        FALSE
+      }
     )
-    if (!ok) return(NULL)
+    if (!ok) {
+      return(list(packages = NULL, reached = any(grepl("HTTP status", said$messages, fixed = TRUE))))
+    }
     parsed <- tryCatch(
       jsonlite::fromJSON(tmp, simplifyVector = FALSE),
       error = function(e) NULL
     )
     reqs <- parsed$requirements
-    if (is.null(reqs)) return(NULL)
-    as.character(unlist(lapply(reqs, function(r) r$requirements$packages)))
+    if (is.null(reqs)) return(list(packages = NULL, reached = TRUE))
+    list(
+      packages = as.character(unlist(lapply(reqs, function(r) r$requirements$packages))),
+      reached = TRUE
+    )
   }
 
   cran <- pkgs
@@ -64,13 +82,15 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
   }
 
   from_cran <- ask("cran", c(cran, needed))
-  if (is.null(from_cran) && length(needed) > 0) {
+  if (is.null(from_cran$packages) && from_cran$reached && length(needed) > 0) {
     # A package that only Bioconductor packages need may have left CRAN.
+    # When the service could not be reached at all, asking again would fail
+    # the same way.
     from_cran <- ask("cran", cran)
   }
   from_bioc <- ask("bioconductor", bioc, paste0("&bioc_version=", bioc_release))
 
-  sys <- as.character(c(from_cran, from_bioc))
+  sys <- as.character(c(from_cran$packages, from_bioc$packages))
   sort(unique(sys[nzchar(sys)]))
 }
 

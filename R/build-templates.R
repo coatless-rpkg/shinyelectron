@@ -263,11 +263,11 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     bioc_releases <- stats::na.omit(bioc_repo_release(repos))
 
     # Gather system deps: Posit sysreqs API + the config escape hatch. The
-    # service is asked for Ubuntu package names, since rocker/r-ver is built
-    # on Ubuntu. Which Ubuntu release depends on the R version, and the RUN
-    # line below reads its codename from /etc/os-release; the query names one
-    # release, whose package names the others mostly share.
-    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", "24.04",
+    # service is asked for the package names of the Ubuntu release the image
+    # is built on: rocker/r-ver builds each R version on one, and the
+    # Dockerfile names the R version.
+    release <- rocker_ubuntu_release(dockerfile_r_version(dockerfile_lines))
+    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", release,
                          bioc_release = if (length(bioc_releases) > 0) bioc_releases[[1]])
     sys <- unique(c(sys, config$dependencies$system_packages))
 
@@ -339,6 +339,45 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
   }
 
   writeLines(dockerfile_lines, dockerfile_path)
+}
+
+#' R version of a Dockerfile's rocker/r-ver image
+#'
+#' @param lines Character vector. The Dockerfile's lines.
+#' @return Character. The version in `ARG R_VERSION=`, or else in the tag of
+#'   `FROM rocker/r-ver:`, or `NULL` when it names neither.
+#' @keywords internal
+dockerfile_r_version <- function(lines) {
+  for (pattern in c("^ARG R_VERSION=(\\S+)", "^FROM rocker/r-ver:([^$[:space:]]+)")) {
+    hit <- regmatches(lines, regexec(pattern, lines))
+    hit <- Filter(function(m) length(m) == 2, hit)
+    if (length(hit) > 0) return(hit[[1]][[2]])
+  }
+  NULL
+}
+
+#' Ubuntu release that rocker/r-ver builds an R version on
+#'
+#' rocker/r-ver builds each R version on the Ubuntu LTS release that was
+#' current when that R came out: 20.04 up to R 4.2.1, 22.04 from R 4.2.2,
+#' 24.04 from R 4.4.2 and 26.04 from R 4.6.2 (rocker-versioned2's
+#' `build/args/history.tsv`). A version with fewer parts, such as `"4.5"`,
+#' is a tag for the newest R of that series. `"latest"`, a version this table
+#' does not reach and one that cannot be read take the newest release here.
+#'
+#' @param r_version Character. The R version in the image's tag, or `NULL`.
+#' @return Character. The Ubuntu release, such as `"26.04"`.
+#' @keywords internal
+rocker_ubuntu_release <- function(r_version) {
+  firsts <- c("20.04" = "0.0.0", "22.04" = "4.2.2", "24.04" = "4.4.2", "26.04" = "4.6.2")
+  newest <- names(firsts)[[length(firsts)]]
+  parts <- strsplit(r_version %||% "", ".", fixed = TRUE)[[1]]
+  if (length(parts) == 0 || length(parts) > 3 || !all(grepl("^[0-9]+$", parts))) {
+    return(newest)
+  }
+  parts <- c(parts, rep("999", 3 - length(parts)))
+  version <- numeric_version(paste(parts, collapse = "."))
+  names(firsts)[[max(which(version >= numeric_version(firsts)))]]
 }
 
 #' Copy branding assets into the build

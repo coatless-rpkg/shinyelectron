@@ -1124,6 +1124,25 @@ test_that("a suite with no container app writes no Dockerfile", {
   expect_false(fs::dir_exists(fs::path(out, "dockerfiles")))
 })
 
+test_that("a suite whose container apps have no dependency file says the image installs no app packages", {
+  local_no_r_lookup()
+  out <- suite_build_dir(list())
+  config <- suite_config(c("a", "b"))
+  expect_message(
+    copy_suite_dockerfile(out, config, c("r-shiny", "r-shiny"), c("container", "container"),
+                          "r-shiny", verbose = TRUE),
+    "No container app in this suite has a dependency file"
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_false(any(grepl("App-specific", lines, fixed = TRUE)))
+
+  out2 <- suite_build_dir(list())
+  expect_no_message(
+    copy_suite_dockerfile(out2, config, c("r-shiny", "r-shiny"), c("container", "container"),
+                          "r-shiny", verbose = FALSE)
+  )
+})
+
 test_that("a mixed suite's image is for the default type's language and names the apps left out", {
   local_no_r_lookup()
   local_mocked_bindings(query_sysreqs = function(...) character(0))

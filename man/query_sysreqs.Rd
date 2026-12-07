@@ -40,6 +40,8 @@ know, and its CRAN and Bioconductor sources each know only their own
 packages. With \code{bioc_release}, the packages on that Bioconductor release
 are asked of the Bioconductor source, and the rest of CRAN. The
 Bioconductor source does not include the CRAN packages that Bioconductor
-packages need, so those are added to the CRAN query.
+packages need, so those are added to the CRAN query. When the service
+rejects that query, CRAN is asked again for the app's own CRAN packages,
+but not when the service could not be reached at all.
 }
 \keyword{internal}

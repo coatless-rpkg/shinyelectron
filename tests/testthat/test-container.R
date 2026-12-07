@@ -214,6 +214,40 @@ test_that("query_sysreqs returns character(0) when the lookup fails", {
   expect_equal(query_sysreqs("fs"), character(0))
 })
 
+test_that("rocker_ubuntu_release gives the Ubuntu release rocker/r-ver builds each R on", {
+  expect_equal(rocker_ubuntu_release("4.1.3"), "20.04")
+  expect_equal(rocker_ubuntu_release("4.2.1"), "20.04")
+  expect_equal(rocker_ubuntu_release("4.2.2"), "22.04")
+  expect_equal(rocker_ubuntu_release("4.4.1"), "22.04")
+  expect_equal(rocker_ubuntu_release("4.4.2"), "24.04")
+  expect_equal(rocker_ubuntu_release("4.6.1"), "24.04")
+  expect_equal(rocker_ubuntu_release("4.6.2"), "26.04")
+  expect_equal(rocker_ubuntu_release("4.7.0"), "26.04")
+  # A tag with fewer parts names the newest R of that series.
+  expect_equal(rocker_ubuntu_release("4.4"), "24.04")
+  expect_equal(rocker_ubuntu_release("4.6"), "26.04")
+  expect_equal(rocker_ubuntu_release("4"), "26.04")
+  expect_equal(rocker_ubuntu_release("latest"), "26.04")
+  expect_equal(rocker_ubuntu_release(NULL), "26.04")
+})
+
+test_that("a system-library lookup that cannot reach Package Manager does not ask again", {
+  local_fake_bioc(soft = "rtracklayer", fields = c(rtracklayer = "Imports: XML"))
+  asked <- mockery::mock()
+  offline <- function(url, destfile, ...) {
+    asked(url)
+    warning("URL '", url, "': status was 'Couldn't resolve host name'")
+    stop("cannot open URL '", url, "'")
+  }
+  mockery::stub(query_sysreqs, "utils::download.file", offline)
+
+  sys <- suppressWarnings(query_sysreqs(c("shiny", "rtracklayer"), bioc_release = "3.24"))
+
+  expect_equal(sys, character(0))
+  urls <- vapply(mockery::mock_args(asked), `[[`, character(1), 1)
+  expect_length(grep("/repos/cran/", urls, fixed = TRUE), 1)
+})
+
 # Stand in for Package Manager's system-requirements service. Like the real
 # one, its CRAN and Bioconductor sources each answer only for their own
 # packages and reject a whole query that names another, and the Bioconductor
@@ -283,6 +317,33 @@ test_that("a Bioconductor package does not empty the system-library lookup", {
   bioc_asked <- grep("/repos/bioconductor/", service$asked(), value = TRUE, fixed = TRUE)
   expect_length(bioc_asked, 1)
   expect_match(bioc_asked, "pkgname=Biostrings", fixed = TRUE)
+})
+
+test_that("a CRAN-only image installs its packages with a plain RUN line", {
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  out <- local_bake_inputs(c("shiny", "xml2"), "https://cloud.r-project.org")
+
+  bake_dockerfile_dependencies(out, fs::path(out, "dockerfiles"))
+
+  run <- grep("install.packages", readLines(fs::path(out, "dockerfiles", "Dockerfile")),
+              value = TRUE, fixed = TRUE)
+  expect_length(run, 1)
+  # Only Bioconductor addresses name the image's Ubuntu release.
+  expect_match(run, '^RUN R -e "install\\.packages\\(')
+  expect_no_match(run, "os-release", fixed = TRUE)
+})
+
+test_that("the system-library lookup asks for the Ubuntu release the image is built on", {
+  local_no_r_lookup()
+  asked <- mockery::mock(character(0), cycle = TRUE)
+  local_mocked_bindings(query_sysreqs = asked)
+  for (version in c("4.6.2", "4.5.1")) {
+    out <- local_bake_inputs("xml2", "https://cloud.r-project.org")
+    copy_and_bake_dockerfiles(out, "r-shiny", verbose = FALSE,
+                              config = list(dependencies = list(r = list(version = version))))
+  }
+  releases <- vapply(mockery::mock_args(asked), function(a) a[[3]], character(1))
+  expect_equal(releases, c("26.04", "24.04"))
 })
 
 test_that("the image installs Bioconductor packages from their repositories", {

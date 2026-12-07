@@ -580,6 +580,11 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
   }
 
   if (language == "python") warn_conflicting_requirements(manifests, manifest_ids)
+  if (verbose && length(manifests) == 0) {
+    cli::cli_alert_info(
+      "No container app in this suite has a dependency file, so the image installs no app packages."
+    )
+  }
 
   copy_and_bake_dockerfiles(output_dir, app_type, config = config,
                             manifests = manifests, verbose = verbose)
