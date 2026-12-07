@@ -157,6 +157,16 @@ Each Bioconductor release goes with one R version. Without `dependencies.r.bioco
 - **`Bioconductor has no release for R 4.8.`** Bioconductor has nothing for the app's R, not even its development version. This stops the export when `dependencies.r.repos` lists a Bioconductor address. Otherwise the error for a package that is not on the repositories says that Bioconductor was not searched for it. Set `dependencies.r.version` to an R version that Bioconductor supports.
 - **A warning that the release `is Bioconductor's development version, whose packages can change from day to day`.** Bioconductor has only its development version for the app's R, as in the weeks between a new version of R and Bioconductor's matching release. The export goes on with it. To build against a finished release, set `dependencies.r.version` to an earlier R.
 
+### A package with compiled code has no ready-made build
+
+```
+Package which is only available in source form, and may need
+  compilation of C/C++/Fortran: ‘newpkg’
+  These will not be installed
+```
+
+On macOS and Windows, a `bundled` build and the install at an app's first launch take ready-made builds of packages and do not compile any. A package with C, C++, or Fortran code that has only its source on the repositories, such as a Bioconductor package that is new in its release and not yet built for the platform, is left out with the message above. A `bundled` build then stops with `Failed to install bundled R packages: newpkg`. At first launch, the app shows Package installation failed, ending with `Packages that did not install: newpkg`. Wait until the repository has a ready-made build, then build again, or click Retry in the app. In a `bundled` or `auto-download` build you can also pin the earlier Bioconductor release for the same R, if it has the package, such as `dependencies.r.bioconductor: "3.23"` for R 4.6.
+
 ### Container image pull failure
 
 ```
