@@ -353,7 +353,7 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const appA = makeApp({ mode: 'hang' });
     const a = handled(be.start({ appPath: appA, port: await freePort(), config: config({ startup_timeout: 1500 }) }));
     await waitFor(() => be[handle], PATIENCE, 'A to spawn');
-    // A's readiness wait began as it spawned its child, so its startup
+    // A's readiness wait began as A started its child, so its startup
     // timeout falls due 1.5 seconds from now at the latest, however long A
     // took to get there.
     const deadlineA = Date.now() + 1500;
