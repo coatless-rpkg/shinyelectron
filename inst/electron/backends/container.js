@@ -380,12 +380,17 @@ class ContainerBackend extends EventEmitter {
    */
   async ensureImage(image, config, isSuperseded = () => false) {
     const env = this.getContainerEnv();
-    const pullOnStart = config?.pull_on_start !== false; // default true
     const arch = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
 
-    // For a configured registry image with pull_on_start, refresh from the
-    // registry rather than reusing a possibly-stale local copy.
-    if (config?.container_image && pullOnStart) {
+    // A configured registry image. With pull_on_start, the default, it is
+    // pulled on every start, so a stale local copy is not used; without it,
+    // a local copy is used as it is and only a missing image is pulled.
+    if (config?.container_image) {
+      const pullOnStart = config.pull_on_start !== false;
+      if (!pullOnStart && this.imageExists(image, env)) {
+        logDebug(`Image ${image} found locally`);
+        return null;
+      }
       this.emit('status', {
         phase: 'downloading_runtime',
         message: `Pulling image ${image}...`,
@@ -395,8 +400,8 @@ class ContainerBackend extends EventEmitter {
         pullImage(this.containerEngine, image, arch, env);
         return null;
       } catch (err) {
-        // Pull failed (offline?); fall back to a local copy if one exists.
-        if (this.imageExists(image, env)) {
+        // A failed pull (offline?) of a refresh falls back to a local copy.
+        if (pullOnStart && this.imageExists(image, env)) {
           logDebug(`Pull failed but image ${image} exists locally; using local copy`);
           return null;
         }
@@ -407,155 +412,146 @@ class ContainerBackend extends EventEmitter {
       }
     }
 
-    // An app without a configured image builds its own from the Dockerfile
-    // inside the app, and the image records the hash of the files in the
-    // Dockerfile's folder: the Dockerfile, which installs the app's packages,
-    // and the entrypoint it copies. A new version of the app that changes
-    // any of them rebuilds the image under the same name. Images built before
-    // are left in place.
+    // The app's own image, built from the Dockerfile inside the app.
     const dockerfileDir = this.dockerfileDir();
-    const dockerfilePath = path.join(dockerfileDir, 'Dockerfile');
-    const buildsOwnImage = !config?.container_image && fs.existsSync(dockerfilePath);
-    let hash = null;
-    let builtFrom = null;
+    if (fs.existsSync(path.join(dockerfileDir, 'Dockerfile'))) {
+      return this.buildOwnImage(image, dockerfileDir, env, arch, isSuperseded);
+    }
 
-    if (buildsOwnImage) {
-      try {
-        hash = dockerfilesHash(dockerfileDir);
-      } catch (err) {
-        throw new Error(`The files the container image is built from could not be read.\n\n${err.message}`);
-      }
-      try {
-        builtFrom = this.imageDockerfileHash(image, env);
-      } catch (err) {
-        // The engine failed, rather than saying there is no such image. Use
-        // the image built before, if there is one, as when a rebuild fails.
-        if (this.imageExists(image, env)) {
-          console.warn(`Could not read which files container image ${image} was built from, so using it as it is.\n${err.message}`);
-          return {
-            reason: 'The container engine could not say which files the container image was built from, ' +
-              'so the image was used as it is. It may be out of date. The engine said:',
-            error: err.message
-          };
-        }
-        console.warn(`Could not read which files container image ${image} was built from, so building it.\n${err.message}`);
-      }
-      if (!needsRebuild(builtFrom, hash)) {
-        logDebug(`Image ${image} found locally, built from these image files`);
-        return null;
-      }
-      if (builtFrom) logDebug(`Image ${image} was built from other image files; rebuilding`);
-    } else if (this.imageExists(image, env)) {
+    // Neither: only an image already there will do.
+    if (this.imageExists(image, env)) {
       logDebug(`Image ${image} found locally`);
       return null;
     }
+    throw new Error(
+      `The container image could not be found, and the app has no Dockerfile to build it from.\n\n` +
+      `Image: ${image}\n\n` +
+      `Either:\n` +
+      `- Set container.image in _shinyelectron.yml to a registry image\n` +
+      `- Rebuild the app with the container strategy to embed the Dockerfile`
+    );
+  }
 
-    if (buildsOwnImage) {
-      this.emit('status', {
-        phase: 'downloading_runtime',
-        message: builtFrom
-          ? 'Rebuilding container image for this version of the app...'
-          : 'Building container image (first launch)...',
-        percent: -1
-      });
-
-      const platform = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
-      const label = ['--label', `${DOCKERFILE_LABEL}=${hash}`];
-
-      // Use buildx for reliable multi-platform builds
-      let buildArgs;
-      try {
-        execFileSync(this.containerEngine, ['buildx', 'version'], { stdio: 'ignore', env });
-        buildArgs = ['buildx', 'build', '--platform', platform, '--load', '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
-      } catch {
-        buildArgs = ['build', '--platform', platform, '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
-      }
-
-      // Use spawn (not execFileSync) so the event loop stays alive and
-      // status events reach the lifecycle page during the build
-      const built = new Promise((resolve, reject) => {
-        const buildProc = spawn(this.containerEngine, buildArgs, {
-          stdio: ['ignore', 'pipe', 'pipe'], env
-        });
-
-        // The end of each stream, for the error. Docker's BuildKit prints
-        // everything on stderr; Podman and Docker's older builder print each
-        // step's output, such as the packages that did not install, on stdout.
-        const printed = { stdout: '', stderr: '' };
-        const follow = (stream, name) => onText(stream, (text) => {
-          printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
-          const line = text.trim();
-          if (line) {
-            logDebug(`[docker build] ${line}`);
-            if (isSuperseded()) return;
-            this.emit('status', {
-              phase: 'downloading_runtime',
-              message: line.substring(0, 100)
-            });
-          }
-        });
-        follow(buildProc.stdout, 'stdout');
-        follow(buildProc.stderr, 'stderr');
-        buildProc.on('close', (code) => {
-          if (code === 0) {
-            logDebug(`Built image: ${image}`);
-            resolve();
-          } else {
-            const output = lastLines(printed.stdout, TAIL_LINES);
-            const errors = lastLines(printed.stderr, TAIL_LINES);
-            reject(new Error(
-              `The container image could not be built.\n\n` +
-              `Image: ${image}\n` +
-              (output ? `\nLast lines of the build's output:\n${output}\n` : '') +
-              (errors ? `\nLast lines of the build's error output:\n${errors}\n` : '') +
-              `\nEnsure Docker is running and has internet access for pulling base images.`
-            ));
-          }
-        });
-        buildProc.on('error', (err) => {
-          reject(new Error(`The container image could not be built.\n\nCould not run ${this.containerEngine} build: ${err.message}`));
-        });
-      });
-      try {
-        await built;
-      } catch (err) {
-        // A failed build leaves the image built before under its name, as
-        // when the rebuild for an update cannot reach the network. That image
-        // may lack packages the update added, but often still runs the app.
-        if (!this.imageExists(image, env)) throw err;
-        console.warn(`Could not build container image ${image} again, so using the image built before.\n${err.message}`);
+  /**
+   * Build the app's own image from the Dockerfile inside the app, unless the
+   * local image was built from these files (see ensureImage()). The image
+   * records the hash of the files in the Dockerfile's folder: the
+   * Dockerfile, which installs the app's packages, and the entrypoint it
+   * copies. A new version of the app that changes any of them rebuilds the
+   * image under the same name. Images built before are left in place.
+   * @param {string} image - Full image reference (name:tag).
+   * @param {string} dockerfileDir - The folder holding the Dockerfile.
+   * @param {object} env - Environment with the engine host set.
+   * @param {string} arch - The platform, such as linux/arm64.
+   * @param {function} isSuperseded - See ensureImage().
+   * @returns {Promise<?{reason: string, error: string}>} As ensureImage().
+   */
+  async buildOwnImage(image, dockerfileDir, env, arch, isSuperseded) {
+    let hash;
+    try {
+      hash = dockerfilesHash(dockerfileDir);
+    } catch (err) {
+      throw new Error(`The files the container image is built from could not be read.\n\n${err.message}`);
+    }
+    let builtFrom = null;
+    try {
+      builtFrom = this.imageDockerfileHash(image, env);
+    } catch (err) {
+      // The engine failed, rather than saying there is no such image. Use
+      // the image built before, if there is one, as when a rebuild fails.
+      if (this.imageExists(image, env)) {
+        console.warn(`Could not read which files container image ${image} was built from, so using it as it is.\n${err.message}`);
         return {
-          reason: 'This version of the app could not build its container image, so the image built before was used. ' +
-            'It may lack packages this version needs. The build failed with:',
+          reason: 'The container engine could not say which files the container image was built from, ' +
+            'so the image was used as it is. It may be out of date. The engine said:',
           error: err.message
         };
       }
-    } else if (config?.container_image) {
-      this.emit('status', {
-        phase: 'downloading_runtime',
-        message: `Pulling image ${image}...`,
-        percent: -1
+      console.warn(`Could not read which files container image ${image} was built from, so building it.\n${err.message}`);
+    }
+    if (!needsRebuild(builtFrom, hash)) {
+      logDebug(`Image ${image} found locally, built from these image files`);
+      return null;
+    }
+    if (builtFrom) logDebug(`Image ${image} was built from other image files; rebuilding`);
+
+    this.emit('status', {
+      phase: 'downloading_runtime',
+      message: builtFrom
+        ? 'Rebuilding container image for this version of the app...'
+        : 'Building container image (first launch)...',
+      percent: -1
+    });
+
+    const label = ['--label', `${DOCKERFILE_LABEL}=${hash}`];
+
+    // Use buildx for reliable multi-platform builds
+    let buildArgs;
+    try {
+      execFileSync(this.containerEngine, ['buildx', 'version'], { stdio: 'ignore', env });
+      buildArgs = ['buildx', 'build', '--platform', arch, '--load', '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
+    } catch {
+      buildArgs = ['build', '--platform', arch, '--pull', '--progress=plain', ...label, '-t', image, dockerfileDir];
+    }
+
+    // Use spawn (not execFileSync) so the event loop stays alive and
+    // status events reach the lifecycle page during the build
+    const built = new Promise((resolve, reject) => {
+      const buildProc = spawn(this.containerEngine, buildArgs, {
+        stdio: ['ignore', 'pipe', 'pipe'], env
       });
 
-      const arch = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
-      try {
-        pullImage(this.containerEngine, image, arch, env);
-      } catch (err) {
-        throw new Error(
-          `The container image could not be pulled.\n\n` +
-          `Image: ${image}\n` +
-          `Platform: ${arch}\n` +
-          `Error: ${err.message}`
-        );
-      }
-    } else {
-      throw new Error(
-        `The container image could not be found, and the app has no Dockerfile to build it from.\n\n` +
-        `Image: ${image}\n\n` +
-        `Either:\n` +
-        `- Set container.image in _shinyelectron.yml to a registry image\n` +
-        `- Rebuild the app with the container strategy to embed the Dockerfile`
-      );
+      // The end of each stream, for the error. Docker's BuildKit prints
+      // everything on stderr; Podman and Docker's older builder print each
+      // step's output, such as the packages that did not install, on stdout.
+      const printed = { stdout: '', stderr: '' };
+      const follow = (stream, name) => onText(stream, (text) => {
+        printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
+        const line = text.trim();
+        if (line) {
+          logDebug(`[docker build] ${line}`);
+          if (isSuperseded()) return;
+          this.emit('status', {
+            phase: 'downloading_runtime',
+            message: line.substring(0, 100)
+          });
+        }
+      });
+      follow(buildProc.stdout, 'stdout');
+      follow(buildProc.stderr, 'stderr');
+      buildProc.on('close', (code) => {
+        if (code === 0) {
+          logDebug(`Built image: ${image}`);
+          resolve();
+        } else {
+          const output = lastLines(printed.stdout, TAIL_LINES);
+          const errors = lastLines(printed.stderr, TAIL_LINES);
+          reject(new Error(
+            `The container image could not be built.\n\n` +
+            `Image: ${image}\n` +
+            (output ? `\nLast lines of the build's output:\n${output}\n` : '') +
+            (errors ? `\nLast lines of the build's error output:\n${errors}\n` : '') +
+            `\nEnsure Docker is running and has internet access for pulling base images.`
+          ));
+        }
+      });
+      buildProc.on('error', (err) => {
+        reject(new Error(`The container image could not be built.\n\nCould not run ${this.containerEngine} build: ${err.message}`));
+      });
+    });
+    try {
+      await built;
+    } catch (err) {
+      // A failed build leaves the image built before under its name, as
+      // when the rebuild for an update cannot reach the network. That image
+      // may lack packages the update added, but often still runs the app.
+      if (!this.imageExists(image, env)) throw err;
+      console.warn(`Could not build container image ${image} again, so using the image built before.\n${err.message}`);
+      return {
+        reason: 'This version of the app could not build its container image, so the image built before was used. ' +
+          'It may lack packages this version needs. The build failed with:',
+        error: err.message
+      };
     }
     return null;
   }
