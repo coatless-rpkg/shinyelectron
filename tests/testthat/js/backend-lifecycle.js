@@ -13,7 +13,7 @@ const net = require('net');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 
 const backendsDir = path.resolve(process.argv[2]);
 const resultsFile = process.argv[3];
@@ -1195,6 +1195,27 @@ test('probe', 'waitForServer keeps one attempt in flight when the server never a
   } finally {
     for (const s of sockets) s.destroy();
     server.close();
+  }
+});
+
+test('probe', 'the helper of a fake app exits once the harness is gone', async () => {
+  // A stand-in for the harness, which the fake app and its helper watch.
+  const harness = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
+  const app = makeApp({ mode: 'hang', holdStdio: NEVER });
+  const fake = spawn(path.join(binDir, 'Rscript'), ['-e', `shiny::runApp('${app}', port = ${await freePort()})`], {
+    stdio: 'ignore',
+    env: { ...process.env, FAKE_HARNESS_PID: String(harness.pid) }
+  });
+  try {
+    const helper = Number(await waitFor(() => readLines(path.join(app, 'fake-helpers.log'))[0], PATIENCE, 'the helper'));
+    assert(isAlive(helper), 'the helper runs');
+    harness.kill('SIGKILL');
+    await waitFor(() => !isAlive(fake.pid), 5000, 'the app to exit');
+    await waitFor(() => !isAlive(helper), 5000, 'the helper to exit');
+  } finally {
+    harness.kill('SIGKILL');
+    fake.kill('SIGKILL');
+    killHelpers(app);
   }
 });
 

@@ -16,14 +16,15 @@
 // With crashAfter: <ms>, a serving app prints two lines of an R error on
 // stderr that long after it listens and exits with `code` (default 1).
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
-// stderr open for that long. With termExitCode: <n>, it exits with status n
-// on SIGTERM, as a process killed by taskkill /f does on Windows. Every run
-// is recorded in <appDir>/fake-runs.log. A fake container starts the clock on
-// its exit (delay, crashAfter) only once the backend watches it: once a
-// `docker logs -f` and a `docker wait` for it have started and, unless the
-// mode holds `docker port` back, its host port has been read. The fake
-// engine's commands start far more slowly than Docker's, so no test depends
-// on how fast they start.
+// stderr open for that long, or until the harness is gone. With
+// termExitCode: <n>, it exits with status n on SIGTERM, as a process killed
+// by taskkill /f does on Windows. Every run is recorded in
+// <appDir>/fake-runs.log. A fake container starts the clock on its exit
+// (delay, crashAfter) only once the backend watches it: once a `docker logs
+// -f` and a `docker wait` for it have started and, unless the mode holds
+// `docker port` back, its host port has been read. The fake engine's
+// commands start far more slowly than Docker's, so no test depends on how
+// fast they start.
 // The fake docker keeps its containers in $FAKE_DOCKER_STATE and logs every
 // call there in calls.log. A container run with --rm is gone, as Docker
 // removes it, once its process has ended. What a container prints goes to
@@ -138,7 +139,8 @@ function runApp(appDir, port, watch = null) {
   if (mode.holdStdio) {
     // A helper that inherits our stdio keeps the parent's pipes open after
     // we exit, which delays the child's 'close' event but not its 'exit'.
-    const helper = spawn(process.execPath, ['-e', `setTimeout(() => {}, ${mode.holdStdio})`], {
+    // It outlives us on purpose, so it watches the harness instead.
+    const helper = spawn(process.execPath, [__filename, 'hold', String(mode.holdStdio)], {
       stdio: 'inherit',
       detached: true
     });
@@ -448,6 +450,10 @@ if (lang === 'R') {
     state: path.dirname(args[2]),
     id: path.basename(args[2], '.exit')
   });
+} else if (lang === 'hold') {
+  // The holdStdio helper: fake-runtime.js hold <ms>.
+  exitWithHarness();
+  setTimeout(() => {}, Number(args[0]));
 } else if (lang === 'chunk') {
   // The lastChunk helper: fake-runtime.js chunk <containerPid> <ms> <readyFile>.
   exitWithHarness();
