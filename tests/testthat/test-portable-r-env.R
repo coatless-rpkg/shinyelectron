@@ -15,7 +15,6 @@ test_that("embed_r_runtime keeps the bundled library on the library path of R's 
   mockery::stub(embed_r_runtime, "utils::available.packages",
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., env = NULL) {
     run_rec(env = env)
@@ -66,7 +65,6 @@ test_that("embed_r_runtime installs packages from an empty directory without the
   mockery::stub(embed_r_runtime, "utils::available.packages",
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., wd = NULL, env = NULL) {
     # The working directory is inspected now, while it still exists.
@@ -133,7 +131,6 @@ test_that("embed_r_runtime installs into the bundled library when the output fol
   mockery::stub(embed_r_runtime, "utils::available.packages",
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., wd = NULL, env = NULL) {
     code <- install_code_from(args)

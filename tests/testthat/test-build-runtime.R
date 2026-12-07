@@ -30,8 +30,6 @@ test_that("embed_r_runtime resolves the recursive closure minus pre_installed an
                 function(packages, db, which, recursive) {
                   list(shiny = c("htmltools", "rlang"), htmltools = "rlang")
                 })
-  # Force the non-linux binary clause so the captured r_code is deterministic.
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
 
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
@@ -95,7 +93,6 @@ test_that("embed_r_runtime names a dependency that did not arrive", {
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies",
                 function(packages, db, which, recursive) list(shiny = "htmltools"))
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   # Only the app's own package arrives; its dependency does not.
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
     fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"))
@@ -130,7 +127,6 @@ test_that("embed_r_runtime allows 30 minutes for the packages and says when they
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies",
                 function(packages, db, which, recursive) list(shiny = character(0)))
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   # processx::run() stops R when the time runs out, and says so.
   run_rec <- mockery::mock(list(status = NA_integer_, stdout = "", stderr = "", timeout = TRUE))
   mockery::stub(embed_r_runtime, "processx::run", run_rec)
@@ -175,21 +171,17 @@ test_that("embed_r_runtime gives R a library path that holds a quote intact", {
     list(status = 0, stdout = "", stderr = "")
   })
 
-  for (host in c("mac", "linux")) {
-    mockery::stub(embed_r_runtime, "detect_current_platform", function() host)
-    if (fs::dir_exists(fs::path(out, "runtime"))) fs::dir_delete(fs::path(out, "runtime"))
-    embed_r_runtime(
-      output_dir = out, packages = "shiny",
-      repos = c(CRAN = "https://cloud.r-project.org"),
-      version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
-    )
-    r_code <- mockery::mock_args(run_rec)[[length(mockery::mock_args(run_rec))]]$code
-    tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
-    strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
-                      function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
-    expect_true(lib %in% strings, label = host)
-    expect_false(any(grepl("Brien", strings) & strings != lib), label = host)
-  }
+  embed_r_runtime(
+    output_dir = out, packages = "shiny",
+    repos = c(CRAN = "https://cloud.r-project.org"),
+    version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
+  )
+  r_code <- mockery::mock_args(run_rec)[[1]]$code
+  tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
+  strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
+                    function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
+  expect_true(lib %in% strings)
+  expect_false(any(grepl("Brien", strings) & strings != lib))
 })
 
 test_that("embed_r_runtime counts the bundled R's own packages as installed", {
@@ -226,7 +218,6 @@ test_that("embed_r_runtime counts the bundled R's own packages as installed", {
       htmltools = c("utils", "grDevices")
     )
   })
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
     run_rec(args = args, code = install_code_from(args))
@@ -318,7 +309,6 @@ test_that("embed_r_runtime installs local packages after the repository packages
                   deps_rec(packages = packages)
                   list()
                 })
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
 
   # One recorder shared by the three stubs keeps the order of the steps.
   steps_rec <- mockery::mock()
@@ -388,7 +378,6 @@ test_that("embed_r_runtime falls back to the default repository when repos is NU
     matrix(nrow = 0, ncol = 0)
   })
   mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
     run_rec(args = args, code = install_code_from(args))
@@ -408,8 +397,8 @@ test_that("embed_r_runtime falls back to the default repository when repos is NU
 
 # Stub everything embed_r_runtime() does before the package install, with
 # `closure` as each package's dependencies through any path, and return the R
-# code it gives the portable R, for a build host of `host`.
-bundled_install_code <- function(packages, closure, host = "mac",
+# code it gives the portable R.
+bundled_install_code <- function(packages, closure,
                                  repos = "https://cloud.r-project.org") {
   out <- withr::local_tempdir()
   lib <- fs::path(out, "runtime", "R", "library")
@@ -426,7 +415,6 @@ bundled_install_code <- function(packages, closure, host = "mac",
     `tools::package_dependencies` = function(packages, db, which, recursive) {
       stats::setNames(lapply(packages, function(p) closure[[p]] %||% character(0)), packages)
     },
-    detect_current_platform = function() host,
     `processx::run` = function(command, args, ...) {
       run_rec(args = args, code = install_code_from(args))
       for (p in names(closure)) fs::dir_create(fs::path(lib, p), recurse = TRUE)
@@ -441,10 +429,13 @@ bundled_install_code <- function(packages, closure, host = "mac",
   mockery::mock_args(run_rec)[[1]]$code
 }
 
-# Run bundled install code in an environment where the repository indexes
-# are `source` and `binary` (lists of Version and NeedsCompilation by
-# package) and install.packages() records its calls as "<type> <packages>".
-run_bundled_install_code <- function(r_code, source, binary) {
+# Run bundled install code in an R whose .Platform$pkgType is `pkg_type`,
+# where the repository indexes are `source` and `binary` (lists of Version
+# and NeedsCompilation by package), install.packages() records its calls as
+# "<type> <packages>", and options() records the names it sets as
+# "options <names>".
+run_bundled_install_code <- function(r_code, source, binary,
+                                     pkg_type = "mac.binary.big-sur-arm64") {
   index <- function(x) {
     m <- cbind(Package = names(x), Version = vapply(x, `[[`, "", "Version"),
                NeedsCompilation = vapply(x, `[[`, "", "NeedsCompilation"))
@@ -454,7 +445,11 @@ run_bundled_install_code <- function(r_code, source, binary) {
   rec <- new.env()
   rec$calls <- character(0)
   env <- new.env(parent = baseenv())
-  env$options <- function(...) invisible()
+  env$.Platform <- utils::modifyList(.Platform, list(pkgType = pkg_type))
+  env$options <- function(...) {
+    rec$calls <- c(rec$calls, paste("options", paste(names(list(...)), collapse = ",")))
+    invisible()
+  }
   env$.libPaths <- function(...) invisible()
   env$available.packages <- function(repos, type = "source") {
     index(if (identical(type, "binary")) binary else source)
@@ -482,17 +477,19 @@ test_that("embed_r_runtime installs each source package after everything it reac
   source <- lapply(closure, function(x) pkg_entry())
   binary <- list(readyB = pkg_entry(compiled = TRUE))
 
-  calls <- run_bundled_install_code(bundled_install_code("topS", closure), source, binary)
-  expect_equal(calls, c("binary readyB", "both srcOnlyD", "both srcOnlyC", "both topS"))
+  installs <- function(calls) grep("^options ", calls, value = TRUE, invert = TRUE)
+  code <- bundled_install_code("topS", closure)
+  calls <- run_bundled_install_code(code, source, binary)
+  expect_equal(installs(calls), c("binary readyB", "both srcOnlyD", "both srcOnlyC", "both topS"))
 
   # The shape without srcOnlyD.
   short <- list(topS = c("readyB", "srcOnlyC"), readyB = "srcOnlyC", srcOnlyC = character(0))
   calls <- run_bundled_install_code(bundled_install_code("topS", short), source[names(short)], binary)
-  expect_equal(calls, c("binary readyB", "both srcOnlyC", "both topS"))
+  expect_equal(installs(calls), c("binary readyB", "both srcOnlyC", "both topS"))
 
   # An R that only builds from source takes the same order.
-  calls <- run_bundled_install_code(bundled_install_code("topS", closure, host = "linux"), source, list())
-  expect_equal(calls, c("default srcOnlyD", "default srcOnlyC", "default readyB", "default topS"))
+  calls <- run_bundled_install_code(code, source, list(), pkg_type = "source")
+  expect_equal(installs(calls), c("default srcOnlyD", "default srcOnlyC", "default readyB", "default topS"))
 })
 
 test_that("embed_r_runtime installs a newer source of a package without compiled code instead of its older ready-made build", {
@@ -503,7 +500,23 @@ test_that("embed_r_runtime installs a newer source of a package without compiled
 
   calls <- run_bundled_install_code(bundled_install_code("topN", closure), source, binary)
   # Only pureP builds without a compiler, so only pureP goes to the source step.
-  expect_equal(calls, c("binary compC,topN", "both pureP"))
+  expect_equal(grep("^options ", calls, value = TRUE, invert = TRUE),
+               c("binary compC,topN", "both pureP"))
+})
+
+test_that("embed_r_runtime keeps an R that installs ready-made builds from compiling, and leaves one that builds from source as it is", {
+  skip_if_not_installed("mockery")
+  closure <- list(topS = "readyB", readyB = character(0))
+  source <- lapply(closure, function(x) pkg_entry())
+  code <- bundled_install_code("topS", closure)
+
+  ready_made <- run_bundled_install_code(code, source, list(readyB = pkg_entry()))
+  expect_true("options install.packages.compile.from.source" %in% ready_made)
+  from_source <- run_bundled_install_code(code, source, list(), pkg_type = "source")
+  expect_false(any(grepl("compile.from.source", from_source, fixed = TRUE)))
+  # Both still pass on the download settings first.
+  expect_match(ready_made[[1]], "^options timeout")
+  expect_match(from_source[[1]], "^options timeout")
 })
 
 test_that("embed_r_runtime gives the portable R its install code in a file, removed afterwards", {
@@ -523,7 +536,6 @@ test_that("embed_r_runtime gives the portable R its install code in a file, remo
   mockery::stub(embed_r_runtime, "utils::available.packages",
                 function(repos) matrix(nrow = 0, ncol = 0))
   mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
-  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
     run_rec(args = args, exists = file.exists(args[[length(args)]]))
     fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
@@ -543,13 +555,11 @@ test_that("embed_r_runtime gives the portable R its install code in a file, remo
 test_that("embed_r_runtime gives R repository addresses that hold backslashes intact", {
   skip_if_not_installed("mockery")
   repos <- c("file:///C:\\repo\\", "https://example.org/it's")
-  for (host in c("mac", "linux")) {
-    r_code <- bundled_install_code("shiny", list(shiny = character(0)), host = host, repos = repos)
-    tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
-    strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
-                      function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
-    expect_true(all(repos %in% strings), label = host)
-  }
+  r_code <- bundled_install_code("shiny", list(shiny = character(0)), repos = repos)
+  tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
+  strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
+                    function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
+  expect_true(all(repos %in% strings))
 })
 
 # --- Python runtime embedding ---

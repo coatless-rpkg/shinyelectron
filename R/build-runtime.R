@@ -176,75 +176,8 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
         cli::cli_alert_info("Installing {length(all_pkgs)} package{?s} into bundled library")
       }
 
-      # Strings reach the R code as R string literals, so a quote or a
-      # backslash in a path or an address, as in a folder named O'Brien or a
-      # Windows file: address, arrives intact.
-      r_lit <- function(x) encodeString(x, quote = "'")
       lib_unix <- gsub("\\\\", "/", lib_path)
-      pkg_str <- paste(r_lit(all_pkgs), collapse = ", ")
-      repo_str <- paste(r_lit(repos), collapse = ", ")
-      lib_str <- r_lit(lib_unix)
-      install_call <- function(pkgs, type = NULL) {
-        sprintf(
-          "install.packages(%s, lib = %s, repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
-          pkgs, lib_str, repo_str,
-          if (is.null(type)) "" else sprintf("type = '%s', ", type)
-        )
-      }
-      # Use the bundled library as both destination AND the only lib on
-      # .libPaths, which avoids install.packages getting confused by
-      # packages the caller's R_LIBS_USER may have inherited. The source
-      # packages install one per call, in the order worked out above.
-      # On macOS and Windows take a ready-made build when there is one and
-      # the source otherwise (Bioconductor annotation and experiment data
-      # repositories only offer source). A package without compiled code
-      # whose source is newer than its ready-made build installs from source,
-      # as type = "both" would, rather than as the older build. The
-      # ready-made builds are installed first, in a call of their own: on
-      # macOS the portable R fixes their references to R's shared library
-      # only once install.packages() returns, and a source package's load
-      # test loads its dependencies.
-      # type = "both" is unsupported on Linux (.Platform$pkgType ==
-      # "source"), which keeps R's default.
-      # Keyed on the build HOST pkgType (detect_current_platform()), not the
-      # target `platform` argument; they coincide for any successful build.
-      # The developer's profile is not read (see below), so the download
-      # settings of the calling R, which that profile may have set, are passed
-      # on: the time limit, raised for large packages, and the download
-      # method and its extra arguments, as for a proxy.
-      download_opts <- Filter(Negate(is.null), list(
-        timeout = max(getOption("timeout", 60), 60),
-        download.file.method = getOption("download.file.method"),
-        download.file.extra = getOption("download.file.extra")
-      ))
-      download_str <- sprintf("options(%s); ", paste(
-        names(download_opts),
-        vapply(download_opts, function(x) paste(deparse(x), collapse = " "), character(1)),
-        sep = " = ", collapse = ", "
-      ))
-      if (identical(detect_current_platform(), "linux")) {
-        r_code <- paste0(
-          download_str,
-          sprintf(".libPaths(%s); ", lib_str),
-          sprintf("for (p in c(%s)) ", pkg_str), install_call("p")
-        )
-      } else {
-        r_code <- paste0(
-          download_str,
-          "options(install.packages.compile.from.source = 'never'); ",
-          sprintf(".libPaths(%s); ", lib_str),
-          sprintf("pkgs <- c(%s); ", pkg_str),
-          sprintf("bin <- available.packages(repos = c(%s), type = 'binary'); ", repo_str),
-          sprintf("src <- available.packages(repos = c(%s), type = 'source'); ", repo_str),
-          "ready <- intersect(pkgs, rownames(bin)); ",
-          "both <- intersect(ready, rownames(src)); ",
-          "newer <- package_version(src[both, 'Version'], strict = FALSE) > ",
-          "package_version(bin[both, 'Version'], strict = FALSE); ",
-          "ready <- setdiff(ready, both[(src[both, 'NeedsCompilation'] %in% 'no' & newer) %in% TRUE]); ",
-          "if (length(ready) > 0) ", install_call("ready", "binary"), "; ",
-          "for (p in setdiff(pkgs, ready)) ", install_call("p", "both")
-        )
-      }
+      r_code <- bundled_r_install_code(all_pkgs, repos, lib_unix)
 
       # Run from an empty working directory, so a project .Rprofile or
       # .Renviron in the caller's directory (such as renv's autoloader) does
@@ -834,13 +767,79 @@ build_local_r_package <- function(pkg, rscript, build_dir, env,
   normalizePath(tarball, winslash = "/")
 }
 
+# An R string literal, so a quote or a backslash in a path or an address, as
+# in a folder named O'Brien or a Windows file: address, reaches R code intact.
+r_lit <- function(x) encodeString(x, quote = "'")
+
+# The R code that installs `pkgs`, in the order given, from `repos` into
+# `lib`, for the bundled R to run.
+#
+# The bundled library is both the destination AND the only lib on
+# .libPaths, which avoids install.packages getting confused by packages the
+# caller's R_LIBS_USER may have inherited. The source packages install one
+# per call, in the order given.
+#
+# In an R that installs ready-made builds (.Platform$pkgType is not
+# "source", as on macOS and Windows), it takes a ready-made build when there
+# is one and the source otherwise (Bioconductor annotation and experiment
+# data repositories only offer source). A package without compiled code
+# whose source is newer than its ready-made build installs from source, as
+# type = "both" would, rather than as the older build. The ready-made builds
+# are installed first, in a call of their own: on macOS the portable R fixes
+# their references to R's shared library only once install.packages()
+# returns, and a source package's load test loads its dependencies. An R
+# that only builds from source (Linux) stops on type = "both", so there
+# everything is installed with R's default type.
+#
+# The developer's profile is not read (see embed_r_runtime()), so the
+# download settings of the calling R, which that profile may have set, are
+# passed on: the time limit, raised for large packages, and the download
+# method and its extra arguments, as for a proxy.
+bundled_r_install_code <- function(pkgs, repos, lib) {
+  pkg_str <- paste(r_lit(pkgs), collapse = ", ")
+  repo_str <- paste(r_lit(repos), collapse = ", ")
+  lib_str <- r_lit(lib)
+  install_call <- function(pkgs, type = NULL) {
+    sprintf(
+      "install.packages(%s, lib = %s, repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
+      pkgs, lib_str, repo_str,
+      if (is.null(type)) "" else sprintf("type = '%s', ", type)
+    )
+  }
+  download_opts <- Filter(Negate(is.null), list(
+    timeout = max(getOption("timeout", 60), 60),
+    download.file.method = getOption("download.file.method"),
+    download.file.extra = getOption("download.file.extra")
+  ))
+  download_str <- sprintf("options(%s); ", paste(
+    names(download_opts),
+    vapply(download_opts, function(x) paste(deparse(x), collapse = " "), character(1)),
+    sep = " = ", collapse = ", "
+  ))
+  paste0(
+    download_str,
+    sprintf(".libPaths(%s); ", lib_str),
+    sprintf("pkgs <- c(%s); ", pkg_str),
+    "if (.Platform$pkgType != 'source') { ",
+    "options(install.packages.compile.from.source = 'never'); ",
+    sprintf("bin <- available.packages(repos = c(%s), type = 'binary'); ", repo_str),
+    sprintf("src <- available.packages(repos = c(%s), type = 'source'); ", repo_str),
+    "ready <- intersect(pkgs, rownames(bin)); ",
+    "both <- intersect(ready, rownames(src)); ",
+    "newer <- package_version(src[both, 'Version'], strict = FALSE) > ",
+    "package_version(bin[both, 'Version'], strict = FALSE); ",
+    "ready <- setdiff(ready, both[(src[both, 'NeedsCompilation'] %in% 'no' & newer) %in% TRUE]); ",
+    "if (length(ready) > 0) ", install_call("ready", "binary"), "; ",
+    "for (p in setdiff(pkgs, ready)) ", install_call("p", "both"),
+    " } else for (p in pkgs) ", install_call("p")
+  )
+}
+
 # Install one local package from a source tarball with the cached portable
 # Rscript, then check that it loads from `lib` in a fresh process.
 install_local_r_package <- function(rscript, pkg, source, lib,
                                     env = local_r_env(lib), timeout = 1800,
                                     verbose = TRUE) {
-  r_lit <- function(x) encodeString(x, quote = "'")
-
   # Start from an empty slot so the load check can only pass for the package
   # installed here.
   unlink(file.path(lib, pkg), recursive = TRUE)
@@ -913,7 +912,6 @@ install_local_r_package <- function(rscript, pkg, source, lib,
 # printed (and flushed) after loading, not the exit status, so a crash while
 # the process exits does not count as a failure.
 check_local_r_package_loads <- function(rscript, pkg, lib, env, timeout = 300) {
-  r_lit <- function(x) encodeString(x, quote = "'")
   r_code <- sprintf(
     paste0(
       "invisible(loadNamespace(%s, lib.loc = %s)); ",
