@@ -245,9 +245,13 @@ class NativeRBackend extends EventEmitter {
   readBiocVersion(rscript, libPath, { timeoutMs = 30000 } = {}) {
     try {
       const { execFileSync } = require('child_process');
-      const lib = libPath ? JSON.stringify(libPath) : 'NULL';
+      // The library reaches R as an argument: R's front end on macOS and
+      // Linux turns each pair of backslashes in -e code into one.
       const out = execFileSync(rscript, ['-e',
-        `v <- tryCatch(packageVersion("BiocVersion", lib.loc = ${lib}), error = function(e) NULL); if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))`
+        'lib <- commandArgs(TRUE)[1]; if (is.na(lib)) lib <- NULL; ' +
+        'v <- tryCatch(packageVersion("BiocVersion", lib.loc = lib), error = function(e) NULL); ' +
+        'if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))',
+        ...(libPath ? [libPath] : [])
       ], { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
       return (String(out).match(/\d+\.\d+/) || [])[0] || null;
     } catch (err) {

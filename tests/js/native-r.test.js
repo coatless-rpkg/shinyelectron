@@ -18,6 +18,23 @@ async function until(condition) {
 
 const superseded = { code: 'START_SUPERSEDED' };
 
+// Mock a method for test `t`, or give the mock already made for `t` a new
+// implementation. Mocking one method twice in a test would leave the first
+// mock in place after the test: node:test restores mocks in the order they
+// were made.
+const testMocks = new WeakMap();
+function mockMethod(t, object, name, implementation) {
+  if (!testMocks.has(t)) testMocks.set(t, []);
+  const made = testMocks.get(t).find((m) => m.object === object && m.name === name);
+  if (made) {
+    made.mock.mock.mockImplementation(implementation);
+    return made.mock;
+  }
+  const mock = t.mock.method(object, name, implementation);
+  testMocks.get(t).push({ object, name, mock });
+  return mock;
+}
+
 // A backend whose start() reaches the first-launch install without R: R
 // answers the version check with `rVersion` (or fails when it is null), the
 // dependency file is `manifest`, and each check of the library reports the
@@ -31,13 +48,13 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
   const fake = {
     installs: [], finished: 0, checks: [], statuses: [], auto: false, biocReads: 0
   };
-  t.mock.method(checker, 'readPreferences', () => null);
-  t.mock.method(checker, 'readManifest', () => manifest);
-  t.mock.method(checker, 'checkMissingR', async () => {
+  mockMethod(t, checker, 'readPreferences', () => null);
+  mockMethod(t, checker, 'readManifest', () => manifest);
+  mockMethod(t, checker, 'checkMissingR', async () => {
     fake.checks.push(fake.finished);
     return missing[Math.min(fake.checks.length, missing.length) - 1];
   });
-  t.mock.method(childProcess, 'execFileSync', (file, args) => {
+  mockMethod(t, childProcess, 'execFileSync', (file, args) => {
     if (/BiocVersion/.test(args[1])) {
       fake.biocReads++;
       return biocVersion || '';
@@ -45,7 +62,7 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
     if (rVersion === null) throw new Error('R did not start');
     return rVersion;
   });
-  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+  mockMethod(t, childProcess, 'execFile', (file, args, options, callback) => {
     const code = fs.readFileSync(args[0], 'utf8');
     const install = {
       rscript: file,
@@ -296,6 +313,41 @@ test('a start stopped while it waits for another app process stops waiting', asy
   assert.strictEqual(fake.installs.length, 0);
 });
 
+test('readBiocVersion gives R the library path as an argument, not in its code', (t) => {
+  let seen;
+  t.mock.method(childProcess, 'execFileSync', (file, args) => {
+    seen = args;
+    return '3.24';
+  });
+  const lib = 'C:\\Users\\me\\R lib';
+  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', lib), '3.24');
+  assert.strictEqual(seen[seen.length - 1], lib);
+  assert.ok(!seen.slice(0, -1).some((arg) => arg.includes('Users')), seen.join(' '));
+});
+
+const hasRscript = (() => {
+  try {
+    childProcess.execFileSync('Rscript', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test('readBiocVersion reads a library whose path holds a backslash', {
+  skip: !hasRscript ? 'needs R' : process.platform === 'win32' ? 'a backslash separates folders on Windows' : false
+}, (t) => {
+  // R's front end on macOS and Linux turns each pair of backslashes in -e
+  // code into one.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-version-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lib = path.join(dir, 'a\\b');
+  fs.mkdirSync(path.join(lib, 'BiocVersion'), { recursive: true });
+  fs.writeFileSync(path.join(lib, 'BiocVersion', 'DESCRIPTION'),
+    'Package: BiocVersion\nVersion: 3.22.0\nTitle: x\nDescription: x\nLicense: x\n');
+  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', lib), '3.22');
+});
+
 test('readBiocVersion keeps what R writes to stderr off the console', (t) => {
   let options;
   t.mock.method(childProcess, 'execFileSync', (file, args, opts) => {
@@ -328,7 +380,7 @@ test('an auto-download app with Bioconductor addresses keeps the R it downloaded
 
   // An R picked before, as by an earlier version of the app, is not used either.
   const again = fakeStart(t, { manifest, missing: [['Biostrings']] });
-  t.mock.method(checker, 'readPreferences', () => ({ runtime_path: process.execPath }));
+  mockMethod(t, checker, 'readPreferences', () => ({ runtime_path: process.execPath }));
   again.auto = true;
   await assert.rejects(again.start({ runtime_strategy: 'auto-download', prompt_runtime_version: true }));
   assert.ok(again.installs.length > 0);
@@ -378,7 +430,7 @@ test('the install prompt counts one package as one', async (t) => {
 // The prompt of a start that asks before installing, and the packages it
 // installs once the user agrees, into the library the check used.
 async function promptAndInstalls(t, fake) {
-  t.mock.method(checker, 'savePreferences', () => {});
+  mockMethod(t, checker, 'savePreferences', () => {});
   const started = fake.start({ prompt_before_install: true });
   await until(() => fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
   const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
@@ -409,8 +461,6 @@ test('the install prompt of a system app reads the release from the saved table,
   assert.deepStrictEqual(first.installs, ['Biostrings']);
 
   // The library has none: BiocVersion is installed, whatever the release.
-  t.mock.restoreAll();
-  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
   const none = fakeStart(t, { manifest: systemBiocApp, missing: [['Biostrings']] });
   const second = await promptAndInstalls(t, none);
   assert.strictEqual(second.prompt.message, '2 packages need to be installed');
