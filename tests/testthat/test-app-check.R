@@ -687,6 +687,24 @@ test_that("app_check leaves an app's local packages out of the repository check"
   expect_true(res$pass)
 })
 
+test_that("app_check reports a warning given while reading local packages", {
+  local_no_electron_lookup()
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0"),
+    resolve_local_packages = function(...) {
+      warning("MyPkg's DESCRIPTION has an odd line")
+      structure(list(), class = "shinyelectron_local_packages")
+    }
+  )
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(appdir, "app.R"))
+  yaml::write_yaml(list(dependencies = list(r = list(local_packages = list("pkgsrc/MyPkg")))),
+                   file.path(appdir, "_shinyelectron.yml"))
+
+  expect_no_warning(res <- app_check(appdir, verbose = FALSE))
+  expect_true(any(grepl("MyPkg's DESCRIPTION has an odd line", res$warnings, fixed = TRUE)))
+})
+
 test_that("app_check does not read a suite's local packages against an app's folder", {
   skip_if_not_installed("renv")
   local_no_electron_lookup()

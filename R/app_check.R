@@ -117,12 +117,17 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   config <- resolve_config_paths(config, appdir)
   # So are local R packages, which are read once here, as export() reads
   # them, for every dependency check below. Sources that cannot be read count
-  # as none; the dependency check does not report them.
+  # as none; the dependency check does not report them. A warning while
+  # reading them is reported.
   if (length(config$dependencies$r$local_packages) > 0) {
-    config$dependencies$r$local_packages <- tryCatch(
-      resolve_local_packages(config$dependencies$r$local_packages, base_dir = appdir),
-      error = function(e) list()
+    read_local <- catch_conditions(
+      resolve_local_packages(config$dependencies$r$local_packages, base_dir = appdir)
     )
+    for (msg in read_local$warnings) {
+      warnings <- c(warnings, paste0("Local R packages: ", msg))
+      if (verbose) cli::cli_alert_warning("Local R packages: {msg}")
+    }
+    config$dependencies$r$local_packages <- read_local$value %||% list()
   }
 
   # A config with an `apps` list makes `appdir` a suite root, as in export().
