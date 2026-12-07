@@ -221,15 +221,22 @@ function rString(value) {
  * folder there, with their dates, and copies those it has back once it has
  * read them all. The R process of the next package then downloads none of
  * them again. A copy that fails only means downloading again.
+ *
+ * With `ifStillMissing`, the package itself is installed only when it is not
+ * in the library, or older than a package in the set requires: a package an
+ * earlier one of the same install brought in is not installed again. It is
+ * still load-checked, as is every package.
  * @param {string} pkg - Package name.
  * @param {string[]} repos - Repository URLs.
  * @param {string|null} libPath - Target library path (null = R default).
  * @param {object} [options]
  * @param {string} [options.pidFile] - File for R's process id.
  * @param {string} [options.indexDir] - Folder for the repository indexes.
+ * @param {boolean} [options.ifStillMissing] - Install the package itself
+ *   only when it is missing or too old.
  * @returns {string} R code.
  */
-function rInstallCode(pkg, repos, libPath, { pidFile, indexDir } = {}) {
+function rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing } = {}) {
   // Sanitize before interpolating into R code
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
   const p = `"${safePkg}"`;
@@ -245,6 +252,10 @@ function rInstallCode(pkg, repos, libPath, { pidFile, indexDir } = {}) {
   const copyIndexes = (from, to, overwrite) =>
     `try(invisible(file.copy(list.files(${from}, "^repos_.*[.]rds$", full.names = TRUE), ${to}, ` +
     `overwrite = ${overwrite}, copy.date = TRUE)), silent = TRUE)`;
+  // The package itself, or nothing when it may be there and is.
+  const self = ifStillMissing
+    ? `(if (${p} %in% rownames(installed.packages(${checkLib})) && !(${p} %in% old)) character(0) else ${p})`
+    : p;
   return [
     ...(pidFile ? [`try(writeLines(as.character(Sys.getpid()), ${rString(pidFile)}))`] : []),
     ...(lib
@@ -280,7 +291,7 @@ function rInstallCode(pkg, repos, libPath, { pidFile, indexDir } = {}) {
       'if (is.na(v) || length(op) != 1 || length(ver) != 1 || ' +
       'do.call(op, list(package_version(v), package_version(ver)))) NULL else name }))',
     'base <- inst[inst[, "Priority"] %in% "base", "Package"]',
-    `todo <- setdiff(c(setdiff(union(setdiff(need, have()), old), ${p}), ${p}), base)`,
+    `todo <- setdiff(c(setdiff(union(setdiff(need, have()), old), ${p}), ${self}), base)`,
     'todo <- todo[order(lengths(tools::package_dependencies(todo, db = src, which = w, recursive = TRUE)[todo]))]',
     'if (.Platform$pkgType != "source") { ' +
       'options(install.packages.compile.from.source = "never"); ' +
@@ -664,14 +675,15 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
     } catch (err) {
       logDebug(`Could not make a folder for the repository indexes: ${err.message}`);
     }
-    // The packages one by one.
+    // The packages one by one. Each after the first was missing when the
+    // library was checked, so if it is there now an earlier one brought it in.
     const pidFile = pidPathOf(lockPath);
     const total = packages.length;
     for (let i = 0; i < total; i++) {
       if (isCancelled()) return STOPPED;
       const pkg = packages[i];
       if (onProgress) onProgress(pkg, i, total);
-      const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir });
+      const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing: i > 0 });
       const { err, stdout, stderr } = await runInstall(rscript, code, started);
       if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
     }

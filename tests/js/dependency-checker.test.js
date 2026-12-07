@@ -369,6 +369,33 @@ test('rInstallCode updates an installed dependency that is older than a package 
   });
 });
 
+test('rInstallCode installs a package that is there already only when it is not told it may be there', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    for (const pkgType of [READY, 'source']) {
+      const env = { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: pkgType };
+      // The first package of an install is installed even when it is there,
+      // as a BiocVersion from another release must be.
+      const first = runWithFakeR(dir, rInstallCode('oldDep', repos, lib), env);
+      assert.strictEqual(first.calls.length, 1, `${pkgType}: ${first.output}`);
+      assert.strictEqual(first.status, 0, `${pkgType}: ${first.output}`);
+      // A later one that is there, as one an earlier package brought in, is
+      // only checked.
+      const later = runWithFakeR(dir, rInstallCode('oldDep', repos, lib, { ifStillMissing: true }), env);
+      assert.deepStrictEqual(later.calls, [], `${pkgType}: ${later.output}`);
+      assert.strictEqual(later.status, 0, `${pkgType}: ${later.output}`);
+      // One that is missing is installed as the first one is, with what it
+      // needs.
+      const missing = runWithFakeR(dir, rInstallCode('topX', repos, lib, { ifStillMissing: true }), env);
+      const asFirst = runWithFakeR(dir, rInstallCode('topX', repos, lib), env);
+      assert.strictEqual(missing.status, 0, `${pkgType}: ${missing.output}`);
+      assert.deepStrictEqual(missing.calls, asFirst.calls, `${pkgType}: ${missing.output}`);
+      assert.strictEqual(missing.calls.length, 2, `${pkgType}: ${missing.output}`);
+    }
+  });
+});
+
 test('rInstallCode fails with R\'s message when a dependency is still too old', needsR, () => {
   withTempDir((dir) => {
     const lib = path.join(dir, 'lib');
@@ -629,6 +656,22 @@ test('installR lets the R process of each package reuse the repository indexes a
   assert.strictEqual(index.length, 1, repo.requests.join('\n'));
   // The folder that held the indexes between them is gone.
   assert.deepStrictEqual(fs.readdirSync(os.tmpdir()), []);
+});
+
+test('installR installs a package that an earlier package of the same install brought in only once', needsR, async (t) => {
+  const repo = await localRepo(t);
+  const lib = path.join(repo.dir, 'lib');
+  // In alphabetical order, as native-r.js passes the missing packages:
+  // pkga brings in pkgb, which it imports.
+  const progress = [];
+  assert.deepStrictEqual(
+    await installR(['pkga', 'pkgb'], [repo.url], 'Rscript', lib, (pkg) => progress.push(pkg)),
+    { success: true }
+  );
+  assert.deepStrictEqual(progress, ['pkga', 'pkgb']);
+  assert.deepStrictEqual(repo.requests.filter((url) => url.endsWith('.tar.gz')),
+    ['/src/contrib/pkgb_1.0.tar.gz', '/src/contrib/pkga_1.0.tar.gz']);
+  assert.ok(fs.existsSync(path.join(lib, 'pkgb', 'DESCRIPTION')));
 });
 
 // Stand in for Rscript in installR(): each install call is recorded, and
