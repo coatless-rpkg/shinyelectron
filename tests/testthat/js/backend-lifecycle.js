@@ -777,6 +777,26 @@ test('container', 'Container: a crash after the server is ready is reported, and
   assertEqual(phases(events.slice(mark)), ['app_exit'], 'statuses after stop()');
 });
 
+test('container', 'Container: a line rewritten with carriage returns, or one that never ends, reaches the app log in pieces', async () => {
+  const be = newBackend(Container);
+  const output = [];
+  be.on('output', (line) => output.push(line));
+  // A progress meter that rewrites its line, then output with no line end.
+  const app = makeApp({ mode: 'serve', sayRaw: `step 1\rstep 2\rstep 3\r\n${'x'.repeat(10000)}` });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  await waitFor(() => output.filter((line) => /^x+$/.test(line)).length >= 2, 5000, 'the long line to arrive');
+  for (const step of ['step 1', 'step 2', 'step 3']) {
+    assert(output.includes(step), `${step} is a line of its own: ${JSON.stringify(output.slice(0, 6))}`);
+  }
+  const pieces = output.filter((line) => /^x+$/.test(line)).map((line) => line.length);
+  assertEqual(pieces, [4096, 4096], 'the pieces of the long line so far');
+  await within(be.stop(), 10000, 'stop() to resolve');
+});
+
 test('container', 'Container: stopping a ready container reports no crash and stops following it', async () => {
   const be = newBackend(Container);
   const events = record(be);

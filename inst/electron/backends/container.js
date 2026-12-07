@@ -23,6 +23,9 @@ const TAIL_LINES = 30;
 const SCREEN_LINES = 15;
 // How much of a stream is kept to find those lines in.
 const TAIL_BYTES = 64 * 1024;
+// The longest line of a container's output that goes to the app log in one
+// piece; a longer one, or one that never ends, goes in pieces of this size.
+const LINE_CHARS = 4096;
 
 /**
  * Name of the image an app builds from its own Dockerfile. Each installed app
@@ -872,9 +875,18 @@ class ContainerBackend extends EventEmitter {
           try {
             const text = data.toString();
             printed = (printed + text).slice(-TAIL_BYTES);
-            const lines = (pending[name] + text).split(/\r?\n/);
+            // A carriage return ends a line too, as a progress meter that
+            // rewrites its line prints one. A line that is too long, or
+            // never ends, goes in pieces.
+            const lines = (pending[name] + text).split(/\r\n|\r|\n/);
             pending[name] = lines.pop();
-            lines.forEach(output);
+            for (const line of lines) {
+              for (let at = 0; at < line.length; at += LINE_CHARS) output(line.slice(at, at + LINE_CHARS));
+            }
+            while (pending[name].length > LINE_CHARS) {
+              output(pending[name].slice(0, LINE_CHARS));
+              pending[name] = pending[name].slice(LINE_CHARS);
+            }
             const msg = text.trim();
             if (msg) {
               logDebug(`[container] ${msg}`);

@@ -8,6 +8,8 @@
 //   signal die by `signal` (default SIGKILL) after `delay` ms, never listening
 //   exit   exit with `code` (default 0) after `delay` ms, never listening
 // With say: <n>, it first prints n lines, "app line 1" and on, on stderr.
+// With sayRaw: <text>, a serving app prints that text as it is, on stderr,
+// once it listens.
 // With crashAfter: <ms>, a serving app prints two lines of an R error on
 // stderr that long after it listens and exits with `code` (default 1).
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
@@ -156,6 +158,7 @@ function runApp(appDir, port, watch = null) {
   });
   server.listen(port, '127.0.0.1', () => {
     process.stderr.write(`Listening on http://127.0.0.1:${port}\n`);
+    if (mode.sayRaw) process.stderr.write(mode.sayRaw);
     if (!mode.crashAfter) return;
     whenWatched(watch, mode, () => setTimeout(() => {
       process.stderr.write('Error in server(): crashed after ready\nExecution halted\n');
