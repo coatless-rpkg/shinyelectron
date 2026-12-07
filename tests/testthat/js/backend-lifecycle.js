@@ -745,8 +745,10 @@ test('container', 'Container: a timeout after the engine stopped watching shows 
 test('container', 'Container: a container that stops before its server is ready reports the last of its log', async () => {
   const be = newBackend(Container);
   // The log follower exits with the container, but its last line arrives
-  // only after the engine has reported the stop.
-  const app = makeApp({ mode: 'exit', code: 3, delay: 500, waitDelay: 200, lastChunk: 300 });
+  // only after the engine has reported the stop. The report may wait long
+  // for it, so only the order of events decides the result.
+  be.logEndWaitMs = 10000;
+  const app = makeApp({ mode: 'exit', code: 3, delay: 500, waitDelay: 200, lastChunk: 1000 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
     20000, 'start()'
@@ -763,7 +765,7 @@ test('container', 'Container: a container removed before its host port is read s
     [true, /stopped before the Shiny server was ready\./]]) {
     const be = newBackend(Container);
     const events = record(be);
-    const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, portAfterStop: 1000, waitFails });
+    const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, portAfterStop: 3000, waitFails });
     const res = await within(
       be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
       20000, 'start()'
