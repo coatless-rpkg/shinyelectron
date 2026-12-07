@@ -619,9 +619,11 @@ test_that("local_r_env keeps the caller's environment but not its R startup file
 
   expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(env)))
   expect_false(anyDuplicated(names(env)) > 0)
-  # The user files point at paths that do not exist, so R reads none.
+  # R reads no user environ file, since it points at a path that does not
+  # exist, and no profile of the user's: the one it reads puts the library
+  # first in every R process, after the portable R's Rprofile.site.
   expect_false(file.exists(env[["R_ENVIRON_USER"]]))
-  expect_false(file.exists(env[["R_PROFILE_USER"]]))
+  expect_equal(readLines(env[["R_PROFILE_USER"]]), ".libPaths(c('/abs/lib', .libPaths()))")
   expect_equal(unname(env[c("R_LIBS", "R_LIBS_USER", "R_LIBS_SITE")]), rep("/abs/lib", 3))
   expect_equal(env[["SHINYELECTRON_TEST_VAR"]], "kept")
 })

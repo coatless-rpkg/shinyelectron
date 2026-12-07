@@ -194,35 +194,6 @@ r_executable <- function(version, platform = NULL, arch = NULL) {
   NULL
 }
 
-#' Environment for processes of a portable R
-#'
-#' The caller's environment without `R_ENVIRON` and `R_PROFILE`, so a portable
-#' R reads its own site files instead of site files chosen for the calling R
-#' (callr sets both for the R it starts, and a user can set them too). On macOS
-#' the portable R's `Rprofile.site` rewrites the shared-library references of
-#' the binary packages it installs, which is what lets them load. The user's
-#' environ file and profile and every other variable are kept.
-#'
-#' With `lib`, `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name that library, so
-#' every R process the portable R starts finds the packages in it. The portable
-#' R's `Rprofile.site` resets `.libPaths()` to its own library plus the site
-#' library in each of those processes, which drops `R_LIBS`; only
-#' `R_LIBS_SITE` stays. `R CMD INSTALL` builds and load-tests a source package
-#' in such processes, so without it a package whose dependencies are in `lib`
-#' fails to install.
-#'
-#' @param lib Character or `NULL`. A library to keep on the library path.
-#' @return Named character vector for the `env` argument of
-#'   [processx::run()].
-#' @keywords internal
-portable_r_env <- function(lib = NULL) {
-  env <- Sys.getenv()
-  env <- stats::setNames(as.character(env), names(env))
-  key <- if (.Platform$OS.type == "windows") toupper else identity
-  set <- if (!is.null(lib)) c(R_LIBS = lib, R_LIBS_USER = lib, R_LIBS_SITE = lib)
-  c(env[!key(names(env)) %in% c("R_ENVIRON", "R_PROFILE", names(set))], set)
-}
-
 #' Install a portable R distribution
 #'
 #' Downloads and caches a portable R build. Follows the same pattern

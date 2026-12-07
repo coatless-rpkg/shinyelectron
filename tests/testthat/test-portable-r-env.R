@@ -1,38 +1,3 @@
-test_that("portable_r_env drops site file overrides and keeps everything else", {
-  withr::local_envvar(
-    R_ENVIRON = "/elsewhere/Renviron.site", R_PROFILE = "/elsewhere/Rprofile.site",
-    R_ENVIRON_USER = "/home/me/.Renviron", R_PROFILE_USER = "/home/me/.Rprofile",
-    SHINYELECTRON_TEST_VAR = "kept"
-  )
-
-  env <- portable_r_env()
-
-  expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(env)))
-  expect_equal(env[["R_ENVIRON_USER"]], "/home/me/.Renviron")
-  expect_equal(env[["R_PROFILE_USER"]], "/home/me/.Rprofile")
-  expect_equal(env[["SHINYELECTRON_TEST_VAR"]], "kept")
-  expect_equal(env[["PATH"]], Sys.getenv("PATH"))
-})
-
-test_that("portable_r_env puts a library on the library path of every R it starts", {
-  withr::local_envvar(
-    R_LIBS = "/elsewhere/lib", R_LIBS_USER = "/home/me/R", R_LIBS_SITE = "/elsewhere/site",
-    R_ENVIRON_USER = "/home/me/.Renviron", R_PROFILE_USER = "/home/me/.Rprofile",
-    SHINYELECTRON_TEST_VAR = "kept"
-  )
-
-  env <- portable_r_env(lib = "/abs/lib")
-
-  # R_LIBS_SITE is the one the portable R's Rprofile.site keeps.
-  for (var in c("R_LIBS", "R_LIBS_USER", "R_LIBS_SITE")) {
-    expect_equal(unname(env[names(env) == var]), "/abs/lib", label = var)
-  }
-  expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(env)))
-  expect_equal(env[["R_ENVIRON_USER"]], "/home/me/.Renviron")
-  expect_equal(env[["R_PROFILE_USER"]], "/home/me/.Rprofile")
-  expect_equal(env[["SHINYELECTRON_TEST_VAR"]], "kept")
-})
-
 test_that("embed_r_runtime keeps the bundled library on the library path of R's install processes", {
   local_no_electron_lookup()
   skip_if_not_installed("mockery")
@@ -69,7 +34,7 @@ test_that("embed_r_runtime keeps the bundled library on the library path of R's 
   expect_equal(sum(names(env) == "R_LIBS_SITE"), 1)
 })
 
-test_that("embed_r_runtime installs packages from an empty directory without site file overrides", {
+test_that("embed_r_runtime installs packages from an empty directory without the caller's R startup files", {
   local_no_electron_lookup()
   skip_if_not_installed("mockery")
   out <- withr::local_tempdir()
@@ -79,8 +44,12 @@ test_that("embed_r_runtime installs packages from an empty directory without sit
   withr::local_dir(project)
   withr::local_envvar(
     R_ENVIRON = "/elsewhere/Renviron.site", R_PROFILE = "/elsewhere/Rprofile.site",
-    R_ENVIRON_USER = "/home/me/.Renviron", SHINYELECTRON_TEST_VAR = "kept"
+    R_ENVIRON_USER = "/home/me/.Renviron", R_PROFILE_USER = "/home/me/.Rprofile",
+    SHINYELECTRON_TEST_VAR = "kept"
   )
+  # A longer download time limit, as a developer's profile may set for large
+  # Bioconductor data packages.
+  withr::local_options(timeout = 900)
 
   mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(out, "cached-r"))
   mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
@@ -97,10 +66,13 @@ test_that("embed_r_runtime installs packages from an empty directory without sit
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., wd = NULL, env = NULL) {
     # The working directory is inspected now, while it still exists.
+    profile <- env[["R_PROFILE_USER"]]
     run_rec(
       wd = wd, env = env, wd_exists = !is.null(wd) && dir.exists(wd),
       wd_files = if (!is.null(wd)) list.files(wd, all.files = TRUE, no.. = TRUE),
-      wd_is_project = !is.null(wd) && identical(normalizePath(wd), normalizePath(project))
+      wd_is_project = !is.null(wd) && identical(normalizePath(wd), normalizePath(project)),
+      profile = if (file.exists(profile)) readLines(profile),
+      code = args[[2]]
     )
     fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
     list(status = 0, stdout = "", stderr = "")
@@ -118,10 +90,19 @@ test_that("embed_r_runtime installs packages from an empty directory without sit
   expect_length(seen$wd_files, 0)
   expect_false(seen$wd_is_project)
   expect_false(dir.exists(seen$wd))
-  # Site file overrides are dropped; the user's files and the rest are kept.
+  # Site file overrides are dropped, and the developer's own environ file and
+  # profile are not read: a user R_LIBS_SITE would replace the bundled
+  # library. The profile R reads instead only puts the bundled library first.
+  # The rest of the environment is kept.
   expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(seen$env)))
-  expect_equal(seen$env[["R_ENVIRON_USER"]], "/home/me/.Renviron")
+  expect_false(file.exists(seen$env[["R_ENVIRON_USER"]]))
+  expect_false(any(grepl("/home/me", seen$profile, fixed = TRUE)))
+  lib <- as.character(fs::path_abs(fs::path(out, "runtime", "R", "library")))
+  expect_equal(seen$profile, sprintf(".libPaths(c(%s, .libPaths()))", encodeString(lib, quote = "'")))
   expect_equal(seen$env[["SHINYELECTRON_TEST_VAR"]], "kept")
+  # The calling R's download time limit, which its profile may have set,
+  # still applies.
+  expect_match(seen$code, "options(timeout = 900)", fixed = TRUE)
 })
 
 test_that("embed_r_runtime installs into the bundled library when the output folder is a relative path", {
@@ -435,4 +416,112 @@ test_that("embed_r_runtime installs a source package that loads a ready-made bui
     env = c("current", R_LIBS = lib), wd = work, error_on_status = FALSE
   )
   expect_equal(loaded$stdout, "84")
+})
+
+test_that("embed_r_runtime ignores a user environ file that names another site library", {
+  skip_on_cran()
+  skip_if_not_installed("mockery")
+  skip_if_not(identical(detect_current_platform(), "mac"),
+              "Checked with the macOS portable R")
+  arch <- detect_current_arch()
+  portable <- cached_portable_r("mac", arch)
+  skip_if(is.null(portable), "The portable R is not cached")
+  version <- portable$version
+
+  work <- withr::local_tempdir()
+  repo <- local_source_only_repo(work, portable$rscript)
+  # The developer's ~/.Renviron names a site library of its own, which would
+  # replace the bundled library in the processes that load-test needsA.
+  elsewhere <- file.path(work, "elsewhere")
+  dir.create(elsewhere)
+  writeLines(paste0("R_LIBS_SITE=", elsewhere), file.path(work, "user.Renviron"))
+  withr::local_envvar(R_ENVIRON_USER = file.path(work, "user.Renviron"))
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(...) r_install_path(version, "mac", arch))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(dst, recurse = TRUE)
+    invisible(dst)
+  })
+  out <- file.path(work, "out")
+  dir.create(out)
+
+  expect_no_error(embed_r_runtime(
+    output_dir = out, packages = "needsA", repos = paste0("file://", repo),
+    version = version, platform = "mac", arch = arch, verbose = FALSE
+  ))
+  lib <- file.path(out, "runtime", "R", "library")
+  expect_setequal(list.dirs(lib, recursive = FALSE, full.names = FALSE),
+                  c("depA", "needsA"))
+})
+
+test_that("embed_r_runtime load-tests a source package with the bundled copy of a package R comes with", {
+  skip_on_cran()
+  skip_if_not_installed("mockery")
+  skip_if_not(identical(detect_current_platform(), "mac"),
+              "Checked with the macOS portable R")
+  arch <- detect_current_arch()
+  portable <- cached_portable_r("mac", arch)
+  skip_if(is.null(portable), "The portable R is not cached")
+  version <- portable$version
+
+  # The repository has a codetools newer than the portable R's own, as CRAN
+  # can have a newer Matrix, and needsNew, which needs that version. Both
+  # are source only and install into the bundled library, never into R's own.
+  work <- withr::local_tempdir()
+  src <- file.path(work, "src")
+  repo <- file.path(work, "repo")
+  contrib <- file.path(repo, "src", "contrib")
+  dir.create(contrib, recursive = TRUE)
+  make <- function(name, version, imports = NULL) {
+    dir.create(file.path(src, name, "R"), recursive = TRUE)
+    writeLines(c(
+      paste("Package:", name), paste("Version:", version), "Title: Test Package",
+      "Description: A package used in tests.", "Author: Test Author",
+      "Maintainer: Test Author <test@example.com>", "License: GPL-3",
+      "NeedsCompilation: no", if (!is.null(imports)) paste("Imports:", imports)
+    ), file.path(src, name, "DESCRIPTION"))
+    writeLines(c(
+      paste0("export(", name, "_name)"),
+      if (!is.null(imports)) "importFrom(codetools, codetools_name)"
+    ), file.path(src, name, "NAMESPACE"))
+    writeLines(sprintf("%s_name <- function() '%s'", name, name),
+               file.path(src, name, "R", "name.R"))
+    withr::with_dir(src, utils::tar(
+      file.path(contrib, sprintf("%s_%s.tar.gz", name, version)), name,
+      compression = "gzip", tar = "internal"
+    ))
+  }
+  make("codetools", "99.0")
+  make("needsNew", "0.1.0", "codetools (>= 99.0)")
+  tools::write_PACKAGES(contrib, type = "source")
+  binary <- processx::run(portable$rscript, c(
+    "--vanilla", "-e", sprintf("cat(contrib.url('file://%s', type = 'binary'))", repo)
+  ))$stdout
+  binary_dir <- sub("^file://", "", binary)
+  dir.create(binary_dir, recursive = TRUE)
+  file.create(file.path(binary_dir, "PACKAGES"))
+
+  own <- file.path(dirname(dirname(portable$rscript)), "library", "codetools")
+  skip_if_not(dir.exists(own), "The portable R has no codetools of its own")
+  own_before <- read.dcf(file.path(own, "DESCRIPTION"), fields = "Version")[1, 1]
+
+  mockery::stub(embed_r_runtime, "install_r_portable",
+                function(...) r_install_path(version, "mac", arch))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(dst, recurse = TRUE)
+    invisible(dst)
+  })
+  out <- file.path(work, "out")
+  dir.create(out)
+
+  # needsNew's load test must load the bundled codetools 99.0, which the app
+  # will load, not the portable R's own older one.
+  expect_no_error(embed_r_runtime(
+    output_dir = out, packages = "needsNew", repos = paste0("file://", repo),
+    version = version, platform = "mac", arch = arch, verbose = FALSE
+  ))
+  lib <- file.path(out, "runtime", "R", "library")
+  expect_setequal(list.dirs(lib, recursive = FALSE, full.names = FALSE),
+                  c("codetools", "needsNew"))
+  expect_equal(read.dcf(file.path(own, "DESCRIPTION"), fields = "Version")[1, 1], own_before)
 })

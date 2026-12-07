@@ -155,6 +155,19 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
     )
     r_base <- names(r_own)[r_own %in% "base"]
     all_pkgs <- setdiff(all_pkgs, c(pre_installed, local_names, r_base))
+    # Install each package after every package it reaches through any path.
+    # In one call install.packages() orders source packages only by the
+    # dependencies it sees between them, so a package that reaches a
+    # source-only one only through a ready-made build could be installed,
+    # and load-tested, first. A package reaches every package that each
+    # package it reaches does, so it reaches more of them than any of those,
+    # and ordering by that count gives the order.
+    reach <- tools::package_dependencies(
+      all_pkgs, db = avail_pkgs,
+      which = c("Depends", "Imports", "LinkingTo"),
+      recursive = TRUE
+    )
+    all_pkgs <- all_pkgs[order(lengths(reach[all_pkgs]))]
 
     if (length(all_pkgs) == 0) {
       if (verbose) cli::cli_alert_info("All dependencies already present in bundled R library")
@@ -163,63 +176,79 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
         cli::cli_alert_info("Installing {length(all_pkgs)} package{?s} into bundled library")
       }
 
-      # The R code quotes the library path and repositories in single
-      # quotes, so a quote in them, as in a folder named O'Brien, is escaped.
-      r_quote <- function(x) gsub("'", "\\'", x, fixed = TRUE)
-      pkg_str <- paste0("'", all_pkgs, "'", collapse = ", ")
-      repo_str <- paste0("'", r_quote(repos), "'", collapse = ", ")
-      lib_str <- r_quote(gsub("\\\\", "/", lib_path))
+      # Strings reach the R code as R string literals, so a quote or a
+      # backslash in a path or an address, as in a folder named O'Brien or a
+      # Windows file: address, arrives intact.
+      r_lit <- function(x) encodeString(x, quote = "'")
+      lib_unix <- gsub("\\\\", "/", lib_path)
+      pkg_str <- paste(r_lit(all_pkgs), collapse = ", ")
+      repo_str <- paste(r_lit(repos), collapse = ", ")
+      lib_str <- r_lit(lib_unix)
       install_call <- function(pkgs, type = NULL) {
         sprintf(
-          "install.packages(%s, lib = '%s', repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
+          "install.packages(%s, lib = %s, repos = c(%s), %sdependencies = FALSE, quiet = TRUE)",
           pkgs, lib_str, repo_str,
           if (is.null(type)) "" else sprintf("type = '%s', ", type)
         )
       }
       # Use the bundled library as both destination AND the only lib on
       # .libPaths, which avoids install.packages getting confused by
-      # packages the caller's R_LIBS_USER may have inherited.
+      # packages the caller's R_LIBS_USER may have inherited. The source
+      # packages install one per call, in the order worked out above.
       # On macOS and Windows take a ready-made build when there is one and
       # the source otherwise (Bioconductor annotation and experiment data
-      # repositories only offer source). The ready-made builds are installed
-      # first, in a call of their own: on macOS the portable R fixes their
-      # references to R's shared library only once install.packages()
-      # returns, and a source package's load test loads its dependencies.
+      # repositories only offer source). A package without compiled code
+      # whose source is newer than its ready-made build installs from source,
+      # as type = "both" would, rather than as the older build. The
+      # ready-made builds are installed first, in a call of their own: on
+      # macOS the portable R fixes their references to R's shared library
+      # only once install.packages() returns, and a source package's load
+      # test loads its dependencies.
       # type = "both" is unsupported on Linux (.Platform$pkgType ==
       # "source"), which keeps R's default.
       # Keyed on the build HOST pkgType (detect_current_platform()), not the
       # target `platform` argument; they coincide for any successful build.
+      # The developer's profile is not read (see below), so the download
+      # time limit of the calling R, which that profile may have raised for
+      # large packages, is passed on.
+      timeout_str <- sprintf("options(timeout = %s); ", format(max(getOption("timeout", 60), 60)))
       if (identical(detect_current_platform(), "linux")) {
         r_code <- paste0(
-          sprintf(".libPaths('%s'); ", lib_str),
-          install_call(sprintf("c(%s)", pkg_str))
+          timeout_str,
+          sprintf(".libPaths(%s); ", lib_str),
+          sprintf("for (p in c(%s)) ", pkg_str), install_call("p")
         )
       } else {
         r_code <- paste0(
+          timeout_str,
           "options(install.packages.compile.from.source = 'never'); ",
-          sprintf(".libPaths('%s'); ", lib_str),
+          sprintf(".libPaths(%s); ", lib_str),
           sprintf("pkgs <- c(%s); ", pkg_str),
-          "ready <- intersect(pkgs, rownames(available.packages(",
-          sprintf("repos = c(%s), type = 'binary'))); ", repo_str),
+          sprintf("bin <- available.packages(repos = c(%s), type = 'binary'); ", repo_str),
+          sprintf("src <- available.packages(repos = c(%s), type = 'source'); ", repo_str),
+          "ready <- intersect(pkgs, rownames(bin)); ",
+          "both <- intersect(ready, rownames(src)); ",
+          "newer <- package_version(src[both, 'Version'], strict = FALSE) > ",
+          "package_version(bin[both, 'Version'], strict = FALSE); ",
+          "ready <- setdiff(ready, both[(src[both, 'NeedsCompilation'] %in% 'no' & newer) %in% TRUE]); ",
           "if (length(ready) > 0) ", install_call("ready", "binary"), "; ",
-          "rest <- setdiff(pkgs, ready); ",
-          "if (length(rest) > 0) ", install_call("rest", "both")
+          "for (p in setdiff(pkgs, ready)) ", install_call("p", "both")
         )
       }
 
       # Run from an empty working directory, so a project .Rprofile or
       # .Renviron in the caller's directory (such as renv's autoloader) does
-      # not run in the portable R, and without inherited R_ENVIRON and
-      # R_PROFILE settings, so the portable R reads its own site files (see
-      # portable_r_env()). The user's ~/.Renviron and ~/.Rprofile, which may
-      # hold proxy settings, stay in effect. The bundled library is a sibling
-      # of the R's own library and is passed to install.packages()
-      # explicitly, so inherited R_LIBS_USER settings do not redirect it.
-      # The environment also names the bundled library as the site library,
-      # which the portable R keeps on the library path of the processes that
-      # build and load-test a source package, so its dependencies are found.
-      # The whole tree installs in one call, which for Bioconductor packages
-      # built from source can take a long time.
+      # not run in the portable R. The environment is the one the local
+      # packages install with (see local_r_env()): no inherited R_ENVIRON
+      # and R_PROFILE settings, so the portable R reads its own site files;
+      # no user environ file, whose R_LIBS_SITE would replace the bundled
+      # library; and a user profile that only puts the bundled library first,
+      # so the processes that build and load-test a source package find its
+      # dependencies there, before the R's own copies. The developer's
+      # proxy settings still apply: the calling R has already read their
+      # environ file, and its environment is passed on. The whole tree, which
+      # for Bioconductor packages built from source can take a long time,
+      # must install within one time limit.
       install_wd <- tempfile("shinyelectron-r-install-")
       dir.create(install_wd)
       on.exit(unlink(install_wd, recursive = TRUE), add = TRUE)
@@ -227,7 +256,7 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       result <- processx::run(
         bundled_rscript, c("-e", r_code),
         wd = install_wd,
-        env = portable_r_env(lib = gsub("\\\\", "/", lib_path)),
+        env = local_r_env(lib_unix),
         error_on_status = FALSE,
         echo = verbose,
         timeout = install_timeout
@@ -655,10 +684,12 @@ local_r_install_order <- function(info) {
 #' `R_LIBS_SITE` is the one that matters: the portable R's `Rprofile.site`
 #' resets `.libPaths()` to its own library plus the site library, including in
 #' the child processes of `R CMD build` and `R CMD INSTALL`. These processes
-#' read no user environ file or user profile and ignore inherited `R_ENVIRON`
-#' and `R_PROFILE` settings, so startup files meant for the calling R (such as
-#' the ones callr passes down, or a project profile that activates renv) cannot
-#' point the library paths elsewhere; each R still reads its own site files.
+#' read no user environ file and ignore inherited `R_ENVIRON` and `R_PROFILE`
+#' settings, so startup files meant for the calling R (such as the ones callr
+#' passes down, or a project profile that activates renv) cannot point the
+#' library paths elsewhere; each R still reads its own site files. In place of
+#' the user's profile they read one that puts the bundled library first, so a
+#' load test uses the bundled copy of a package that also comes with R.
 #'
 #' On Windows hosts the install adds `--no-staged-install --no-clean-on-error`.
 #' There the bundled R's lazy-load step can crash while exiting, after it has
@@ -708,28 +739,38 @@ install_local_r_packages <- function(rscript, local_packages, lib_path,
   invisible(names(info))
 }
 
-# Environment for the R processes that build, install and load-check local
-# packages: the caller's environment (PATH, HOME, TMPDIR, Makevars settings)
-# with the bundled library as the user and site library.
+# Environment for the R processes that install the bundled packages, and
+# build, install and load-check local packages: the caller's environment
+# (PATH, HOME, TMPDIR, Makevars settings, proxy settings) with the bundled
+# library as the user and site library.
 #
 # R applies its startup files on top of the environment it starts with, so
 # they must not be able to point the library paths elsewhere. The caller has
 # already applied its own startup files, so the children skip the user
-# environ file and the user profile (R reads none when the variable names a
-# file that does not exist; R CMD check uses R_ENVIRON_USER='no_such_file' on
-# Windows for the same reason) and drop inherited R_ENVIRON and R_PROFILE
-# overrides, so each R reads its own site files. callr sets all four for the R
-# it starts. On Unix an R started with --vanilla, as R CMD check runs tests,
-# exports them as empty strings, but on Windows they reach every descendant,
-# and callr's profiles empty .Library.site and put the calling R's library
-# first. A project profile that activates renv also changes the library paths.
+# environ file (R reads none when the variable names a file that does not
+# exist; R CMD check uses R_ENVIRON_USER='no_such_file' on Windows for the
+# same reason) and the user's profile, and drop inherited R_ENVIRON and
+# R_PROFILE overrides, so each R reads its own site files. callr sets all four
+# for the R it starts. On Unix an R started with --vanilla, as R CMD check
+# runs tests, exports them as empty strings, but on Windows they reach every
+# descendant, and callr's profiles empty .Library.site and put the calling
+# R's library first. A project profile that activates renv also changes the
+# library paths.
+#
+# The user profile R reads instead puts `lib` first on the library path. A
+# portable R's Rprofile.site puts its own library first, and R reads the user
+# profile after it, in R CMD INSTALL's processes too, so a newer copy in `lib`
+# of a package that comes with R is the one a load test loads, as the app,
+# which also puts the bundled library first, will.
 local_r_env <- function(lib) {
   env <- Sys.getenv()
   env <- stats::setNames(as.character(env), names(env))
+  profile <- tempfile("shinyelectron-profile-", fileext = ".R")
+  writeLines(sprintf(".libPaths(c(%s, .libPaths()))", encodeString(lib, quote = "'")), profile)
   set <- c(
     R_LIBS = lib, R_LIBS_USER = lib, R_LIBS_SITE = lib,
     R_ENVIRON_USER = file.path(tempdir(), "no-user-Renviron"),
-    R_PROFILE_USER = file.path(tempdir(), "no-user-Rprofile")
+    R_PROFILE_USER = profile
   )
   drop <- c("R_ENVIRON", "R_PROFILE", names(set))
   key <- if (.Platform$OS.type == "windows") toupper else identity

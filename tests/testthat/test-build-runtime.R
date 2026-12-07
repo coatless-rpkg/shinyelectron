@@ -406,6 +406,118 @@ test_that("embed_r_runtime falls back to the default repository when repos is NU
   expect_match(r_code, "repos = c('https://cloud.r-project.org')", fixed = TRUE)
 })
 
+# Stub everything embed_r_runtime() does before the package install, with
+# `closure` as each package's dependencies through any path, and return the R
+# code it gives the portable R, for a build host of `host`.
+bundled_install_code <- function(packages, closure, host = "mac",
+                                 repos = "https://cloud.r-project.org") {
+  out <- withr::local_tempdir()
+  lib <- fs::path(out, "runtime", "R", "library")
+  run_rec <- mockery::mock()
+  fns <- list(
+    install_r_portable = function(...) fs::path(out, "cached-r"),
+    copy_dir_contents = function(src, dst) {
+      fs::dir_create(fs::path(dst, "bin"), recurse = TRUE)
+      writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+      invisible(dst)
+    },
+    r_executable = function(...) fs::path(out, "runtime", "R", "bin", "Rscript"),
+    `utils::available.packages` = function(repos) matrix(nrow = 0, ncol = 0),
+    `tools::package_dependencies` = function(packages, db, which, recursive) {
+      stats::setNames(lapply(packages, function(p) closure[[p]] %||% character(0)), packages)
+    },
+    detect_current_platform = function() host,
+    `processx::run` = function(command, args, ...) {
+      run_rec(args = args)
+      for (p in names(closure)) fs::dir_create(fs::path(lib, p), recurse = TRUE)
+      list(status = 0, stdout = "", stderr = "")
+    }
+  )
+  for (name in names(fns)) mockery::stub(embed_r_runtime, name, fns[[name]])
+  embed_r_runtime(
+    output_dir = out, packages = packages, repos = repos,
+    version = "4.6.2", platform = "mac", arch = "arm64", verbose = FALSE
+  )
+  mockery::mock_args(run_rec)[[1]]$args[[2]]
+}
+
+# Run bundled install code in an environment where the repository indexes
+# are `source` and `binary` (lists of Version and NeedsCompilation by
+# package) and install.packages() records its calls as "<type> <packages>".
+run_bundled_install_code <- function(r_code, source, binary) {
+  index <- function(x) {
+    m <- cbind(Package = names(x), Version = vapply(x, `[[`, "", "Version"),
+               NeedsCompilation = vapply(x, `[[`, "", "NeedsCompilation"))
+    rownames(m) <- names(x)
+    m
+  }
+  rec <- new.env()
+  rec$calls <- character(0)
+  env <- new.env(parent = baseenv())
+  env$options <- function(...) invisible()
+  env$.libPaths <- function(...) invisible()
+  env$available.packages <- function(repos, type = "source") {
+    index(if (identical(type, "binary")) binary else source)
+  }
+  env$install.packages <- function(pkgs, ..., type = "default") {
+    rec$calls <- c(rec$calls, paste(type, paste(pkgs, collapse = ",")))
+  }
+  eval(parse(text = r_code), envir = env)
+  rec$calls
+}
+
+pkg_entry <- function(version = "1.0", compiled = FALSE) {
+  list(Version = version, NeedsCompilation = if (compiled) "yes" else "no")
+}
+
+test_that("embed_r_runtime installs each source package after everything it reaches, through any package", {
+  skip_if_not_installed("mockery")
+  # topS -> readyB -> srcOnlyC -> srcOnlyD. In one call R installs srcOnlyD
+  # and topS first, since neither needs another package of the call
+  # directly, and topS then fails its load test.
+  closure <- list(
+    topS = c("readyB", "srcOnlyC", "srcOnlyD"), readyB = c("srcOnlyC", "srcOnlyD"),
+    srcOnlyC = "srcOnlyD", srcOnlyD = character(0)
+  )
+  source <- lapply(closure, function(x) pkg_entry())
+  binary <- list(readyB = pkg_entry(compiled = TRUE))
+
+  calls <- run_bundled_install_code(bundled_install_code("topS", closure), source, binary)
+  expect_equal(calls, c("binary readyB", "both srcOnlyD", "both srcOnlyC", "both topS"))
+
+  # The shape without srcOnlyD.
+  short <- list(topS = c("readyB", "srcOnlyC"), readyB = "srcOnlyC", srcOnlyC = character(0))
+  calls <- run_bundled_install_code(bundled_install_code("topS", short), source[names(short)], binary)
+  expect_equal(calls, c("binary readyB", "both srcOnlyC", "both topS"))
+
+  # An R that only builds from source takes the same order.
+  calls <- run_bundled_install_code(bundled_install_code("topS", closure, host = "linux"), source, list())
+  expect_equal(calls, c("default srcOnlyD", "default srcOnlyC", "default readyB", "default topS"))
+})
+
+test_that("embed_r_runtime installs a newer source of a package without compiled code instead of its older ready-made build", {
+  skip_if_not_installed("mockery")
+  closure <- list(topN = c("pureP", "compC"), pureP = character(0), compC = character(0))
+  source <- list(topN = pkg_entry("1.0", TRUE), pureP = pkg_entry("1.1"), compC = pkg_entry("1.1", TRUE))
+  binary <- list(topN = pkg_entry("1.0", TRUE), pureP = pkg_entry("1.0"), compC = pkg_entry("1.0", TRUE))
+
+  calls <- run_bundled_install_code(bundled_install_code("topN", closure), source, binary)
+  # Only pureP builds without a compiler, so only pureP goes to the source step.
+  expect_equal(calls, c("binary compC,topN", "both pureP"))
+})
+
+test_that("embed_r_runtime gives R repository addresses that hold backslashes intact", {
+  skip_if_not_installed("mockery")
+  repos <- c("file:///C:\\repo\\", "https://example.org/it's")
+  for (host in c("mac", "linux")) {
+    r_code <- bundled_install_code("shiny", list(shiny = character(0)), host = host, repos = repos)
+    tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
+    strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
+                      function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
+    expect_true(all(repos %in% strings), label = host)
+  }
+})
+
 # --- Python runtime embedding ---
 
 test_that("embed_python_runtime targets bundled site-packages and embeds unconditionally", {
