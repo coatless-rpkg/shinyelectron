@@ -643,6 +643,38 @@ test('container', 'Container: a missing host port removes the container', async 
   }
 });
 
+test('container', 'Container: an engine that never says the host port fails the start, and the container is removed', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  be.portTimeoutMs = 1000;
+  const app = makeApp({ mode: 'serve', portHang: true });
+  const t0 = Date.now();
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /Could not determine the container host port/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  assert(Date.now() - t0 < 8000, `failed after ${Date.now() - t0} ms`);
+  const portCall = dockerCalls().find((c) => c.startsWith('port ') && c.includes(' 3838/tcp'));
+  const id = portCall && portCall.split(' ')[1];
+  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), 5000, 'the container to be removed');
+  assertEqual(events[events.length - 1].phase, 'error', 'last status');
+});
+
+test('container', 'Container: a container that stops just before the startup timeout is reported as stopped', async () => {
+  const be = newBackend(Container);
+  // It stops half a second before the timeout, and its log stream stays open
+  // past the timeout, so the timeout comes while the stop is being reported.
+  const app = makeApp({ mode: 'exit', code: 3, delay: 2450, lastChunk: 5000 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 3000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /stopped before the Shiny server was ready \(exit code 3\)/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+});
+
 test('container', 'Container: a container that stops before its server is ready fails the start at once, with its last log lines', async () => {
   const be = newBackend(Container);
   const events = record(be);

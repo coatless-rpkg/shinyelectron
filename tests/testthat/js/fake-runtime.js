@@ -36,7 +36,8 @@
 // its process ends, `waitDelay` ms later: the code it exited with, or 137
 // when it was killed. It records its pid in waiters.log. With waitFails:
 // true, it fails at once. `docker port` records its pid in ports.log when it
-// answers. With noPort: true, it fails for the container; with
+// answers. With noPort: true, it fails for the container; with portHang:
+// true, it never answers; with
 // portAfterStop: <ms>, it answers that the container does not exist that
 // long after the container has ended. With FAKE_DOCKER_START_DELAY: <ms>,
 // `wait`, `logs` and `port` start that much more slowly, as on a busy
@@ -254,6 +255,11 @@ function fakeDocker() {
       if (!container) noSuchContainer(args[1]);
       const mode = readMode(container.appDir);
       if (mode.noPort) process.exit(1);
+      if (mode.portHang) {
+        exitWithHarness();
+        setInterval(() => {}, 1 << 30);
+        return;
+      }
       if (mode.portAfterStop !== undefined) {
         exitWithHarness();
         setInterval(() => {

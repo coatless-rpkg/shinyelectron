@@ -133,6 +133,9 @@ class ContainerBackend extends EventEmitter {
     this.removals = new Map();
     // Bumped by every start() and stop(); see start().
     this.startToken = 0;
+    // How long the engine may take to say which host port it gave the
+    // container before the start fails.
+    this.portTimeoutMs = 30000;
   }
 
   /**
@@ -935,7 +938,9 @@ class ContainerBackend extends EventEmitter {
         // Read the host port Docker assigned (output like "127.0.0.1:54321").
         // Without blocking: the engine can take a while to answer, and the
         // stop watch must be able to report a container that stops meanwhile.
-        execFile(engine, ['port', containerId, `${containerPort}/tcp`], { encoding: 'utf8', env }, (err, portOut, portErr) => {
+        execFile(engine, ['port', containerId, `${containerPort}/tcp`], {
+          encoding: 'utf8', env, timeout: this.portTimeoutMs
+        }, (err, portOut, portErr) => {
           // A container that stopped meanwhile is being reported already.
           if (settled || stoppedEarly) return;
           if (superseded()) {
@@ -966,7 +971,7 @@ class ContainerBackend extends EventEmitter {
           waitForServer(hostPort, {
             timeout: startupTimeout,
             interval: 1000,
-            isCancelled: () => settled || superseded()
+            isCancelled: () => settled || superseded() || stoppedEarly
           })
             .then(() => {
               // A container that stopped as it answered is reported as stopped.
@@ -984,7 +989,9 @@ class ContainerBackend extends EventEmitter {
               settle(resolve, { port: hostPort });
             })
             .catch(() => {
-              if (settled) return;
+              // A container that stopped just before the timeout is being
+              // reported as stopped.
+              if (settled || stoppedEarly) return;
               if (superseded()) {
                 abandon();
                 return;
