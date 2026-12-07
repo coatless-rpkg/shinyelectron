@@ -304,8 +304,6 @@ const libraryInstalls = new Map();
 const LOCK_FILE = '.shinyelectron-install.lock';
 // How often a wait for another install looks at its lock.
 const LOCK_POLL_MS = 1000;
-// The R process id an install records next to its lock; see rInstallCode().
-const PID_FILE = '.shinyelectron-install.r-pid';
 // How often an install touches its lock to show its app process still runs.
 const LOCK_TOUCH_MS = 15 * 1000;
 // A lock not touched for longer than this names an app process that has
@@ -343,6 +341,12 @@ function installLockPath(rscript, libPath) {
   return path.join(os.homedir(), '.shinyelectron', 'install-locks', `${defaultLibraryId(rscript)}.lock`);
 }
 
+// The file in which the R process installing into a library records its
+// process id (see rInstallCode()): the lock's file name, ending in .r-pid.
+function pidPathOf(lockPath) {
+  return lockPath.replace(/\.lock$/, '.r-pid');
+}
+
 /**
  * The file in which the R process installing into a library records its
  * process id, next to the library's lock.
@@ -351,8 +355,7 @@ function installLockPath(rscript, libPath) {
  * @returns {string} Path to the file.
  */
 function installPidPath(rscript, libPath) {
-  if (libPath) return path.join(path.resolve(libPath), PID_FILE);
-  return path.join(os.homedir(), '.shinyelectron', 'install-locks', `${defaultLibraryId(rscript)}.r-pid`);
+  return pidPathOf(installLockPath(rscript, libPath));
 }
 
 // The name under which the lock of an R's default library is kept.
@@ -396,11 +399,10 @@ function processRunning(pid) {
  * while another process writes the lock, so a lock that cannot be read counts
  * as held while it is fresh and as no lock after that.
  * @param {string} lockPath - Path to the lock file.
- * @param {string} pidPath - Path to the file with R's own process id.
  * @returns {{held: boolean, text: ?string, unreadable?: boolean}} The lock's
  *   text, or null when there is no lock or it cannot be read.
  */
-function readLock(lockPath, pidPath) {
+function readLock(lockPath) {
   let modified;
   let text;
   try {
@@ -424,7 +426,7 @@ function readLock(lockPath, pidPath) {
     return { held: age < LOCK_WRITE_MS, text };
   }
   const appRunning = age < LOCK_FRESH_MS && info.pid !== process.pid && processRunning(info.pid);
-  const rRunning = processRunning(info.rPid) || processRunning(readPid(pidPath));
+  const rRunning = processRunning(info.rPid) || processRunning(readPid(pidPathOf(lockPath)));
   return { held: appRunning || rRunning, text };
 }
 
@@ -432,14 +434,14 @@ function readLock(lockPath, pidPath) {
  * Take the lock of a library, waiting while another install holds it. A lock
  * whose install has ended is removed.
  * @param {string} lockPath - Path to the lock file.
- * @param {string} pidPath - Path to the file with R's own process id.
  * @param {object} options
  * @param {function} options.isCancelled - Returns true once the wait should end.
  * @param {function} [options.onWait] - Called once if it has to wait.
  * @param {number} options.pollMs - How often to look at the lock.
  * @returns {Promise<boolean>} False when the wait was cancelled.
  */
-async function takeInstallLock(lockPath, pidPath, { isCancelled, onWait, pollMs }) {
+async function takeInstallLock(lockPath, { isCancelled, onWait, pollMs }) {
+  const pidPath = pidPathOf(lockPath);
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
   let told = false;
   for (;;) {
@@ -457,7 +459,7 @@ async function takeInstallLock(lockPath, pidPath, { isCancelled, onWait, pollMs 
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }
-    const { held, text, unreadable } = readLock(lockPath, pidPath);
+    const { held, text, unreadable } = readLock(lockPath);
     if (!held) {
       // Remove it only if it is still the lock that was read, not a new one
       // another process has just taken. A lock that cannot be read counts as
@@ -510,12 +512,11 @@ function ownsLock(lockPath) {
  * Remove the lock of a library, and the R process id next to it, if this
  * process holds it.
  * @param {string} lockPath - Path to the lock file.
- * @param {string} pidPath - Path to the file with R's own process id.
  */
-function releaseInstallLock(lockPath, pidPath) {
+function releaseInstallLock(lockPath) {
   try {
     if (JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid) {
-      fs.rmSync(pidPath, { force: true });
+      fs.rmSync(pidPathOf(lockPath), { force: true });
       fs.rmSync(lockPath, { force: true });
     }
   } catch { /* no lock, or not ours */ }
@@ -538,12 +539,11 @@ function releaseInstallLock(lockPath, pidPath) {
 async function waitForInstall(rscript, libPath, { isCancelled = () => false, onWait, pollMs = LOCK_POLL_MS } = {}) {
   const key = libraryKey(rscript, libPath);
   const lockPath = installLockPath(rscript, libPath);
-  const pidPath = installPidPath(rscript, libPath);
   let waited = false;
   for (;;) {
     if (isCancelled()) return waited;
     const queued = libraryInstalls.get(key);
-    if (!queued && !readLock(lockPath, pidPath).held) return waited;
+    if (!queued && !readLock(lockPath).held) return waited;
     if (!waited) {
       waited = true;
       if (onWait) onWait();
@@ -602,12 +602,11 @@ function installR(packages, repos, rscript, libPath, onProgress,
 // The install under the library's lock; see installR().
 async function installLocked(packages, repos, rscript, libPath, onProgress, { isCancelled, onWait, pollMs, touchMs }) {
   const lockPath = installLockPath(rscript, libPath);
-  const pidPath = installPidPath(rscript, libPath);
   const folder = libPath ? path.resolve(libPath) : path.dirname(lockPath);
   removeLeftOverCode();
   try {
     if (libPath) fs.mkdirSync(libPath, { recursive: true });
-    if (!(await takeInstallLock(lockPath, pidPath, { isCancelled, onWait, pollMs }))) return STOPPED;
+    if (!(await takeInstallLock(lockPath, { isCancelled, onWait, pollMs }))) return STOPPED;
   } catch (err) {
     return { success: false, error: folderFailure(packages, folder, err) };
   }
@@ -644,10 +643,20 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
         console.warn(`Could not update the install lock ${lockPath}: ${err.message}`);
       }
     };
-    return await installEach(packages, repos, rscript, libPath, onProgress, isCancelled, started, pidPath);
+    // The packages one by one.
+    const pidFile = pidPathOf(lockPath);
+    const total = packages.length;
+    for (let i = 0; i < total; i++) {
+      if (isCancelled()) return STOPPED;
+      const pkg = packages[i];
+      if (onProgress) onProgress(pkg, i, total);
+      const { err, stdout, stderr } = await runInstall(rscript, rInstallCode(pkg, repos, libPath, { pidFile }), started);
+      if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
+    }
+    return { success: true };
   } finally {
     clearInterval(touch);
-    releaseInstallLock(lockPath, pidPath);
+    releaseInstallLock(lockPath);
   }
 }
 
@@ -659,19 +668,6 @@ function folderFailure(packages, folder, err) {
     return `Could not install ${names}: this app cannot write to the folder ${folder}.`;
   }
   return `Could not install ${names} into the folder ${folder}: ${err.message}`;
-}
-
-// The packages one by one; see installR().
-async function installEach(packages, repos, rscript, libPath, onProgress, isCancelled, started, pidFile) {
-  const total = packages.length;
-  for (let i = 0; i < total; i++) {
-    if (isCancelled()) return STOPPED;
-    const pkg = packages[i];
-    if (onProgress) onProgress(pkg, i, total);
-    const { err, stdout, stderr } = await runInstall(rscript, rInstallCode(pkg, repos, libPath, { pidFile }), started);
-    if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
-  }
-  return { success: true };
 }
 
 // The install code files runInstall() writes, named after the app process.
