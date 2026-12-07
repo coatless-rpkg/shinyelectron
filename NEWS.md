@@ -108,6 +108,10 @@
   error screen, starting with what went wrong, instead of staying on the
   progress screen.
 
+* A `container` app whose image cannot be pulled now says what the registry
+  answered, such as `pull access denied`, instead of only the command that
+  failed.
+
 * A `container` app's image now fails to build when a package does not
   install, naming the package, instead of the app failing to start from it.
 

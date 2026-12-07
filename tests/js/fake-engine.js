@@ -11,7 +11,9 @@
 //   image        there once the image has been built or pulled; holds the
 //                label the build gave it, or `<no value>`
 //   build-fails  while there, a build fails; holds JSON { stdout, stderr },
-//                what the build prints
+//                what the build prints. With splitAt: <n>, it prints stderr
+//                in two writes 300 ms apart, the first ending after byte n,
+//                as a pipe can deliver a character cut in two
 //   label-fails  while there, reading the label fails as when the engine
 //                does not answer, while `image inspect` alone still works
 //   pull-fails   while there, a pull fails as when the registry refuses it
@@ -50,7 +52,14 @@ if (state) {
       if (fs.existsSync(file('build-fails'))) {
         const printed = JSON.parse(fs.readFileSync(file('build-fails'), 'utf8'));
         say(1, printed.stdout);
-        say(2, printed.stderr);
+        if (printed.splitAt) {
+          const bytes = Buffer.from(printed.stderr);
+          fs.writeSync(2, bytes.subarray(0, printed.splitAt));
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+          fs.writeSync(2, bytes.subarray(printed.splitAt));
+        } else {
+          say(2, printed.stderr);
+        }
         status = 1;
       } else {
         const label = args[args.indexOf('--label') + 1];

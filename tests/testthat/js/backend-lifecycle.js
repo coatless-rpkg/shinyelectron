@@ -834,6 +834,42 @@ test('container', 'Container: a line rewritten with carriage returns, or one tha
   await within(be.stop(), 10000, 'stop() to resolve');
 });
 
+test('container', 'Container: a character the log delivers in two pieces reaches the app log whole', async () => {
+  const be = newBackend(Container);
+  const output = [];
+  be.on('output', (line) => output.push(line));
+  const app = makeApp({ mode: 'serve', splitSay: 'Größe: 5 µm\n' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  await waitFor(() => output.some((line) => /^Gr/.test(line)), 10000, 'the line to arrive');
+  assertEqual(output.filter((line) => /^Gr/.test(line)), ['Größe: 5 µm'], 'the line');
+  await within(be.stop(), 10000, 'stop() to resolve');
+});
+
+test('container', 'Container: a container that stops before its server is ready shows each line a progress meter rewrote as a line of its own', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const app = makeApp({
+    mode: 'exit', code: 1, delay: 300,
+    sayRaw: 'Downloading 10%\rDownloading 55%\rDownloading 100%\r\nError: no space left on device\n'
+  });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  const detail = events[events.length - 1].detail;
+  for (const [label, text] of [['message', res.error.message], ['Show details', detail.stderr]]) {
+    assert(!/\r/.test(text), `${label} holds a carriage return: ${JSON.stringify(text)}`);
+    assert(/^Downloading 55%$/m.test(text) && /^Error: no space left on device$/m.test(text),
+      `${label}: ${JSON.stringify(text)}`);
+  }
+});
+
 test('container', 'Container: stopping a ready container reports no crash and stops following it', async () => {
   const be = newBackend(Container);
   const events = record(be);

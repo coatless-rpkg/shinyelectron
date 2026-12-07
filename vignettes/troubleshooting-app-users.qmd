@@ -58,7 +58,7 @@ A container app builds its image the first time it opens and after an update tha
   Building usually needs the internet, to download the base image and the app's packages. **What to try:** Connect to the internet, check that Docker or Podman is running and has free disk space, then click Retry. If it fails again, send the whole message and Show details to the developer.
 
 - `The container image could not be pulled.`\
-  Docker or Podman could not download the image. **What to try:** Connect to the internet and click Retry. On a work network, ask your IT team or the developer.
+  Docker or Podman could not download the image. The lines after the message say what the image's registry answered. **What to try:** Connect to the internet and click Retry. On a work network, ask your IT team or the developer. If the registry answered `pull access denied` or `not found`, the image needs a sign-in or does not exist: send the message to the developer.
 
 - `The container image could not be found, and the app has no Dockerfile to build it from.`\
   The app was installed without the files to build its image. **What to try:** Send the message to the developer.

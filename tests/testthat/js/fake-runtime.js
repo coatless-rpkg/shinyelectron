@@ -8,8 +8,11 @@
 //   signal die by `signal` (default SIGKILL) after `delay` ms, never listening
 //   exit   exit with `code` (default 0) after `delay` ms, never listening
 // With say: <n>, it first prints n lines, "app line 1" and on, on stderr.
-// With sayRaw: <text>, a serving app prints that text as it is, on stderr,
-// once it listens.
+// With sayRaw: <text>, it prints that text as it is, on stderr: a serving app
+// once it listens, an app that exits or dies at once. With splitSay: <text>,
+// a serving app prints that text once it listens, in two writes 300 ms
+// apart, cut inside its first character that takes more than one byte; a
+// container does so only once the backend watches it, as described below.
 // With crashAfter: <ms>, a serving app prints two lines of an R error on
 // stderr that long after it listens and exits with `code` (default 1).
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
@@ -136,6 +139,7 @@ function runApp(appDir, port, watch = null) {
   }
 
   if (mode.mode === 'signal' || mode.mode === 'exit') {
+    if (mode.sayRaw) process.stderr.write(mode.sayRaw);
     whenWatched(watch, mode, () => setTimeout(() => {
       appendLine(path.join(appDir, 'fake-died.log'), String(Date.now()));
       if (mode.mode === 'signal') process.kill(process.pid, mode.signal || 'SIGKILL');
@@ -160,6 +164,15 @@ function runApp(appDir, port, watch = null) {
   server.listen(port, '127.0.0.1', () => {
     process.stderr.write(`Listening on http://127.0.0.1:${port}\n`);
     if (mode.sayRaw) process.stderr.write(mode.sayRaw);
+    if (mode.splitSay) {
+      whenWatched(watch, mode, () => {
+        const bytes = Buffer.from(mode.splitSay);
+        const cut = [...mode.splitSay].findIndex((ch) => Buffer.byteLength(ch) > 1);
+        const at = Buffer.byteLength([...mode.splitSay].slice(0, cut).join('')) + 1;
+        fs.writeSync(2, bytes.subarray(0, at));
+        setTimeout(() => fs.writeSync(2, bytes.subarray(at)), 300);
+      });
+    }
     if (!mode.crashAfter) return;
     whenWatched(watch, mode, () => setTimeout(() => {
       process.stderr.write('Error in server(): crashed after ready\nExecution halted\n');
@@ -311,12 +324,14 @@ function fakeDocker() {
       if (!container) noSuchContainer(id);
       process.stdout.write('fake container log line\n');
       process.stderr.write('fake container error line\n');
-      // What the container printed from `from` on; returns where it ends.
+      // What the container printed from byte `from` on, as it is, so a
+      // character the container wrote in two pieces arrives in two pieces;
+      // returns where it ends.
       const printFrom = (from) => {
-        let text = '';
-        try { text = fs.readFileSync(outFile(id), 'utf8'); } catch { /* printed nothing */ }
-        if (text.length > from) process.stderr.write(text.slice(from));
-        return Math.max(from, text.length);
+        let bytes = Buffer.alloc(0);
+        try { bytes = fs.readFileSync(outFile(id)); } catch { /* printed nothing */ }
+        if (bytes.length > from) process.stderr.write(bytes.subarray(from));
+        return Math.max(from, bytes.length);
       };
       let printedTo = printFrom(0);
       if (args[1] !== '-f') return;

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const backend = require('../../inst/electron/backends/container');
 
-const { localImageName, dockerfilesHash, needsRebuild, DOCKERFILE_LABEL } = backend;
+const { localImageName, dockerfilesHash, needsRebuild, DOCKERFILE_LABEL, lastLines, screenMessage } = backend;
 
 test('localImageName gives each app its own image', () => {
   assert.strictEqual(localImageName('seq-tool', 'r-shiny', '4.6.2'), 'shinyelectron/seq-tool:4.6.2');
@@ -96,9 +96,10 @@ function fakeEngine(t) {
     app, dockerfiles, dockerfile, entrypoint, calls,
     builds: () => calls().filter((line) => line.startsWith('build ')),
     pulls: () => calls().filter((line) => line.startsWith('pull ')),
-    // Each build fails, printing `stdout` and `stderr`.
-    failBuilds: ({ stdout = '', stderr = '' } = {}) =>
-      fs.writeFileSync(path.join(state, 'build-fails'), JSON.stringify({ stdout, stderr })),
+    // Each build fails, printing `stdout` and `stderr`, the latter in two
+    // pieces when `splitAt` is given (see fake-engine.js).
+    failBuilds: ({ stdout = '', stderr = '', splitAt } = {}) =>
+      fs.writeFileSync(path.join(state, 'build-fails'), JSON.stringify({ stdout, stderr, splitAt })),
     // An image of this name, with this label, as if built or pulled before.
     hasImage: (label) => fs.writeFileSync(path.join(state, 'image'), label),
     failLabelReads: () => fs.writeFileSync(path.join(state, 'label-fails'), ''),
@@ -220,6 +221,41 @@ test('a failed build names the last lines of its output and of its error output'
   assert.match(message, /step output line 200/);
   assert.doesNotMatch(message, /step output line 1\n/);
   assert.ok(message.split('\n').length < 80, message);
+});
+
+test('a failed build keeps a character its output delivered in two pieces', async (t) => {
+  // The engine's error output reaches the app in chunks, and a chunk can end
+  // inside a character that takes more than one byte.
+  const { app, failBuilds } = fakeEngine(t);
+  const before = 'Paket nicht installiert: Gr';
+  failBuilds({ stderr: `${before}öße\n`, splitAt: Buffer.byteLength(before) + 1 });
+  let message = '';
+  await assert.rejects(app.ensureImage(IMAGE, {}), (err) => {
+    message = err.message;
+    return true;
+  });
+  assert.match(message, /Paket nicht installiert: Größe/);
+  assert.doesNotMatch(message, /�/);
+});
+
+test('a failed pull keeps what the registry said', async (t) => {
+  const { app, failPulls } = fakeEngine(t);
+  failPulls();
+  await rejectsWith(app.ensureImage('me/img:1', { container_image: 'me/img' }),
+    /^The container image could not be pulled\.\n[\s\S]*pull access denied for me\/img:1/);
+  await rejectsWith(app.ensureImage('me/img:1', { container_image: 'me/img', pull_on_start: false }),
+    /^The container image could not be pulled\.\n[\s\S]*pull access denied for me\/img:1/);
+});
+
+test('lastLines and screenMessage end a line at a carriage return too', () => {
+  // A progress meter rewrites its line with a carriage return alone.
+  const output = 'Downloading 10%\rDownloading 55%\rDownloading 100%\r\nInstalled\n';
+  assert.strictEqual(lastLines(output), 'Downloading 10%\nDownloading 55%\nDownloading 100%\nInstalled');
+  assert.strictEqual(lastLines(output, 2), 'Downloading 100%\nInstalled');
+  assert.strictEqual(
+    screenMessage(`The container image could not be built.\r${output}`),
+    'The container image could not be built.\n\nDownloading 10%\nDownloading 55%\nDownloading 100%\nInstalled'
+  );
 });
 
 test('ensureImage builds without a warning when there is no such image', async (t) => {

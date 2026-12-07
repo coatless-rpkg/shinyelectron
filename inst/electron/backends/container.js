@@ -97,23 +97,55 @@ function saysNotFound(text) {
   return /no such (image|container|object)|image not known|container not known/i.test(text || '');
 }
 
+// A line ends at a line feed, a carriage return and line feed, or a
+// carriage return alone, as a progress meter prints when it rewrites its
+// line.
+const LINE_END = /\r\n|\r|\n/;
+
+/**
+ * The error screen's message for an error whose first line says in plain
+ * words what went wrong: that line, then the last lines of the rest. Show
+ * details holds all of it.
+ * @param {string} text - The error's message.
+ * @returns {string} The message to show.
+ */
+function screenMessage(text) {
+  const [first, ...rest] = String(text || '').split(LINE_END);
+  const tail = lastLines(rest.join('\n'), SCREEN_LINES);
+  return tail ? `${first}\n\n${tail}` : first;
+}
+
 /**
  * The last lines of some output that are not blank.
  * @param {string} text - The output.
  * @param {number} [count] - How many lines.
  * @returns {string} The lines, joined.
  */
-// The error screen's message for an error whose first line says in plain
-// words what went wrong: that line, then the last lines of the rest. Show
-// details holds all of it.
-function screenMessage(text) {
-  const [first, ...rest] = String(text || '').split(/\r?\n/);
-  const tail = lastLines(rest.join('\n'), SCREEN_LINES);
-  return tail ? `${first}\n\n${tail}` : first;
+function lastLines(text, count = TAIL_LINES) {
+  return String(text || '').split(LINE_END).filter((line) => line.trim()).slice(-count).join('\n');
 }
 
-function lastLines(text, count = TAIL_LINES) {
-  return String(text || '').split(/\r?\n/).filter((line) => line.trim()).slice(-count).join('\n');
+/**
+ * Pull an image, keeping what the engine prints, so that a failed pull can
+ * say what the registry answered.
+ * @param {string} engine - The container engine.
+ * @param {string} image - Image reference.
+ * @param {string} arch - The platform, such as linux/arm64.
+ * @param {object} env - Environment with the engine host set.
+ * @throws {Error} With the last lines of the engine's output when the pull
+ *   fails.
+ */
+function pullImage(engine, image, arch, env) {
+  try {
+    const out = execFileSync(engine, ['pull', '--platform', arch, image], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, timeout: 600000, maxBuffer: 16 * 1024 * 1024
+    });
+    if (out.trim()) logDebug(`[docker pull] ${out.trim()}`);
+  } catch (err) {
+    const said = lastLines(`${err.stdout || ''}\n${err.stderr || ''}`, SCREEN_LINES);
+    const late = err.code === 'ETIMEDOUT' ? 'The pull did not finish within 10 minutes.' : '';
+    throw new Error([late, said].filter(Boolean).join('\n') || err.message);
+  }
 }
 
 class ContainerBackend extends EventEmitter {
@@ -374,8 +406,7 @@ class ContainerBackend extends EventEmitter {
         percent: -1
       });
       try {
-        execFileSync(this.containerEngine, ['pull', '--platform', arch, image],
-          { stdio: 'inherit', env, timeout: 600000 });
+        pullImage(this.containerEngine, image, arch, env);
         return null;
       } catch (err) {
         // Pull failed (offline?); fall back to a local copy if one exists.
@@ -465,19 +496,22 @@ class ContainerBackend extends EventEmitter {
         // everything on stderr; Podman and Docker's older builder print each
         // step's output, such as the packages that did not install, on stdout.
         const printed = { stdout: '', stderr: '' };
-        const follow = (stream, name) => stream.on('data', (data) => {
-          const text = data.toString();
-          printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
-          const line = text.trim();
-          if (line) {
-            logDebug(`[docker build] ${line}`);
-            if (isSuperseded()) return;
-            this.emit('status', {
-              phase: 'downloading_runtime',
-              message: line.substring(0, 100)
-            });
-          }
-        });
+        const follow = (stream, name) => {
+          // Decode the stream as a whole: a chunk can end inside a character.
+          stream.setEncoding('utf8');
+          stream.on('data', (text) => {
+            printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
+            const line = text.trim();
+            if (line) {
+              logDebug(`[docker build] ${line}`);
+              if (isSuperseded()) return;
+              this.emit('status', {
+                phase: 'downloading_runtime',
+                message: line.substring(0, 100)
+              });
+            }
+          });
+        };
         follow(buildProc.stdout, 'stdout');
         follow(buildProc.stderr, 'stderr');
         buildProc.on('close', (code) => {
@@ -523,10 +557,7 @@ class ContainerBackend extends EventEmitter {
 
       const arch = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
       try {
-        execFileSync(
-          this.containerEngine, ['pull', '--platform', arch, image],
-          { stdio: 'inherit', env, timeout: 600000 }
-        );
+        pullImage(this.containerEngine, image, arch, env);
       } catch (err) {
         throw new Error(
           `The container image could not be pulled.\n\n` +
@@ -729,7 +760,7 @@ class ContainerBackend extends EventEmitter {
       };
       // What the container printed, leaving out what the engine said about a
       // container it has removed.
-      const printedLog = () => printed.split(/\r?\n/).filter((line) => !saysNotFound(line)).join('\n').trim();
+      const printedLog = () => printed.split(LINE_END).filter((line) => !saysNotFound(line)).join('\n').trim();
       // The container's log as the engine keeps it, or '' once it is gone.
       const engineLog = () => {
         try {
@@ -877,14 +908,13 @@ class ContainerBackend extends EventEmitter {
         const output = (line) => {
           if (line.trim() && !saysNotFound(line) && current()) this.emit('output', line);
         };
-        const follow = (name) => (data) => {
+        const follow = (name) => (text) => {
           try {
-            const text = data.toString();
             printed = (printed + text).slice(-TAIL_BYTES);
             // A carriage return ends a line too, as a progress meter that
             // rewrites its line prints one. A line that is too long, or
             // never ends, goes in pieces.
-            const lines = (pending[name] + text).split(/\r\n|\r|\n/);
+            const lines = (pending[name] + text).split(LINE_END);
             pending[name] = lines.pop();
             for (const line of lines) {
               for (let at = 0; at < line.length; at += LINE_CHARS) output(line.slice(at, at + LINE_CHARS));
@@ -905,6 +935,9 @@ class ContainerBackend extends EventEmitter {
             }
           } catch { /* ignore write errors after shutdown */ }
         };
+        // Decode each stream as a whole: a chunk can end inside a character.
+        logProc.stdout.setEncoding('utf8');
+        logProc.stderr.setEncoding('utf8');
         logProc.stdout.on('data', follow('stdout'));
         logProc.stderr.on('data', follow('stderr'));
         logProc.on('close', () => {
@@ -1181,4 +1214,4 @@ class ContainerBackend extends EventEmitter {
 }
 
 module.exports = new ContainerBackend();
-Object.assign(module.exports, { DOCKERFILE_LABEL, localImageName, dockerfilesHash, needsRebuild });
+Object.assign(module.exports, { DOCKERFILE_LABEL, localImageName, dockerfilesHash, needsRebuild, lastLines, screenMessage });
