@@ -620,6 +620,17 @@ test('installR installs into a library whose path holds a backslash', needsBacks
   assert.ok(fs.existsSync(path.join(lib, 'pkgb', 'DESCRIPTION')));
 });
 
+test('installR lets the R process of each package reuse the repository indexes an earlier one read', needsR, async (t) => {
+  const repo = await localRepo(t);
+  const lib = path.join(repo.dir, 'lib');
+  assert.deepStrictEqual(await installR(['pkga', 'pkgb'], [repo.url], 'Rscript', lib, null), { success: true });
+  // Two R processes, one per package, and one download of the index.
+  const index = repo.requests.filter((url) => url === '/src/contrib/PACKAGES');
+  assert.strictEqual(index.length, 1, repo.requests.join('\n'));
+  // The folder that held the indexes between them is gone.
+  assert.deepStrictEqual(fs.readdirSync(os.tmpdir()), []);
+});
+
 // Stand in for Rscript in installR(): each install call is recorded, and
 // waits until the test finishes it, or finishes on its own once `auto` is set.
 // The R process it stands for has the process id `pid`, when set.
@@ -1116,6 +1127,19 @@ test('installR ends the install when its code file cannot be removed, as when R 
   assert.match(result.error, /^The install of a did not finish within 30 minutes/);
   assert.strictEqual(kept.length, 1);
   assert.ok(!fs.existsSync(installLockPath('Rscript', lib)));
+});
+
+test('installR installs without sharing the repository indexes when it cannot make a folder for them', async (t) => {
+  const stub = stubInstalls(t);
+  stub.auto = true;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-noindex-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  t.mock.method(fs, 'mkdtempSync', () => {
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+  });
+  assert.deepStrictEqual(await installR(['a', 'b'], repos, 'Rscript', lib, null), { success: true });
+  assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a', 'b']);
+  assert.ok(stub.calls.every((c) => !c.code.includes('repos_')), stub.calls[0].code);
 });
 
 test('installR leaves alone a lock another process took after this one lost it', async (t) => {

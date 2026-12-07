@@ -214,14 +214,22 @@ function rString(value) {
  * runs R as a separate process, which keeps installing when the app quits and
  * Rscript.exe is stopped, so the id Node knows is not enough to tell whether
  * an install is still running (see readLock()).
+ *
+ * With `indexDir`, R shares the repository indexes it reads through that
+ * folder: R keeps each index it downloads in its temporary folder and reads
+ * it from there for an hour, so the code first copies the indexes in the
+ * folder there, with their dates, and copies those it has back once it has
+ * read them all. The R process of the next package then downloads none of
+ * them again. A copy that fails only means downloading again.
  * @param {string} pkg - Package name.
  * @param {string[]} repos - Repository URLs.
  * @param {string|null} libPath - Target library path (null = R default).
  * @param {object} [options]
  * @param {string} [options.pidFile] - File for R's process id.
+ * @param {string} [options.indexDir] - Folder for the repository indexes.
  * @returns {string} R code.
  */
-function rInstallCode(pkg, repos, libPath, { pidFile } = {}) {
+function rInstallCode(pkg, repos, libPath, { pidFile, indexDir } = {}) {
   // Sanitize before interpolating into R code
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
   const p = `"${safePkg}"`;
@@ -232,6 +240,11 @@ function rInstallCode(pkg, repos, libPath, { pidFile } = {}) {
   const install = (pkgs, type) =>
     `install.packages(${pkgs}, repos = r${type ? `, type = "${type}"` : ''}, quiet = TRUE, ` +
     `dependencies = FALSE${libArg})`;
+  // Copy the repository indexes R keeps, named repos_*.rds, between its
+  // temporary folder and `indexDir`, keeping their dates.
+  const copyIndexes = (from, to, overwrite) =>
+    `try(invisible(file.copy(list.files(${from}, "^repos_.*[.]rds$", full.names = TRUE), ${to}, ` +
+    `overwrite = ${overwrite}, copy.date = TRUE)), silent = TRUE)`;
   return [
     ...(pidFile ? [`try(writeLines(as.character(Sys.getpid()), ${rString(pidFile)}))`] : []),
     ...(lib
@@ -246,6 +259,7 @@ function rInstallCode(pkg, repos, libPath, { pidFile } = {}) {
           'Sys.setenv(R_PROFILE_USER = prof)'
         ]
       : []),
+    ...(indexDir ? [copyIndexes(rString(indexDir), 'tempdir()', 'FALSE')] : []),
     `r <- c(${repoStr})`,
     `libs <- ${lib ? `c(${lib}, .libPaths())` : '.libPaths()'}`,
     'have <- function() rownames(installed.packages(lib.loc = libs))',
@@ -279,6 +293,7 @@ function rInstallCode(pkg, repos, libPath, { pidFile } = {}) {
       `if (length(ready) > 0) ${install('ready', 'binary')}; ` +
       `for (q in setdiff(todo, ready)) ${install('q', 'both')} ` +
       `} else for (q in todo) ${install('q')}`,
+    ...(indexDir ? [copyIndexes('tempdir()', rString(indexDir), 'TRUE')] : []),
     `ok <- tryCatch({ loadNamespace(${p}, lib.loc = libs); TRUE }, ` +
       'error = function(e) { message("Error: ", conditionMessage(e)); FALSE })',
     `gone <- setdiff(need, have()); if (!(${p} %in% rownames(installed.packages(${checkLib})))) gone <- union(${p}, gone)`,
@@ -600,6 +615,7 @@ function installR(packages, repos, rscript, libPath, onProgress,
 async function installLocked(packages, repos, rscript, libPath, onProgress, { isCancelled, onWait, pollMs, touchMs }) {
   const lockPath = installLockPath(rscript, libPath);
   const folder = libPath ? path.resolve(libPath) : path.dirname(lockPath);
+  let indexDir = null;
   removeLeftOverCode();
   try {
     if (libPath) fs.mkdirSync(libPath, { recursive: true });
@@ -640,6 +656,14 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
         console.warn(`Could not update the install lock ${lockPath}: ${err.message}`);
       }
     };
+    // The R processes of the packages share the repository indexes they
+    // read through a folder of their own (see rInstallCode()). Without one,
+    // each downloads them again.
+    try {
+      indexDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-index-'));
+    } catch (err) {
+      logDebug(`Could not make a folder for the repository indexes: ${err.message}`);
+    }
     // The packages one by one.
     const pidFile = pidPathOf(lockPath);
     const total = packages.length;
@@ -647,13 +671,21 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
       if (isCancelled()) return STOPPED;
       const pkg = packages[i];
       if (onProgress) onProgress(pkg, i, total);
-      const { err, stdout, stderr } = await runInstall(rscript, rInstallCode(pkg, repos, libPath, { pidFile }), started);
+      const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir });
+      const { err, stdout, stderr } = await runInstall(rscript, code, started);
       if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
     }
     return { success: true };
   } finally {
     clearInterval(touch);
     releaseInstallLock(lockPath);
+    if (indexDir) {
+      try {
+        fs.rmSync(indexDir, { recursive: true, force: true });
+      } catch (err) {
+        logDebug(`Could not remove the folder of the repository indexes ${indexDir}: ${err.message}`);
+      }
+    }
   }
 }
 
