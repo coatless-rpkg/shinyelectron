@@ -98,6 +98,13 @@
 * `bundled` builds now work in a folder whose path holds a `'`, as in
   `C:/Users/O'Brien`.
 
+* `bundled` builds now install local R packages from a folder whose path
+  holds a `\`.
+
+* `export()` no longer warns "cannot open URL" when Posit Package Manager
+  cannot be reached, or does not know a package, while it looks up the Linux
+  system libraries that an R app's packages need.
+
 * `container` apps without `container.image` now build an image of their own,
   named after the app's slug, instead of sharing `shinyelectron/r-shiny` or
   `shinyelectron/py-shiny` with every app on the same R or Python version.
@@ -145,6 +152,9 @@
 
 * `export()` now warns when a suite's Python container apps list one package
   with different requirements.
+
+* `export()` now also stops when two apps of a `bundled` Python suite that
+  share a name pin one package to different versions.
 
 * The shinylive error for app packages that are not installed now also says
   that Bioconductor packages install with `BiocManager::install()`.
