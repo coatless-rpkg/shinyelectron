@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { checkManifestSchema, logDebug } = require('./utils');
+const { checkManifestSchema, logDebug, lastLines, delay } = require('./utils');
 
 /**
  * Read the dependencies manifest from the app directory.
@@ -146,16 +146,6 @@ print(json.dumps(missing))
     console.warn('Failed to check Python packages:', err.message);
     return packages;
   }
-}
-
-/**
- * The last lines of a command's output, for an error message.
- * @param {string} text - The output.
- * @param {number} n - How many lines to keep.
- * @returns {string} The last n non-empty lines.
- */
-function lastLines(text, n) {
-  return String(text || '').split(/\r?\n/).filter(l => l.trim() !== '').slice(-n).join('\n');
 }
 
 /**
@@ -329,8 +319,6 @@ const LOCK_LEFT_OVER_MS = INSTALL_TIMEOUT_MS + 60 * 1000;
 const LOCK_WRITE_MS = 10 * 1000;
 
 const STOPPED = { success: false, cancelled: true, error: 'The package install was stopped.' };
-
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The key under which installR() queues the installs into one library.

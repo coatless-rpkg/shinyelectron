@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
-const { logDebug, formatSeconds } = require('./utils');
+const { logDebug, formatSeconds, delay } = require('./utils');
 
 // A download that receives no data for this long has stalled.
 const STALL_MS = 60 * 1000;
@@ -232,7 +232,7 @@ async function downloadRuntime(manifest, onProgress, { stallMs = STALL_MS, retry
       if (onProgress) {
         onProgress(`${err.message}. Trying again (attempt ${attempt + 1} of ${DOWNLOAD_ATTEMPTS})...`, -1);
       }
-      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      await delay(retryDelayMs);
     }
   }
 

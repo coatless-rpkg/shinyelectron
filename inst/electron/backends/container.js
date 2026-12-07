@@ -6,7 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
-  waitForServer, startupTimeoutMs, formatSeconds, startSupersededError, logDebug
+  waitForServer, startupTimeoutMs, formatSeconds, startSupersededError, logDebug,
+  LINE_END, lastLines, onText
 } = require('./utils');
 const { containerStatsArgs, parseContainerStats } = require('./resource-usage');
 
@@ -97,11 +98,6 @@ function saysNotFound(text) {
   return /no such (image|container|object)|image not known|container not known/i.test(text || '');
 }
 
-// A line ends at a line feed, a carriage return and line feed, or a
-// carriage return alone, as a progress meter prints when it rewrites its
-// line.
-const LINE_END = /\r\n|\r|\n/;
-
 /**
  * The error screen's message for an error whose first line says in plain
  * words what went wrong: that line, then the last lines of the rest. Show
@@ -113,16 +109,6 @@ function screenMessage(text) {
   const [first, ...rest] = String(text || '').split(LINE_END);
   const tail = lastLines(rest.join('\n'), SCREEN_LINES);
   return tail ? `${first}\n\n${tail}` : first;
-}
-
-/**
- * The last lines of some output that are not blank.
- * @param {string} text - The output.
- * @param {number} [count] - How many lines.
- * @returns {string} The lines, joined.
- */
-function lastLines(text, count = TAIL_LINES) {
-  return String(text || '').split(LINE_END).filter((line) => line.trim()).slice(-count).join('\n');
 }
 
 /**
@@ -496,22 +482,18 @@ class ContainerBackend extends EventEmitter {
         // everything on stderr; Podman and Docker's older builder print each
         // step's output, such as the packages that did not install, on stdout.
         const printed = { stdout: '', stderr: '' };
-        const follow = (stream, name) => {
-          // Decode the stream as a whole: a chunk can end inside a character.
-          stream.setEncoding('utf8');
-          stream.on('data', (text) => {
-            printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
-            const line = text.trim();
-            if (line) {
-              logDebug(`[docker build] ${line}`);
-              if (isSuperseded()) return;
-              this.emit('status', {
-                phase: 'downloading_runtime',
-                message: line.substring(0, 100)
-              });
-            }
-          });
-        };
+        const follow = (stream, name) => onText(stream, (text) => {
+          printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
+          const line = text.trim();
+          if (line) {
+            logDebug(`[docker build] ${line}`);
+            if (isSuperseded()) return;
+            this.emit('status', {
+              phase: 'downloading_runtime',
+              message: line.substring(0, 100)
+            });
+          }
+        });
         follow(buildProc.stdout, 'stdout');
         follow(buildProc.stderr, 'stderr');
         buildProc.on('close', (code) => {
@@ -519,8 +501,8 @@ class ContainerBackend extends EventEmitter {
             logDebug(`Built image: ${image}`);
             resolve();
           } else {
-            const output = lastLines(printed.stdout);
-            const errors = lastLines(printed.stderr);
+            const output = lastLines(printed.stdout, TAIL_LINES);
+            const errors = lastLines(printed.stderr, TAIL_LINES);
             reject(new Error(
               `The container image could not be built.\n\n` +
               `Image: ${image}\n` +
@@ -866,11 +848,8 @@ class ContainerBackend extends EventEmitter {
       let stdout = '';
       let stderr = '';
 
-      // Decode each stream as a whole: a chunk can end inside a character.
-      proc.stdout.setEncoding('utf8');
-      proc.stderr.setEncoding('utf8');
-      proc.stdout.on('data', (text) => { stdout += text; });
-      proc.stderr.on('data', (text) => { stderr += text; });
+      onText(proc.stdout, (text) => { stdout += text; });
+      onText(proc.stderr, (text) => { stderr += text; });
 
       proc.on('close', (code) => {
         if (code !== 0) {
@@ -938,11 +917,8 @@ class ContainerBackend extends EventEmitter {
             }
           } catch { /* ignore write errors after shutdown */ }
         };
-        // Decode each stream as a whole: a chunk can end inside a character.
-        logProc.stdout.setEncoding('utf8');
-        logProc.stderr.setEncoding('utf8');
-        logProc.stdout.on('data', follow('stdout'));
-        logProc.stderr.on('data', follow('stderr'));
+        onText(logProc.stdout, follow('stdout'));
+        onText(logProc.stderr, follow('stderr'));
         logProc.on('close', () => {
           logClosed = true;
           output(pending.stdout);
@@ -957,10 +933,8 @@ class ContainerBackend extends EventEmitter {
         waitProc = spawn(engine, ['wait', containerId], { stdio: ['ignore', 'pipe', 'pipe'], env });
         let waitOut = '';
         let waitErr = '';
-        waitProc.stdout.setEncoding('utf8');
-        waitProc.stderr.setEncoding('utf8');
-        waitProc.stdout.on('data', (text) => { waitOut += text; });
-        waitProc.stderr.on('data', (text) => { waitErr += text; });
+        onText(waitProc.stdout, (text) => { waitOut += text; });
+        onText(waitProc.stderr, (text) => { waitErr += text; });
         waitProc.on('error', () => {});
         waitProc.on('close', (code) => {
           if (code === null) return; // stopped watching

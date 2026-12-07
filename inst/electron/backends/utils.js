@@ -363,6 +363,41 @@ function meetsMinimumVersion(version, minimum) {
   return compareVersions(version, minimum) >= 0;
 }
 
+// A line ends at a line feed, a carriage return and line feed, or a
+// carriage return alone, as a progress meter prints when it rewrites its
+// line.
+const LINE_END = /\r\n|\r|\n/;
+
+/**
+ * The last lines of some output that are not blank.
+ * @param {string} text - The output.
+ * @param {number} count - How many lines.
+ * @returns {string} The lines, joined.
+ */
+function lastLines(text, count) {
+  return String(text || '').split(LINE_END).filter((line) => line.trim()).slice(-count).join('\n');
+}
+
+/**
+ * Wait for a while.
+ * @param {number} ms - Milliseconds.
+ * @returns {Promise<void>} Resolves once the time has passed.
+ */
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Read a stream as text. The stream is decoded as a whole, since a chunk can
+ * end inside a character, and `fn` gets each piece of text as it arrives.
+ * @param {object} stream - A readable stream, such as a child's stdout.
+ * @param {function(string): void} fn - Called with each piece of text.
+ */
+function onText(stream, fn) {
+  stream.setEncoding('utf8');
+  stream.on('data', fn);
+}
+
 // Current manifest schema version. Bump in lockstep with
 // R/constants.R::MANIFEST_SCHEMA_VERSION. Older apps built against an
 // older R version may ship older manifests -- we warn rather than crash.
@@ -414,6 +449,10 @@ module.exports = {
   reportRuntimeCandidates,
   compareVersions,
   meetsMinimumVersion,
+  LINE_END,
+  lastLines,
+  delay,
+  onText,
   MANIFEST_SCHEMA_VERSION,
   checkManifestSchema,
   resolveRuntimeManifestPath,
