@@ -248,7 +248,7 @@ class NativeRBackend extends EventEmitter {
     return new Promise((resolve) => {
       // The library reaches R as an argument: R's front end on macOS and
       // Linux turns each pair of backslashes in -e code into one.
-      execFile(rscript, ['-e',
+      const child = execFile(rscript, ['-e',
         'lib <- commandArgs(TRUE)[1]; if (is.na(lib)) lib <- NULL; ' +
         'v <- tryCatch(packageVersion("BiocVersion", lib.loc = lib), error = function(e) NULL); ' +
         'if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))',
@@ -258,14 +258,18 @@ class NativeRBackend extends EventEmitter {
           resolve((String(out).match(/\d+\.\d+/) || [])[0] || null);
           return;
         }
-        // execFile says `killed` of an R it stopped at the time limit.
-        if (err.killed) {
+        // execFile says `killed` of an R it stopped at the time limit, and
+        // stops one that writes more than it keeps with an error of its own.
+        if (err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && err.killed) {
           console.warn(`R did not report the installed BiocVersion within ${formatSeconds(timeoutMs)}; going on as if it is not installed`);
         } else {
           logDebug(`Could not read the installed BiocVersion: ${err.message}`);
         }
         resolve(null);
       });
+      // R gets no input: execFile takes no stdio option, so its input is
+      // closed at once, which R reads as empty, as it read 'ignore'.
+      if (child && child.stdin) child.stdin.end();
     });
   }
 

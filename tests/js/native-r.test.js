@@ -278,6 +278,31 @@ test('readBiocVersion gives R 30 seconds and treats a timeout as no BiocVersion'
   assert.match(warn.mock.calls[0].arguments.join(' '), /BiocVersion.*30 seconds/);
 });
 
+test('readBiocVersion gives no timeout warning for an R that writes more than it may', {
+  skip: process.platform === 'win32' ? 'the stand-in for R is a shell script' : false
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-loud-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // A stand-in R that writes 2 MB, past what execFile keeps.
+  const rscript = path.join(dir, 'Rscript');
+  fs.writeFileSync(rscript, '#!/bin/sh\nhead -c 2097152 /dev/zero | tr "\\0" x\necho 3.24\n', { mode: 0o755 });
+  const warn = t.mock.method(console, 'warn', () => {});
+  assert.strictEqual(await new NativeRBackend().readBiocVersion(rscript, null), null);
+  assert.strictEqual(warn.mock.callCount(), 0);
+});
+
+test('readBiocVersion gives R no input to wait for', {
+  skip: process.platform === 'win32' ? 'the stand-in for R is a shell script' : false
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-stdin-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // A stand-in R that reads all its input before it answers.
+  const rscript = path.join(dir, 'Rscript');
+  fs.writeFileSync(rscript, '#!/bin/sh\ncat > /dev/null\necho 3.24\n', { mode: 0o755 });
+  t.mock.method(console, 'warn', () => {});
+  assert.strictEqual(await new NativeRBackend().readBiocVersion(rscript, null, { timeoutMs: 5000 }), '3.24');
+});
+
 test('readBiocVersion reads the release of the installed BiocVersion', async (t) => {
   t.mock.method(childProcess, 'execFile', (file, args, opts, callback) => {
     setImmediate(() => callback(null, '3.24', ''));
