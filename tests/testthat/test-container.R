@@ -333,6 +333,15 @@ test_that("a CRAN-only image installs its packages with a plain RUN line", {
   expect_no_match(run, "os-release", fixed = TRUE)
 })
 
+test_that("dockerfile_r_version reads the ARG line, or else the FROM line's tag", {
+  expect_equal(dockerfile_r_version(c("ARG R_VERSION=4.6.2", "FROM rocker/r-ver:${R_VERSION}")), "4.6.2")
+  # A Dockerfile without the ARG line names the version in its tag.
+  expect_equal(dockerfile_r_version(c("FROM rocker/r-ver:4.5.1", "EXPOSE 3838")), "4.5.1")
+  expect_equal(dockerfile_r_version(c("ARG R_VERSION=4.6.2", "FROM rocker/r-ver:4.5.1")), "4.6.2")
+  expect_null(dockerfile_r_version(c("FROM rocker/r-ver:${R_VERSION}")))
+  expect_null(dockerfile_r_version(c("FROM python:3.14-slim")))
+})
+
 test_that("the system-library lookup asks for the Ubuntu release the image is built on", {
   local_no_r_lookup()
   asked <- mockery::mock(character(0), cycle = TRUE)
