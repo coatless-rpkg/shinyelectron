@@ -124,13 +124,9 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   if (suite) {
     # As in export(), the suite's type and strategy are the defaults for its
     # apps, and the runtime_strategy argument replaces the strategy.
-    suite_type <- normalize_app_type_arg(
-      config$build$type %||% "r-shiny",
-      runtime_strategy %||% config$build$runtime_strategy
-    )
-    app_type <- suite_type$app_type %||% "r-shiny"
-    runtime_strategy <- runtime_strategy %||% suite_type$runtime_strategy %||%
-      config$build$runtime_strategy %||% "shinylive"
+    defaults <- resolve_suite_defaults(config, runtime_strategy)
+    app_type <- defaults$app_type
+    runtime_strategy <- defaults$runtime_strategy
     config$build$runtime_strategy <- runtime_strategy
   } else {
     # Resolve parameters. Order: function arg > config > autodetect (type)

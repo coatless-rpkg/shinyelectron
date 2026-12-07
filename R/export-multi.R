@@ -109,10 +109,9 @@ export_multi_app <- function(appdir, destdir, config,
   }
 
   # Normalize suite-level build.type (may be legacy) and resolve strategy
-  raw_type <- config$build$type %||% "r-shiny"
-  suite_normalized <- normalize_app_type_arg(raw_type, runtime_strategy %||% config$build$runtime_strategy)
-  app_type <- suite_normalized$app_type %||% "r-shiny"
-  runtime_strategy <- runtime_strategy %||% suite_normalized$runtime_strategy %||% config$build$runtime_strategy %||% "shinylive"
+  defaults <- resolve_suite_defaults(config, runtime_strategy)
+  app_type <- defaults$app_type
+  runtime_strategy <- defaults$runtime_strategy
   # The runtime_strategy argument must win over the config file's suite default,
   # exactly as it does for single apps. Write the resolved value back so that
   # resolve_app_strategy() and validate_suite_strategies() use the caller's

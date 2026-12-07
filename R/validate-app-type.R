@@ -133,6 +133,30 @@ resolve_app_strategy <- function(app, config) {
   config$build$runtime_strategy %||% "shinylive"
 }
 
+#' Resolve a suite's default app type and runtime strategy
+#'
+#' The type and runtime strategy that a suite gives its apps that set none,
+#' as [export()] and [app_check()] read them: `build.type`, which may be a
+#' legacy type, and the `runtime_strategy` argument, else
+#' `build.runtime_strategy`.
+#'
+#' @param config List. The suite configuration.
+#' @param runtime_strategy Character string or NULL. The runtime strategy
+#'   argument, which replaces `build.runtime_strategy`.
+#' @return List with `app_type` and `runtime_strategy`.
+#' @keywords internal
+resolve_suite_defaults <- function(config, runtime_strategy = NULL) {
+  normalized <- normalize_app_type_arg(
+    config$build$type %||% "r-shiny",
+    runtime_strategy %||% config$build$runtime_strategy
+  )
+  list(
+    app_type = normalized$app_type %||% "r-shiny",
+    runtime_strategy = runtime_strategy %||% normalized$runtime_strategy %||%
+      config$build$runtime_strategy %||% "shinylive"
+  )
+}
+
 #' Validate multi-app configuration
 #'
 #' @param config List. Configuration with apps array.
