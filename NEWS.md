@@ -53,8 +53,10 @@
   installs only from source, such as Homebrew's R on macOS.
 
 * At first launch, `auto-download` and `system` apps now download the
-  repository indexes once per install instead of once for each package, and
-  no longer install again a package that an earlier package brought in.
+  repository indexes once per install instead of once for each package.
+
+* At first launch, `auto-download` and `system` apps no longer install again
+  a package that an earlier package brought in.
 
 * At first launch, a package that does not install or load now stops the
   install with R's own error text, instead of the app failing when it opens.
