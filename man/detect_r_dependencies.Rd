@@ -20,10 +20,14 @@ references. This catches \code{library()}, \code{require()},
 }
 \details{
 The app's folder is read as a project of its own: renv is given it as the
-root, so only the \code{.gitignore} and \code{.renvignore} files inside the folder
-apply. Otherwise renv would also apply those of an enclosing git
-repository or project, in the folders above the app, and miss the packages
-of any file they hide, or of the whole app when they hide its folder. The
-exported app holds every file in its folder, so each one counts.
+root, so the \code{.gitignore} and \code{.renvignore} files of an enclosing git
+repository or project, in the folders above the app, do not apply.
+Otherwise renv would miss the packages of any file they list, or of the
+whole app when they list its folder, though the exported app holds those
+files.
+
+As for any project, renv skips the files that the \code{.gitignore} and
+\code{.renvignore} files inside the app's folder list, and the folders whose
+names start with a dot. This holds for an app outside any repository too.
 }
 \keyword{internal}
