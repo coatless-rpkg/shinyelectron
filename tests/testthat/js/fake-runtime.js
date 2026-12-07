@@ -13,23 +13,32 @@
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
 // stderr open for that long. With termExitCode: <n>, it exits with status n
 // on SIGTERM, as a process killed by taskkill /f does on Windows. Every run
-// is recorded in <appDir>/fake-runs.log.
+// is recorded in <appDir>/fake-runs.log. A fake container starts the clock on
+// its exit (delay, crashAfter) only once the backend watches it: once a
+// `docker logs -f` and a `docker wait` for it have started and, unless the
+// mode holds `docker port` back, its host port has been read. The fake
+// engine's commands start far more slowly than Docker's, so no test depends
+// on how fast they start.
 // The fake docker keeps its containers in $FAKE_DOCKER_STATE and logs every
 // call there in calls.log. A container run with --rm is gone, as Docker
 // removes it, once its process has ended. What a container prints goes to
 // <id>.out there. `docker logs` prints a line on each stream and then what
 // the container printed, on stderr; with -f it follows the container until
 // its process ends and records its own pid in followers.log. With
-// lastChunk: <ms>, the follower exits as the container does, but leaves a
-// helper holding its output open that prints one more line after that long.
+// lastChunk: <ms>, the follower exits as the container does, but a helper it
+// started first holds its output open and prints one more line that long
+// after the container ends.
 // With lateLogs: <ms>, it ignores SIGTERM instead and prints one more line
 // after that long, like log output still in the pipe when the backend stops
 // following the logs. `docker wait` prints the container's exit code once
 // its process ends, `waitDelay` ms later: the code it exited with, or 137
 // when it was killed. It records its pid in waiters.log. With waitFails:
-// true, it fails at once. With noPort: true, `docker port` fails for the
-// container; with portDelay: <ms>, it looks for the container only after
-// that long. `docker stats` prints
+// true, it fails at once. `docker port` records its pid in ports.log when it
+// answers. With noPort: true, it fails for the container; with
+// portAfterStop: <ms>, it answers that the container does not exist that
+// long after the container has ended. With FAKE_DOCKER_START_DELAY: <ms>,
+// `wait`, `logs` and `port` start that much more slowly, as on a busy
+// machine. `docker stats` prints
 // the same numbers for every container it has, 12.50 % and 100 MiB, while
 // its process runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is
 // removed. Every command fails for a container it does not have, saying so
@@ -74,7 +83,33 @@ function readMode(appDir) {
   }
 }
 
-function runApp(appDir, port) {
+// Whether `file` in the fake engine's state folder has a line for `id`.
+function hasLineFor(state, file, id) {
+  try {
+    return fs.readFileSync(path.join(state, file), 'utf8').split('\n').some((line) => line.endsWith(` ${id}`));
+  } catch {
+    return false;
+  }
+}
+
+// Run `fn` once the backend watches the fake container `watch` ({ state, id })
+// as the header describes; at once for an app run without a container.
+function whenWatched(watch, mode, fn) {
+  if (!watch) {
+    fn();
+    return;
+  }
+  const watched = () => hasLineFor(watch.state, 'followers.log', watch.id) &&
+    hasLineFor(watch.state, 'waiters.log', watch.id) &&
+    (mode.noPort || mode.portAfterStop !== undefined || hasLineFor(watch.state, 'ports.log', watch.id));
+  const check = setInterval(() => {
+    if (!watched()) return;
+    clearInterval(check);
+    fn();
+  }, 20);
+}
+
+function runApp(appDir, port, watch = null) {
   exitWithHarness();
 
   const mode = readMode(appDir);
@@ -98,16 +133,16 @@ function runApp(appDir, port) {
   }
 
   if (mode.mode === 'signal' || mode.mode === 'exit') {
-    setTimeout(() => {
+    whenWatched(watch, mode, () => setTimeout(() => {
       appendLine(path.join(appDir, 'fake-died.log'), String(Date.now()));
       if (mode.mode === 'signal') process.kill(process.pid, mode.signal || 'SIGKILL');
       else process.exit(mode.code || 0);
-    }, mode.delay || 1000);
+    }, mode.delay || 1000));
     return;
   }
   if (mode.mode === 'crash') {
     process.stderr.write('Error in runApp(): boom\n');
-    setTimeout(() => process.exit(1), mode.delay || 100);
+    whenWatched(watch, mode, () => setTimeout(() => process.exit(1), mode.delay || 100));
     return;
   }
   if (mode.mode === 'hang') {
@@ -122,11 +157,11 @@ function runApp(appDir, port) {
   server.listen(port, '127.0.0.1', () => {
     process.stderr.write(`Listening on http://127.0.0.1:${port}\n`);
     if (!mode.crashAfter) return;
-    setTimeout(() => {
+    whenWatched(watch, mode, () => setTimeout(() => {
       process.stderr.write('Error in server(): crashed after ready\nExecution halted\n');
       appendLine(path.join(appDir, 'fake-died.log'), String(Date.now()));
       process.exit(mode.code || 1);
-    }, mode.crashAfter);
+    }, mode.crashAfter));
   });
 }
 
@@ -171,6 +206,13 @@ function fakeDocker() {
     try { process.kill(container.pid); } catch { /* already gone */ }
   };
 
+  // FAKE_DOCKER_START_DELAY: <ms> makes `wait`, `logs` and `port` that much
+  // slower to start, as on a busy machine.
+  const startDelay = Number(process.env.FAKE_DOCKER_START_DELAY);
+  if (startDelay > 0 && ['wait', 'logs', 'port'].includes(args[0])) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, startDelay);
+  }
+
   switch (args[0]) {
     case '--version':
       process.stdout.write('Docker version 27.0.0\n');
@@ -209,10 +251,16 @@ function fakeDocker() {
       if (!container) noSuchContainer(args[1]);
       const mode = readMode(container.appDir);
       if (mode.noPort) process.exit(1);
-      setTimeout(() => {
-        if (!readContainer(args[1])) noSuchContainer(args[1]);
-        process.stdout.write(`127.0.0.1:${container.port}\n`);
-      }, mode.portDelay || 0);
+      if (mode.portAfterStop !== undefined) {
+        exitWithHarness();
+        setInterval(() => {
+          if (readContainer(args[1])) return;
+          setTimeout(() => noSuchContainer(args[1]), mode.portAfterStop);
+        }, 50);
+        return;
+      }
+      appendLine(path.join(state, 'ports.log'), `${process.pid} ${args[1]}`);
+      process.stdout.write(`127.0.0.1:${container.port}\n`);
       return;
     }
     case 'inspect': {
@@ -264,8 +312,20 @@ function fakeDocker() {
       let printedTo = printFrom(0);
       if (args[1] !== '-f') return;
       exitWithHarness();
-      appendLine(path.join(state, 'followers.log'), `${process.pid} ${id}`);
       const mode = readMode(container.appDir);
+      if (mode.lastChunk) {
+        // The helper shares this follower's output, so the backend sees the
+        // stream close only once the helper has printed and ended too.
+        const ready = path.join(state, `${id}.chunk-ready`);
+        spawn(process.execPath, [__filename, 'chunk', String(container.pid), String(mode.lastChunk), ready], {
+          stdio: 'inherit'
+        }).unref();
+        const started = Date.now();
+        while (!fs.existsSync(ready) && Date.now() - started < 30000) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        }
+      }
+      appendLine(path.join(state, 'followers.log'), `${process.pid} ${id}`);
       const lateLogs = mode.lateLogs;
       if (lateLogs) {
         process.on('SIGTERM', () => {});
@@ -277,13 +337,7 @@ function fakeDocker() {
       } else {
         setInterval(() => {
           printedTo = printFrom(printedTo);
-          if (isAlive(container.pid)) return;
-          if (mode.lastChunk) {
-            spawn(process.execPath, ['-e', `setTimeout(() => console.log('last container log line'), ${mode.lastChunk})`], {
-              stdio: 'inherit'
-            }).unref();
-          }
-          process.exit(0);
+          if (!isAlive(container.pid)) process.exit(0);
         }, 50);
       }
       return;
@@ -358,7 +412,19 @@ if (lang === 'R') {
   // A fake container: fake-runtime.js container <appDir> <hostPort> <exitFile>.
   // It records the code it exits with, which `docker wait` prints.
   process.on('exit', (code) => fs.writeFileSync(args[2], String(code)));
-  runApp(args[0], Number(args[1]));
+  runApp(args[0], Number(args[1]), {
+    state: path.dirname(args[2]),
+    id: path.basename(args[2], '.exit')
+  });
+} else if (lang === 'chunk') {
+  // The lastChunk helper: fake-runtime.js chunk <containerPid> <ms> <readyFile>.
+  exitWithHarness();
+  fs.writeFileSync(args[2], '');
+  const watch = setInterval(() => {
+    if (isAlive(Number(args[0]))) return;
+    clearInterval(watch);
+    setTimeout(() => process.stdout.write('last container log line\n'), Number(args[1]));
+  }, 20);
 } else if (lang === 'install') {
   // fake-runtime.js install <binDir>: write the wrappers.
   makeWrapper(path.join(args[0], 'Rscript'), 'R');
