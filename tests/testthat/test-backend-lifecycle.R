@@ -40,16 +40,17 @@ test_that("backends start, stop, time out and hand over cleanly", {
   backends <- system.file("electron", "backends", package = "shinyelectron")
   results_file <- withr::local_tempfile(fileext = ".jsonl")
   # The lanes run side by side, and each scenario stops after 90 seconds at
-  # most, so the run takes no longer than 90 seconds for each scenario of its
-  # longest lane, the container lane with 28, and a few seconds to stop:
-  # 42 minutes. A run that is stopped anyway still names every scenario that
-  # ended and the ones it was running.
+  # most, with 15 seconds more to stop what it started, so the run takes no
+  # longer than 105 seconds for each scenario of its longest lane, the
+  # container lane with 28, and a few seconds to stop: 49 minutes. A run that
+  # is stopped anyway still names every scenario that ended and the ones it
+  # was running.
   result <- processx::run(
     node,
     c(test_path("js", "backend-lifecycle.js"), backends, results_file),
     env = lifecycle_env(),
     error_on_status = FALSE,
-    timeout = 50 * 60
+    timeout = 55 * 60
   )
   found <- read_lifecycle_results(results_file)
   expect_gt(length(found$ended), 0)
@@ -59,6 +60,39 @@ test_that("backends start, stop, time out and hand over cleanly", {
   for (name in found$unfinished) {
     expect(FALSE, paste0(name, ": did not end before the run was stopped"))
   }
+  expect_equal(result$status, 0, info = result$stderr)
+})
+
+test_that("a scenario that runs out of time is stopped before the next one in its lane begins", {
+  skip_on_cran()
+  skip_on_os("windows")
+  node <- Sys.which("node")
+  skip_if_not(nzchar(node), "Node.js not available")
+
+  backends <- system.file("electron", "backends", package = "shinyelectron")
+  results_file <- withr::local_tempfile(fileext = ".jsonl")
+  # The "harness" lane: a scenario that starts an R server with a helper, a
+  # container and a process of its own, then runs out of time after 20
+  # seconds, and one that checks none of them still runs.
+  result <- processx::run(
+    node,
+    c(test_path("js", "backend-lifecycle.js"), backends, results_file, "^harness: "),
+    env = c(lifecycle_env(), SHINYELECTRON_LIFECYCLE_SELF_TEST = "true"),
+    error_on_status = FALSE,
+    timeout = 5 * 60
+  )
+  found <- read_lifecycle_results(results_file)
+  expect_equal(
+    vapply(found$ended, function(e) e$name, character(1)),
+    c(
+      "harness: a scenario that runs out of time",
+      "harness: the next scenario of its lane finds nothing the one before started still running"
+    )
+  )
+  expect_false(isTRUE(found$ended[[1]]$ok))
+  expect_match(found$ended[[1]]$message, "timed out waiting for the scenario, for 20 seconds", fixed = TRUE)
+  expect(isTRUE(found$ended[[2]]$ok), paste0(found$ended[[2]]$name, ": ", found$ended[[2]]$message))
+  expect_equal(found$unfinished, character(0))
   expect_equal(result$status, 0, info = result$stderr)
 })
 

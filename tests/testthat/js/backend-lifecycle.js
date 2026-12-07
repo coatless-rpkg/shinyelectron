@@ -5,7 +5,9 @@
 // Appends one JSON line to the results file as each scenario starts,
 // { event: "start", name }, and one as it ends, { event: "end", name, ok, ms,
 // message }, so a run that is stopped still tells which scenarios ended and
-// which were running. Each scenario fails after SCENARIO_LIMIT. Exits 0.
+// which were running. Each scenario fails after SCENARIO_LIMIT, and what it
+// started is stopped before the next scenario of its lane begins
+// (stopScenario()). Exits 0.
 'use strict';
 
 const fs = require('fs');
@@ -13,6 +15,7 @@ const net = require('net');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const { AsyncLocalStorage } = require('async_hooks');
 const { execFileSync, spawn } = require('child_process');
 
 const backendsDir = path.resolve(process.argv[2]);
@@ -35,7 +38,26 @@ const reader = require(path.join(backendsDir, 'resource-usage.js')).createProces
 
 // ---- helpers ----------------------------------------------------------------
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// The scenario running, as the code of each scenario, and everything it
+// awaits, sees it: what it started, so the runner can stop that should it
+// run out of time, and whether it has.
+const scenarioContext = new AsyncLocalStorage();
+
+// Fail once the scenario running has run out of time, so that a scenario
+// the runner has given up on starts nothing more and stops waiting.
+function checkTime() {
+  const scenario = scenarioContext.getStore();
+  if (scenario && scenario.outOfTime) throw new Error('the scenario ran out of time');
+}
+
+const delay = (ms) => new Promise((resolve, reject) => setTimeout(() => {
+  try {
+    checkTime();
+    resolve();
+  } catch (err) {
+    reject(err);
+  }
+}, ms));
 
 const usedPorts = new Set();
 async function freePort() {
@@ -57,9 +79,12 @@ async function freePort() {
 
 let appCounter = 0;
 function makeApp(mode) {
+  checkTime();
   const dir = path.join(work, 'apps', `app${++appCounter}`);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'fake-mode.json'), JSON.stringify(mode));
+  const scenario = scenarioContext.getStore();
+  if (scenario) scenario.apps.push(dir);
   return dir;
 }
 
@@ -114,6 +139,7 @@ const isRunning = (child) => child.exitCode === null && child.signalCode === nul
 async function waitFor(pred, ms, what) {
   const deadline = Date.now() + ms;
   for (;;) {
+    checkTime();
     const value = pred();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -152,9 +178,96 @@ function assertEqual(actual, expected, message) {
 // a scenario fails halfway.
 const created = [];
 function newBackend(Backend) {
+  checkTime();
   const be = new Backend();
   created.push(be);
+  const scenario = scenarioContext.getStore();
+  if (scenario) scenario.backends.push(be);
   return be;
+}
+
+// Start a process for the scenario running, which the runner stops should
+// the scenario run out of time.
+function startProcess(command, args, options) {
+  checkTime();
+  const child = spawn(command, args, options);
+  const scenario = scenarioContext.getStore();
+  if (scenario) scenario.children.push(child);
+  return child;
+}
+
+// The fake runtime's processes, as `ps` lists them now; none when `ps`
+// cannot be run.
+function fakeProcesses() {
+  let listed;
+  try {
+    listed = execFileSync('ps', ['-A', '-ww', '-o', 'pid=', '-o', 'command='], { encoding: 'utf8' });
+  } catch {
+    return [];
+  }
+  return listed.split('\n')
+    .map((line) => /^\s*(\d+)\s+(.*)$/.exec(line))
+    .filter((m) => m && m[2].includes('fake-runtime.js'))
+    .map((m) => ({ pid: Number(m[1]), command: m[2] }));
+}
+
+// The ids of the fake engine's containers that run one of `apps`.
+function containersOf(apps) {
+  const real = (dir) => {
+    try {
+      return fs.realpathSync(dir);
+    } catch {
+      return path.resolve(dir);
+    }
+  };
+  const ours = new Set(apps.map(real));
+  let files;
+  try {
+    files = fs.readdirSync(dockerState).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  return files.filter((f) => {
+    try {
+      return ours.has(real(JSON.parse(fs.readFileSync(path.join(dockerState, f), 'utf8')).appDir));
+    } catch {
+      return false;
+    }
+  }).map((f) => path.basename(f, '.json'));
+}
+
+// Stop what a scenario that ran out of time started, so that none of it runs
+// on into the next scenario of its lane: its backends; the fake servers,
+// containers and helpers of its apps, as they recorded themselves there; the
+// fake engine commands that name its containers; and the processes it
+// started itself. Only processes of the fake runtime, as `ps` lists them
+// now, are stopped by id, so an id the system has since given to a process
+// outside the harness is left alone. Each wait has a time limit, so the lane
+// always goes on.
+async function stopScenario(scenario) {
+  scenario.outOfTime = true;
+  try {
+    await within(Promise.all(scenario.backends.map((be) => Promise.resolve().then(() => be.stop()))),
+      STOP_BACKENDS_LIMIT, 'its backends to stop');
+  } catch { /* stop what is left all the same */ }
+  const recorded = new Set(scenario.apps.flatMap((app) => [
+    ...runsOf(app).map((line) => Number(line.split(' ')[0])),
+    ...readLines(path.join(app, 'fake-helpers.log')).map(Number)
+  ]));
+  const containers = containersOf(scenario.apps);
+  const pids = fakeProcesses()
+    .filter((p) => recorded.has(p.pid) || containers.some((id) => p.command.includes(id)))
+    .map((p) => p.pid);
+  for (const pid of pids) {
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+  }
+  for (const child of scenario.children) {
+    if (isRunning(child)) child.kill('SIGKILL');
+  }
+  const deadline = Date.now() + STOP_PROCESSES_LIMIT;
+  while (Date.now() < deadline && (pids.some(isAlive) || scenario.children.some(isRunning))) {
+    await delay(20);
+  }
 }
 
 const config = (extra) => Object.assign(
@@ -165,8 +278,9 @@ const config = (extra) => Object.assign(
 // ---- scenarios --------------------------------------------------------------
 
 // Scenarios in the same lane run one after another; lanes run concurrently.
+// A scenario fails after `limit` milliseconds, SCENARIO_LIMIT unless given.
 const tests = [];
-const test = (lane, name, fn) => tests.push({ lane, name, fn });
+const test = (lane, name, fn, { limit } = {}) => tests.push({ lane, name, fn, limit });
 
 const PROBE = 'GET /__shinyelectron_ready__';
 const SUPERSEDED = 'START_SUPERSEDED';
@@ -182,9 +296,13 @@ const PATIENCE = 60 * 1000;
 // The longest a scenario may take: longer than any one wait of a scenario,
 // and more than twice the longest a scenario has taken on a busy machine (41
 // seconds).
-// test-backend-lifecycle.R allows a run SCENARIO_LIMIT for each scenario of
-// the longest lane; keep the two in step.
 const SCENARIO_LIMIT = 90 * 1000;
+// The longest the runner takes to stop what a scenario that ran out of time
+// started (stopScenario()): its backends, then the rest.
+const STOP_BACKENDS_LIMIT = 10 * 1000;
+const STOP_PROCESSES_LIMIT = 5 * 1000;
+// test-backend-lifecycle.R allows a run these three limits together for each
+// scenario of the longest lane; keep the two in step.
 
 async function startRunning(be, handle, extra) {
   const app = makeApp({ mode: 'serve', ...extra });
@@ -1227,9 +1345,9 @@ test('probe', 'waitForServer keeps one attempt in flight when the server never a
 
 test('probe', 'the helper of a fake app exits once the harness is gone', async () => {
   // A stand-in for the harness, which the fake app and its helper watch.
-  const harness = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
+  const harness = startProcess(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
   const app = makeApp({ mode: 'hang', holdStdio: NEVER });
-  const fake = spawn(path.join(binDir, 'Rscript'), ['-e', `shiny::runApp('${app}', port = ${await freePort()})`], {
+  const fake = startProcess(path.join(binDir, 'Rscript'), ['-e', `shiny::runApp('${app}', port = ${await freePort()})`], {
     stdio: 'ignore',
     env: { ...process.env, FAKE_HARNESS_PID: String(harness.pid) }
   });
@@ -1247,11 +1365,10 @@ test('probe', 'the helper of a fake app exits once the harness is gone', async (
 });
 
 test('probe', 'killProcessTree sends SIGKILL only to a child that outlives SIGTERM', async () => {
-  const { spawn } = require('child_process');
   // Each child says "ready" once it is running (and, for the stubborn one,
   // once it ignores SIGTERM), so no signal arrives before that.
-  const quick = spawn(process.execPath, ['-e', "console.log('ready'); setInterval(() => {}, 1 << 30)"]);
-  const stubborn = spawn(process.execPath,
+  const quick = startProcess(process.execPath, ['-e', "console.log('ready'); setInterval(() => {}, 1 << 30)"]);
+  const stubborn = startProcess(process.execPath,
     ['-e', "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1 << 30)"]);
   const ready = (child) => new Promise((resolve) => child.stdout.once('data', resolve));
   const killed = [];
@@ -1457,6 +1574,49 @@ test('probe', 'stopAll stops a backend whose status listener throws', async () =
   await waitFor(() => !isRunning(child), PATIENCE, 'the R child to exit');
 });
 
+// ---- the runner itself ------------------------------------------------------
+
+// With SHINYELECTRON_LIFECYCLE_SELF_TEST set, the "harness" lane checks that
+// the runner stops what a scenario that runs out of time started before the
+// next scenario of its lane begins. Its first scenario runs out of time on
+// purpose, so the lane runs only then.
+if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
+  const left = {};
+  test('harness', 'harness: a scenario that runs out of time', async () => {
+    const r = newBackend(NativeR);
+    const { app, child } = await startRunning(r, 'rProcess', { holdStdio: NEVER });
+    left.server = child;
+    left.helper = Number(readLines(path.join(app, 'fake-helpers.log'))[0]);
+    const container = newBackend(Container);
+    const containerApp = makeApp({ mode: 'serve' });
+    const res = await within(
+      container.start({ appPath: containerApp, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+      PATIENCE + 5000, 'the container to start'
+    );
+    assert(res.ok, `the container did not start: ${res.error && res.error.message}`);
+    left.container = Number(runsOf(containerApp)[0].split(' ')[0]);
+    // A process of its own, which ends once the harness is gone.
+    left.process = startProcess(process.execPath, ['-e',
+      `setInterval(() => { try { process.kill(${process.pid}, 0); } catch { process.exit(0); } }, 500)`],
+    { stdio: 'ignore' });
+    left.started = true;
+    try {
+      await waitFor(() => false, NEVER, 'the time to run out');
+    } finally {
+      left.gaveUp = true;
+    }
+  }, { limit: 20 * 1000 });
+
+  test('harness', 'harness: the next scenario of its lane finds nothing the one before started still running', async () => {
+    assert(left.started, 'the scenario before it started everything');
+    assert(!isRunning(left.server), 'its R server has ended');
+    assert(!isAlive(left.helper), 'the helper of its R server has ended');
+    assert(!isAlive(left.container), 'its container has ended');
+    assert(!isRunning(left.process), 'the process it started itself has ended');
+    assert(left.gaveUp, 'it no longer waits');
+  });
+}
+
 // ---- runner -----------------------------------------------------------------
 
 (async () => {
@@ -1472,15 +1632,23 @@ test('probe', 'stopAll stops a backend whose status listener throws', async () =
     for (const t of lane) {
       report({ event: 'start', name: t.name });
       const t0 = Date.now();
+      const limit = t.limit || SCENARIO_LIMIT;
+      const scenario = { backends: [], apps: [], children: [], outOfTime: false };
       let res;
+      let outOfTime = false;
       try {
-        res = await within(t.fn(), SCENARIO_LIMIT, `the scenario, for ${SCENARIO_LIMIT / 1000} seconds`);
+        res = await within(scenarioContext.run(scenario, async () => t.fn()), limit,
+          `the scenario, for ${limit / 1000} seconds`);
       } catch (error) {
         res = { ok: false, error };
+        outOfTime = true;
       }
       const end = { event: 'end', name: t.name, ok: res.ok, ms: Date.now() - t0 };
       if (!res.ok) end.message = String(res.error && res.error.stack || res.error);
       report(end);
+      // A scenario that runs out of time runs on; what it started must not
+      // meet the next scenario of the lane.
+      if (outOfTime) await stopScenario(scenario);
     }
   }));
   reader.close();
