@@ -6,80 +6,117 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 const crypto = require('crypto');
-const { logDebug } = require('./utils');
+const { logDebug, formatSeconds } = require('./utils');
+
+// A download that receives no data for this long has stalled.
+const STALL_MS = 60 * 1000;
+// How many times to try a download in all.
+const DOWNLOAD_ATTEMPTS = 3;
+// How long to wait before trying a download again.
+const RETRY_DELAY_MS = 2000;
 
 /**
- * Download a file with progress reporting.
+ * Download a file with progress reporting. The download stops with an error
+ * when no data arrives for `stallMs`, whether the server has not answered yet
+ * or stopped sending part way, so a stalled connection cannot hold the first
+ * launch until the app gives up on it.
  * @param {string} url - URL to download.
  * @param {string} dest - Destination file path.
  * @param {function} onProgress - Callback: (percent) => void
- * @param {number} [redirectsLeft] - Remaining redirect hops (internal).
+ * @param {object} [options]
+ * @param {number} [options.stallMs] - How long without data counts as stalled.
+ * @param {number} [options.redirectsLeft] - Remaining redirect hops (internal).
  * @returns {Promise<void>}
  */
-function downloadFile(url, dest, onProgress, redirectsLeft = 5) {
+function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft = 5 } = {}) {
   return new Promise((resolve, reject) => {
     const proto = url.startsWith('https') ? https : http;
     const file = fs.createWriteStream(dest);
+    let req = null;
+    let response = null;
+    let timer = null;
+    let settled = false;
 
     const cleanup = () => {
+      clearTimeout(timer);
       file.close();
       if (fs.existsSync(dest)) {
         try { fs.unlinkSync(dest); } catch { /* ignore */ }
       }
     };
 
-    // Surface disk-full / write errors instead of hanging.
-    file.on('error', (err) => {
+    // Settle once: stop the request, remove the partial file, and reject.
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      if (response) response.destroy();
+      if (req) req.destroy();
       cleanup();
       reject(err);
-    });
+    };
 
-    const req = proto.get(url, (response) => {
+    // Restart the stall timer; called when the request starts and whenever
+    // data arrives.
+    const waitForData = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        fail(new Error(`Download stalled: no data for ${formatSeconds(stallMs)}`));
+      }, stallMs);
+    };
+
+    // Surface disk-full / write errors instead of hanging.
+    file.on('error', fail);
+
+    req = proto.get(url, (res) => {
+      response = res;
+      if (settled) {
+        res.resume();
+        return;
+      }
       // Follow redirects, but bound the depth to avoid an infinite loop.
-      if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
-        response.resume();
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        settled = true;
+        res.resume();
         cleanup();
         if (redirectsLeft <= 0) {
           reject(new Error('Too many redirects while downloading runtime'));
           return;
         }
-        return downloadFile(response.headers.location, dest, onProgress, redirectsLeft - 1)
-          .then(resolve).catch(reject);
-      }
-
-      if (response.statusCode !== 200) {
-        response.resume();
-        cleanup();
-        reject(new Error(`Download failed with status ${response.statusCode}`));
+        downloadFile(res.headers.location, dest, onProgress, { stallMs, redirectsLeft: redirectsLeft - 1 })
+          .then(resolve, reject);
         return;
       }
 
-      const totalBytes = parseInt(response.headers['content-length'], 10);
+      if (res.statusCode !== 200) {
+        res.resume();
+        fail(new Error(`Download failed with status ${res.statusCode}`));
+        return;
+      }
+
+      const totalBytes = parseInt(res.headers['content-length'], 10);
       let downloadedBytes = 0;
 
-      response.on('data', (chunk) => {
+      res.on('data', (chunk) => {
+        waitForData();
         downloadedBytes += chunk.length;
         if (totalBytes && onProgress) {
           onProgress(Math.round((downloadedBytes / totalBytes) * 100));
         }
       });
+      res.on('aborted', () => fail(new Error('The download was cut off')));
+      res.on('error', fail);
 
-      response.pipe(file);
+      res.pipe(file);
       file.on('finish', () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         file.close(() => resolve());
       });
     });
 
-    // Abort if the connection stalls so a first-launch download cannot hang
-    // the splash indefinitely.
-    req.setTimeout(60000, () => {
-      req.destroy(new Error('Download stalled (no response within 60s)'));
-    });
-
-    req.on('error', (err) => {
-      cleanup();
-      reject(err);
-    });
+    req.on('error', fail);
+    waitForData();
   });
 }
 
@@ -155,12 +192,17 @@ function findCachedRuntime(manifest) {
 }
 
 /**
- * Download and install a runtime (R or Python).
+ * Download and install a runtime (R or Python). A download that stalls or
+ * fails is tried again, up to three times in all, and the progress callback
+ * says so each time.
  * @param {object} manifest - Runtime manifest from runtime-manifest.json.
  * @param {function} onProgress - Progress callback: (message, percent) => void
+ * @param {object} [options]
+ * @param {number} [options.stallMs] - How long without data counts as stalled.
+ * @param {number} [options.retryDelayMs] - Pause before trying again.
  * @returns {Promise<string>} Path to installed executable (Rscript or python3).
  */
-async function downloadRuntime(manifest, onProgress) {
+async function downloadRuntime(manifest, onProgress, { stallMs = STALL_MS, retryDelayMs = RETRY_DELAY_MS } = {}) {
   const installPath = path.normalize(manifest.install_path.replace('~', os.homedir()));
   const url = manifest.download_url;
   const lang = manifest.language === 'python' ? 'Python' : 'R';
@@ -171,9 +213,23 @@ async function downloadRuntime(manifest, onProgress) {
   const ext = path.extname(new URL(url).pathname) || '.tar.gz';
   const tempFile = path.join(os.tmpdir(), `shinyelectron-dl-${crypto.randomBytes(8).toString('hex')}${ext}`);
 
-  await downloadFile(url, tempFile, (percent) => {
-    if (onProgress) onProgress(`Downloading ${lang} runtime... ${percent}%`, percent);
-  });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await downloadFile(url, tempFile, (percent) => {
+        if (onProgress) onProgress(`Downloading ${lang} runtime... ${percent}%`, percent);
+      }, { stallMs });
+      break;
+    } catch (err) {
+      if (attempt >= DOWNLOAD_ATTEMPTS) {
+        throw new Error(`${err.message} (tried ${DOWNLOAD_ATTEMPTS} times)`);
+      }
+      logDebug(`Runtime download attempt ${attempt} failed: ${err.message}`);
+      if (onProgress) {
+        onProgress(`${err.message}. Trying again (attempt ${attempt + 1} of ${DOWNLOAD_ATTEMPTS})...`, -1);
+      }
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+  }
 
   // Verify SHA-256 checksum if provided in manifest
   if (manifest.sha256) {
