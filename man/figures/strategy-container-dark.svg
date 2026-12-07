@@ -21,7 +21,7 @@
     <rect width="220" height="3" fill="#94a3b8" clip-path="url(#ct-card-clip)"/>
 
     <text x="110" y="24" text-anchor="middle" font-size="11" font-weight="600" fill="#e2e8f0">Electron shell</text>
-    <text x="110" y="38" text-anchor="middle" font-size="9" fill="#94a3b8">small payload + image pulled later</text>
+    <text x="110" y="38" text-anchor="middle" font-size="9" fill="#94a3b8">small payload + image pulled or built later</text>
 
     <!-- App source -->
     <g transform="translate(16,54)">
@@ -59,7 +59,7 @@
     <g transform="translate(14,50)">
       <rect width="160" height="26" rx="4" fill="#334155" stroke="#cbd5e1" stroke-width="1"/>
       <text x="10" y="17" font-size="9" font-weight="600" fill="#cbd5e1">2.</text>
-      <text x="24" y="17" font-size="9" fill="#cbd5e1">pull image if needed</text>
+      <text x="24" y="17" font-size="9" fill="#cbd5e1">pull or build image</text>
     </g>
 
     <g transform="translate(14,80)">

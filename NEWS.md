@@ -84,11 +84,19 @@
   `shinyelectron/py-shiny` with every app on the same R or Python version.
 
 * `container` apps without `container.image` now build their image again when
-  an update changes the app's packages.
+  an update changes the app's packages or the image's entrypoint.
 
 * `container` apps without `container.image` now start from the image they
   built before, with a warning in the log, when building it again fails, for
-  example offline.
+  example offline. If the app then fails to start, the error screen shows the
+  build error too.
+
+* A `container` app whose container stops before the app is ready now fails
+  at once, with the last lines of the container's log, instead of after the
+  startup timeout.
+
+* Quitting a `container` app now removes its container. Before, quitting
+  with Cmd+Q or from the menu left the stopped container behind.
 
 * A `container` app's image now fails to build when a package does not
   install, naming the package, instead of the app failing to start from it.
