@@ -71,7 +71,7 @@
     <!-- pull_on_start note -->
     <g transform="translate(14,116)">
       <rect width="160" height="34" rx="4" fill="#1e293b" stroke="#334155" stroke-width="1" stroke-dasharray="3,2"/>
-      <text x="80" y="14" text-anchor="middle" font-size="8" font-weight="500" fill="#cbd5e1">controlled by</text>
+      <text x="80" y="14" text-anchor="middle" font-size="8" font-weight="500" fill="#cbd5e1">pulling is controlled by</text>
       <text x="80" y="27" text-anchor="middle" font-size="8" fill="#94a3b8">pull_on_start: true/false</text>
     </g>
 
