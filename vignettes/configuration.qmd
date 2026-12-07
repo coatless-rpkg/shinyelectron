@@ -603,7 +603,7 @@ Controls the lifecycle window that fills the gap between launch and app readines
 | `custom_splash_html` | string | `null` | Raw HTML replacing the entire splash state; `null` uses the built-in splash |
 | `custom_error_html` | string | `null` | Raw HTML replacing the entire error state; `null` uses the built-in error view |
 | `prompt_before_install` | boolean | `false` | Prompt the user before installing missing R or Python packages |
-| `prompt_runtime_version` | boolean | `false` | Show a runtime-version picker when multiple R or Python installations are detected |
+| `prompt_runtime_version` | boolean | `false` | Show a runtime-version picker when multiple R or Python installations are detected. An `auto-download` app with Bioconductor packages always uses the R it downloads, which matches the app's Bioconductor release |
 
 ### `signing`
 

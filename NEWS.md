@@ -49,8 +49,24 @@
   install after the package it is installing, and an app that shares the
   library waits for that package before it installs into the library.
 
+* At first launch, an app now waits for another app's install into the same
+  library to finish, and says so on the progress screen, instead of
+  installing into it at the same time.
+
+* At first launch, `auto-download` apps now try a runtime download that fails
+  or receives no data for 60 seconds again, up to three times, and show each
+  new try on the progress screen.
+
+* `auto-download` apps with Bioconductor packages now always use the R they
+  download, with no R version picker, since their Bioconductor release goes
+  with that R.
+
 * `bundled` builds now install a package from source when it has no
   ready-made build.
+
+* `bundled` builds now install packages without reading your `~/.Rprofile`
+  and `~/.Renviron`, whose library settings could hide the bundled library.
+  Your R session's environment variables and download time limit still apply.
 
 * `bundled` builds now stop when any package the app needs did not install,
   not only the app's own packages.
