@@ -898,7 +898,11 @@ test_that("r_package_source uses the host an installed package came from", {
     ghpkg = c("RemoteType: github", "RemoteHost: api.github.com",
               "RemoteUsername: me", "RemoteRepo: ghpkg"),
     ghent = c("RemoteType: github", "RemoteHost: github.example.com/api/v3",
-              "RemoteUsername: me", "RemoteRepo: ghent")
+              "RemoteUsername: me", "RemoteRepo: ghent"),
+    apicorp = c("RemoteType: gitlab", "RemoteHost: api.corp.example",
+                "RemoteUsername: me", "RemoteRepo: apicorp"),
+    plainhttp = c("RemoteType: gitlab", "RemoteHost: http://git.corp.example",
+                  "RemoteUsername: me", "RemoteRepo: plainhttp")
   ))
 
   expect_equal(r_package_source("glpkg", lib)$url, "https://gitlab.example.com/me/glpkg")
@@ -907,6 +911,8 @@ test_that("r_package_source uses the host an installed package came from", {
   expect_equal(r_package_source("bbplain", lib)$url, "https://bitbucket.org/me/bbplain")
   expect_equal(r_package_source("ghpkg", lib)$url, "https://github.com/me/ghpkg")
   expect_equal(r_package_source("ghent", lib)$url, "https://github.example.com/me/ghent")
+  expect_equal(r_package_source("apicorp", lib)$url, "https://api.corp.example/me/apicorp")
+  expect_equal(r_package_source("plainhttp", lib)$url, "http://git.corp.example/me/plainhttp")
 })
 
 test_that("the header says so when the app and its local packages both need packages", {
@@ -962,4 +968,39 @@ test_that("no message leaves cli markup in its text", {
     expect_no_match(msg, "{{", fixed = TRUE)
     for (p in setdiff(packages, "shiny")) expect_match(msg, p, fixed = TRUE)
   }
+})
+
+test_that("a package from a server that is not the public one names the server", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    ghent = c("RemoteType: github", "RemoteHost: github.example.com/api/v3",
+              "RemoteUsername: me", "RemoteRepo: ghent"),
+    ghpub = c("RemoteType: github", "RemoteHost: api.github.com",
+              "RemoteUsername: me", "RemoteRepo: ghpub")
+  ))
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("ghent", "ghpub", "shiny"), repo, "bundled", lib.loc = lib,
+                              bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "ghent is installed here from me/ghent on github.example.com", fixed = TRUE)
+  expect_match(msg, "ghpub is installed here from me/ghpub.", fixed = TRUE)
+})
+
+test_that("under system, a dropped Bioconductor package is not told to pin a release", {
+  lib <- local_fake_library(list(oldbioc = "Repository: Bioconductor 3.23"))
+  # The same advice for the same package under bundled does offer the pin.
+  source <- r_package_source("oldbioc", lib)
+  searched <- list(release = "3.24", r_version = "4.6")
+  bundled <- r_package_advice("oldbioc", source, "bundled", searched, character(0), fake_map())
+  system <- gsub("\\s+", " ", r_package_advice("oldbioc", source, "system", searched,
+                                                character(0), fake_map()))
+  expect_match(bundled, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_no_match(system, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_match(system, "not in Bioconductor 3.24", fixed = TRUE)
+  expect_match(system, "fixed R", fixed = TRUE)
+  expect_match(system, "install it another way", fixed = TRUE)
+  expect_match(system, "local_packages", fixed = TRUE)
 })

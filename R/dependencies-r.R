@@ -342,12 +342,17 @@ r_package_advice <- function(package, source, strategy, searched = NULL,
     } else {
       installed <- sub("^Bioconductor\\s*", "", source$release)
       installed_r <- if (grepl("^[0-9]+\\.[0-9]+$", installed)) bioc_release_r_version(installed, map)
-      can_pin <- !is.null(installed_r) && installed != searched$release &&
+      # Under system each user's R chooses the release, and a pin stops the
+      # build, so there is nothing to pin.
+      per_user <- identical(strategy, "system")
+      can_pin <- !per_user && !is.null(installed_r) && installed != searched$release &&
         identical(installed_r, searched$r_version)
       paste0(
         pkg, " is installed here from ", esc(source$release), ", but it is not in Bioconductor ", searched$release,
-        ", the release for R ", searched$r_version, ". ",
-        if (can_pin) paste0(
+        if (per_user) ", the current release. " else paste0(", the release for R ", searched$r_version, ". "),
+        if (per_user) paste0(
+          "Each user's R chooses the release, so it cannot be pinned. To use it anyway, install it another way, or build with a strategy that provides a fixed R and pin a release there. For example, "
+        ) else if (can_pin) paste0(
           "Bioconductor ", installed, " also goes with R ", searched$r_version,
           ". If it still has the package, pin it with {.field dependencies.r.bioconductor}: {.val ", installed, "}. Otherwise, "
         ) else "To use it anyway, ",
@@ -355,9 +360,12 @@ r_package_advice <- function(package, source, strategy, searched = NULL,
       )
     },
     github = , gitlab = , bitbucket = {
-      path <- sub("^https://[^/]+/", "", source$url)
+      path <- sub("^https?://[^/]+/", "", source$url)
       owner <- sub("/.*", "", path)
-      paste0(pkg, " is installed here from ", esc(path), ". If ", esc(owner), " has an r-universe, add its address (https://", esc(owner),
+      host <- sub("^https?://([^/]+)/.*$", "\\1", source$url)
+      public <- c(github = "github.com", gitlab = "gitlab.com", bitbucket = "bitbucket.org")
+      where <- if (!identical(host, public[[source$kind]])) paste0(" on ", esc(host)) else ""
+      paste0(pkg, " is installed here from ", esc(path), where, ". If ", esc(owner), " has an r-universe, add its address (https://", esc(owner),
              ".r-universe.dev) to {.field dependencies.r.repos}. Otherwise ", local_fix, ".")
     },
     paste0("Add a repository that has ", pkg, " to {.field dependencies.r.repos}, such as an r-universe address, or ", local_fix, ".")
@@ -526,12 +534,16 @@ r_package_source <- function(package, lib.loc = NULL) {
     path <- paste0(desc$RemoteUsername, "/", desc$RemoteRepo)
     # RemoteHost names the server, as "gitlab.example.com" or, for a
     # server's programming interface, "api.bitbucket.org/2.0".
-    host <- sub("/.*$", "", sub("^https?://", "", desc$RemoteHost %||% ""))
-    host <- sub("^api\\.", "", host)
+    # Only the public servers' interface addresses are changed to their web
+    # addresses; the scheme is kept, and is https when none is given.
+    given <- desc$RemoteHost %||% ""
+    scheme <- if (grepl("^http://", given)) "http" else "https"
+    host <- sub("/.*$", "", sub("^https?://", "", given))
+    host <- sub("^api\\.(github\\.com|bitbucket\\.org)$", "\\1", host)
     if (!nzchar(host)) {
       host <- paste0(tolower(hosts[[type]]), ".", if (type == "bitbucket") "org" else "com")
     }
-    return(from(type, paste0("https://", host, "/", path),
+    return(from(type, paste0(scheme, "://", host, "/", path),
                 sprintf("installed here from %s (%s)", hosts[[type]], path)))
   }
   if (type == "local") return(local)
