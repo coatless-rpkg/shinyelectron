@@ -12,13 +12,18 @@
 // on SIGTERM, as a process killed by taskkill /f does on Windows. Every run
 // is recorded in <appDir>/fake-runs.log.
 // The fake docker keeps its containers in $FAKE_DOCKER_STATE and logs every
-// call there in calls.log. With lateLogs: <ms>, `docker logs -f` ignores
-// SIGTERM and prints one more line after that long, like log output still
-// in the pipe when the backend stops following the logs. With noPort: true,
-// `docker port` fails for the container. `docker stats` prints the same
-// numbers for every container it has, 12.50 % and 100 MiB, while its process
-// runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is removed; it
-// fails for any other.
+// call there in calls.log. A container run with --rm is gone, as Docker
+// removes it, once its process has ended. `docker logs -f` prints a line on
+// each stream and follows the container until its process ends. With
+// lateLogs: <ms>, it ignores SIGTERM instead and prints one more line after
+// that long, like log output still in the pipe when the backend stops
+// following the logs. `docker wait` prints the container's exit code once
+// its process ends: the code it exited with, or 137 when it was killed. With
+// noPort: true, `docker port` fails for the container. `docker stats` prints
+// the same numbers for every container it has, 12.50 % and 100 MiB, while
+// its process runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is
+// removed. Every command fails for a container it does not have, saying so
+// as Docker does.
 // `fake-runtime.js install <dir>` writes the Rscript, python3 and docker
 // wrappers.
 'use strict';
@@ -107,17 +112,39 @@ function runApp(appDir, port) {
   });
 }
 
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function fakeDocker() {
   const state = process.env.FAKE_DOCKER_STATE;
   fs.mkdirSync(state, { recursive: true });
   appendLine(path.join(state, 'calls.log'), args.join(' '));
   const containerFile = (id) => path.join(state, `${id}.json`);
+  const exitFile = (id) => path.join(state, `${id}.exit`);
+  // The container, or null when there is none. One run with --rm is removed
+  // once its process has ended.
   const readContainer = (id) => {
+    let container;
     try {
-      return JSON.parse(fs.readFileSync(containerFile(id), 'utf8'));
+      container = JSON.parse(fs.readFileSync(containerFile(id), 'utf8'));
     } catch {
       return null;
     }
+    if (container.rm && !isAlive(container.pid)) {
+      try { fs.unlinkSync(containerFile(id)); } catch { /* already removed */ }
+      return null;
+    }
+    return container;
+  };
+  const noSuchContainer = (id) => {
+    process.stderr.write(`Error response from daemon: No such container: ${id}\n`);
+    process.exit(1);
   };
   const killContainer = (id) => {
     const container = readContainer(id);
@@ -138,17 +165,19 @@ function fakeDocker() {
       // The first -v mounts the app directory at /app.
       const mount = args[args.indexOf('-v') + 1];
       const appDir = mount.slice(0, mount.lastIndexOf(':/app'));
+      const rm = args.includes('--rm');
       const probe = net.createServer();
       probe.listen(0, '127.0.0.1', () => {
         const port = probe.address().port;
         probe.close(() => {
           const id = crypto.randomBytes(32).toString('hex');
-          const container = spawn(process.execPath, [__filename, 'container', appDir, String(port)], {
+          const short = id.slice(0, 12);
+          const container = spawn(process.execPath, [__filename, 'container', appDir, String(port), exitFile(short)], {
             detached: true,
             stdio: 'ignore'
           });
           container.unref();
-          fs.writeFileSync(containerFile(id.slice(0, 12)), JSON.stringify({ pid: container.pid, port, appDir }));
+          fs.writeFileSync(containerFile(short), JSON.stringify({ pid: container.pid, port, appDir, rm }));
           process.stdout.write(id + '\n');
         });
       });
@@ -156,20 +185,44 @@ function fakeDocker() {
     }
     case 'port': {
       const container = readContainer(args[1]);
-      if (!container || readMode(container.appDir).noPort) process.exit(1);
+      if (!container) noSuchContainer(args[1]);
+      if (readMode(container.appDir).noPort) process.exit(1);
       process.stdout.write(`127.0.0.1:${container.port}\n`);
       return;
     }
-    case 'logs': {
-      process.stdout.write('fake container log line\n');
-      if (args[1] !== '-f') {
-        process.stderr.write('fake container error line\n');
-        return;
+    case 'inspect': {
+      const id = args[args.length - 1];
+      const container = readContainer(id);
+      if (!container) {
+        process.stderr.write(`Error: No such object: ${id}\n`);
+        process.exit(1);
       }
+      process.stdout.write(`${JSON.stringify([{ State: { Running: isAlive(container.pid) } }])}\n`);
+      return;
+    }
+    case 'wait': {
       exitWithHarness();
       const id = args[args.length - 1];
       const container = readContainer(id);
-      const lateLogs = container && readMode(container.appDir).lateLogs;
+      if (!container) noSuchContainer(id);
+      setInterval(() => {
+        if (isAlive(container.pid)) return;
+        let code = '137';
+        try { code = fs.readFileSync(exitFile(id), 'utf8').trim(); } catch { /* killed */ }
+        process.stdout.write(`${code}\n`);
+        process.exit(0);
+      }, 50);
+      return;
+    }
+    case 'logs': {
+      const id = args[args.length - 1];
+      const container = readContainer(id);
+      if (!container) noSuchContainer(id);
+      process.stdout.write('fake container log line\n');
+      process.stderr.write('fake container error line\n');
+      if (args[1] !== '-f') return;
+      exitWithHarness();
+      const lateLogs = readMode(container.appDir).lateLogs;
       if (lateLogs) {
         process.on('SIGTERM', () => {});
         setTimeout(() => {
@@ -178,14 +231,16 @@ function fakeDocker() {
           process.exit(0);
         }, lateLogs);
       } else {
-        setInterval(() => {}, 1 << 30);
+        setInterval(() => {
+          if (!isAlive(container.pid)) process.exit(0);
+        }, 100);
       }
       return;
     }
     case 'stats': {
       // `stats --no-stream --format <template> <id>`
       const container = readContainer(args[args.length - 1]);
-      if (!container) process.exit(1);
+      if (!container) noSuchContainer(args[args.length - 1]);
       let running = true;
       try { process.kill(container.pid, 0); } catch { running = false; }
       process.stdout.write(running ? '12.50%;100MiB / 1.944GiB\n' : '0.00%;0B / 0B\n');
@@ -249,7 +304,9 @@ if (lang === 'R') {
 } else if (lang === 'docker') {
   fakeDocker();
 } else if (lang === 'container') {
-  // A fake container: fake-runtime.js container <appDir> <hostPort>
+  // A fake container: fake-runtime.js container <appDir> <hostPort> <exitFile>.
+  // It records the code it exits with, which `docker wait` prints.
+  process.on('exit', (code) => fs.writeFileSync(args[2], String(code)));
   runApp(args[0], Number(args[1]));
 } else if (lang === 'install') {
   // fake-runtime.js install <binDir>: write the wrappers.

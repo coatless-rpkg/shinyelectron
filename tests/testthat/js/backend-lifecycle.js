@@ -643,6 +643,74 @@ test('container', 'Container: a missing host port removes the container', async 
   }
 });
 
+test('container', 'Container: a container that stops before its server is ready fails the start at once, with its last log lines', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const app = makeApp({ mode: 'exit', code: 3, delay: 1500 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  const gap = Date.now() - diedAt(app);
+  assert(!res.ok, 'start() rejects');
+  assert(/stopped before the Shiny server was ready \(exit code 3\)/.test(res.error.message), `message: ${res.error.message}`);
+  assert(/fake container error line/.test(res.error.message), `the message holds the last log lines: ${res.error.message}`);
+  assert(!/built before/.test(res.error.message), `message: ${res.error.message}`);
+  assert(gap < 1500, `reported ${gap} ms after the container stopped`);
+  const last = events[events.length - 1];
+  assertEqual(last.phase, 'error', 'last status');
+  assert(last.detail && /fake container log line/.test(last.detail.stderr), `detail: ${JSON.stringify(last.detail)}`);
+  assert(be.containerId === null, 'containerId cleared');
+});
+
+test('container', 'Container: a start that fails on the image built before names the build error', async () => {
+  const be = newBackend(Container);
+  // The rebuild for this version failed, so the image built before is used.
+  be.ensureImage = async () => 'Failed to build container image.\n\nPackages that did not install: xml2';
+  const app = makeApp({ mode: 'hang' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1200 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok, 'start() rejects');
+  assert(/within 1\.2 seconds/.test(res.error.message), `message: ${res.error.message}`);
+  assert(/image built before/.test(res.error.message) && /Packages that did not install: xml2/.test(res.error.message),
+    `the message names the build error: ${res.error.message}`);
+
+  const stops = makeApp({ mode: 'exit', code: 1, delay: 1000 });
+  const res2 = await within(
+    be.start({ appPath: stops, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res2.ok, 'start() rejects');
+  assert(/stopped before the Shiny server was ready/.test(res2.error.message) &&
+    /Packages that did not install: xml2/.test(res2.error.message), `message: ${res2.error.message}`);
+});
+
+test('container', 'Container: a container stopped without being removed, as when the app quits, removes itself', async () => {
+  const be = newBackend(Container);
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const id = be.containerId;
+  // At quit, only the detached `docker stop` outlives the app: the `docker rm`
+  // that follows it is started by the app, which has gone by then.
+  execFileSync('docker', ['stop', '-t', '3', id]);
+  const pid = Number(runsOf(app)[0].split(' ')[0]);
+  await waitFor(() => !isAlive(pid), 5000, 'the container to exit');
+  let gone = false;
+  try {
+    execFileSync('docker', ['inspect', id], { stdio: 'pipe' });
+  } catch (err) {
+    gone = /No such object/.test(String(err.stderr));
+  }
+  assert(gone, 'the stopped container is gone');
+  await within(be.stop(), 10000, 'stop() to resolve');
+});
+
 test('container', 'Container: readUsage reads the engine stats of a ready container only', async () => {
   const be = newBackend(Container);
   assertEqual(be.usageLabel, 'Container', 'usageLabel');

@@ -10,13 +10,21 @@ const {
 } = require('./utils');
 const { containerStatsArgs, parseContainerStats } = require('./resource-usage');
 
-// The image label that holds the hash of the Dockerfile the image was built from.
+// The image label that holds the hash of the files the image was built from:
+// the Dockerfile and the files beside it, such as entrypoint.sh.
 const DOCKERFILE_LABEL = 'io.shinyelectron.dockerfile';
+
+// How many of the last lines of a build's output, or of a container's log, an
+// error message shows.
+const TAIL_LINES = 30;
+// How much of a stream is kept to find those lines in.
+const TAIL_BYTES = 64 * 1024;
 
 /**
  * Name of the image an app builds from its own Dockerfile. Each installed app
- * (a suite counts as one) has its own, so two apps never share an image, and
- * a new version of an app keeps the name.
+ * (a suite counts as one) has its own, named after its slug, so two apps
+ * share an image only when they have the same slug. A new version of an app
+ * keeps the name.
  * @param {string} appSlug - The app's slug; when empty, the name of the
  *   app's language is used, as before apps had their own images.
  * @param {string} appType - "r-shiny", "py-shiny" or another app type.
@@ -34,22 +42,62 @@ function localImageName(appSlug, appType, tag) {
 }
 
 /**
- * Short hash of a Dockerfile, recorded on the image built from it.
- * @param {string} text - The Dockerfile's contents.
- * @returns {string} The first 12 hex characters of its SHA-256.
+ * Short hash of the files an image is built from: every file in the folder
+ * that holds the Dockerfile, such as entrypoint.sh, by name and contents.
+ * The image records it, so an update that changes any of them builds the
+ * image again.
+ * @param {string} dir - The folder.
+ * @returns {string} The first 12 hex characters of a SHA-256.
  */
-function dockerfileHash(text) {
-  return crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
+function dockerfilesHash(dir) {
+  const names = [];
+  const walk = (rel) => {
+    for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      const name = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(name);
+      else if (entry.isFile()) names.push(name);
+    }
+  };
+  walk('');
+  const hash = crypto.createHash('sha256');
+  for (const name of names.sort()) {
+    const bytes = fs.readFileSync(path.join(dir, name));
+    hash.update(`${name}\0${bytes.length}\0`);
+    hash.update(bytes);
+  }
+  return hash.digest('hex').slice(0, 12);
 }
 
 /**
  * Whether a local image must be built again from the app's Dockerfile.
  * @param {?string} labelValue - The hash recorded on the image, or null.
- * @param {string} hash - The hash of the app's Dockerfile.
+ * @param {string} hash - The hash of the app's image files.
  * @returns {boolean} True when the image records no hash or another one.
  */
 function needsRebuild(labelValue, hash) {
   return !labelValue || labelValue !== hash;
+}
+
+/**
+ * Whether an engine's error output says that an image or container does not
+ * exist, rather than that the engine failed. Docker says "No such image",
+ * "No such container" or "No such object"; Podman says "image not known" or
+ * "no such container".
+ * @param {string} text - The engine's error output.
+ * @returns {boolean}
+ */
+function saysNotFound(text) {
+  return /no such (image|container|object)|image not known|container not known/i.test(text || '');
+}
+
+/**
+ * The last lines of some output that are not blank.
+ * @param {string} text - The output.
+ * @param {number} [count] - How many lines.
+ * @returns {string} The lines, joined.
+ */
+function lastLines(text, count = TAIL_LINES) {
+  return String(text || '').split(/\r?\n/).filter((line) => line.trim()).slice(-count).join('\n');
 }
 
 class ContainerBackend extends EventEmitter {
@@ -229,21 +277,27 @@ class ContainerBackend extends EventEmitter {
   }
 
   /**
-   * The Dockerfile hash recorded on a local image.
+   * The hash of the image files recorded on a local image (see
+   * dockerfilesHash()).
    * @param {string} image - Image reference.
    * @param {object} env - Environment with the engine host set.
    * @returns {?string} The hash, or null when there is no such image or it
    *   records no hash.
+   * @throws {Error} When the engine fails, as when it does not answer, with
+   *   what the engine said.
    */
   imageDockerfileHash(image, env) {
+    let value;
     try {
-      const value = execFileSync(this.containerEngine, [
+      value = execFileSync(this.containerEngine, [
         'image', 'inspect', '--format', `{{ index .Config.Labels "${DOCKERFILE_LABEL}" }}`, image
-      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env, timeout: 10000 }).trim();
-      return value && value !== '<no value>' ? value : null;
-    } catch {
-      return null;
+      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, timeout: 10000 }).trim();
+    } catch (err) {
+      const said = String(err.stderr || '').trim();
+      if (err.status && saysNotFound(said)) return null;
+      throw new Error(said || err.message);
     }
+    return value && value !== '<no value>' ? value : null;
   }
 
   /**
@@ -265,14 +319,18 @@ class ContainerBackend extends EventEmitter {
   /**
    * Ensure the container image is available locally.
    * An app with an embedded Dockerfile reuses its local image only when the
-   * image was built from that Dockerfile, and builds it otherwise. When that
-   * build fails, as offline, an image of the same name built before is used,
-   * with a warning. A configured image is pulled, or used from the local
-   * copy.
+   * image was built from the files in the Dockerfile's folder as they are
+   * now, and builds it otherwise. When that build fails, as offline, an image
+   * of the same name built before is used, with a warning. So is that image
+   * when the engine cannot say which files it was built from. A configured
+   * image is pulled, or used from the local copy, and never built.
    * @param {string} image - Full image reference (name:tag).
    * @param {object} config - Backend configuration.
    * @param {function} [isSuperseded] - Returns true once the start that needs
    *   the image has been superseded; build output is then no longer reported.
+   * @returns {Promise<?string>} The build's error when a build failed and the
+   *   image built before is used instead, so that a start that then fails
+   *   can say so; otherwise null.
    */
   async ensureImage(image, config, isSuperseded = () => false) {
     const env = this.getContainerEnv();
@@ -290,12 +348,12 @@ class ContainerBackend extends EventEmitter {
       try {
         execFileSync(this.containerEngine, ['pull', '--platform', arch, image],
           { stdio: 'inherit', env, timeout: 600000 });
-        return;
+        return null;
       } catch (err) {
         // Pull failed (offline?); fall back to a local copy if one exists.
         if (this.imageExists(image, env)) {
           logDebug(`Pull failed but image ${image} exists locally; using local copy`);
-          return;
+          return null;
         }
         throw new Error(
           `Failed to pull container image.\n\nImage: ${image}\n` +
@@ -305,10 +363,11 @@ class ContainerBackend extends EventEmitter {
     }
 
     // An app without a configured image builds its own from the Dockerfile
-    // inside the app, and the image records that Dockerfile's hash. The
-    // Dockerfile installs the app's packages, so a new version of the app
-    // that changes them rebuilds the image under the same name. Images built
-    // before are left in place.
+    // inside the app, and the image records the hash of the files in the
+    // Dockerfile's folder: the Dockerfile, which installs the app's packages,
+    // and the entrypoint it copies. A new version of the app that changes
+    // any of them rebuilds the image under the same name. Images built before
+    // are left in place.
     const dockerfileDir = this.dockerfileDir();
     const dockerfilePath = path.join(dockerfileDir, 'Dockerfile');
     const buildsOwnImage = !config?.container_image && fs.existsSync(dockerfilePath);
@@ -316,16 +375,26 @@ class ContainerBackend extends EventEmitter {
     let builtFrom = null;
 
     if (buildsOwnImage) {
-      hash = dockerfileHash(fs.readFileSync(dockerfilePath, 'utf8'));
-      builtFrom = this.imageDockerfileHash(image, env);
-      if (!needsRebuild(builtFrom, hash)) {
-        logDebug(`Image ${image} found locally, built from this Dockerfile`);
-        return;
+      hash = dockerfilesHash(dockerfileDir);
+      try {
+        builtFrom = this.imageDockerfileHash(image, env);
+      } catch (err) {
+        // The engine failed, rather than saying there is no such image. Use
+        // the image built before, if there is one, as when a rebuild fails.
+        if (this.imageExists(image, env)) {
+          console.warn(`Could not read which files container image ${image} was built from, so using it as it is.\n${err.message}`);
+          return null;
+        }
+        console.warn(`Could not read which files container image ${image} was built from, so building it.\n${err.message}`);
       }
-      if (builtFrom) logDebug(`Image ${image} was built from another Dockerfile; rebuilding`);
+      if (!needsRebuild(builtFrom, hash)) {
+        logDebug(`Image ${image} found locally, built from these image files`);
+        return null;
+      }
+      if (builtFrom) logDebug(`Image ${image} was built from other image files; rebuilding`);
     } else if (this.imageExists(image, env)) {
       logDebug(`Image ${image} found locally`);
-      return;
+      return null;
     }
 
     if (buildsOwnImage) {
@@ -356,9 +425,14 @@ class ContainerBackend extends EventEmitter {
           stdio: ['ignore', 'pipe', 'pipe'], env
         });
 
-        let stderr = '';
-        buildProc.stdout.on('data', (data) => {
-          const line = data.toString().trim();
+        // The end of each stream, for the error. Docker's BuildKit prints
+        // everything on stderr; Podman and Docker's older builder print each
+        // step's output, such as the packages that did not install, on stdout.
+        const printed = { stdout: '', stderr: '' };
+        const follow = (stream, name) => stream.on('data', (data) => {
+          const text = data.toString();
+          printed[name] = (printed[name] + text).slice(-TAIL_BYTES);
+          const line = text.trim();
           if (line) {
             logDebug(`[docker build] ${line}`);
             if (isSuperseded()) return;
@@ -368,28 +442,21 @@ class ContainerBackend extends EventEmitter {
             });
           }
         });
-        buildProc.stderr.on('data', (data) => {
-          const line = data.toString().trim();
-          stderr += line + '\n';
-          if (line) {
-            logDebug(`[docker build] ${line}`);
-            if (isSuperseded()) return;
-            this.emit('status', {
-              phase: 'downloading_runtime',
-              message: line.substring(0, 100)
-            });
-          }
-        });
+        follow(buildProc.stdout, 'stdout');
+        follow(buildProc.stderr, 'stderr');
         buildProc.on('close', (code) => {
           if (code === 0) {
             logDebug(`Built image: ${image}`);
             resolve();
           } else {
+            const output = lastLines(printed.stdout);
+            const errors = lastLines(printed.stderr);
             reject(new Error(
               `Failed to build container image.\n\n` +
               `Image: ${image}\n` +
-              `Error: ${stderr.trim()}\n\n` +
-              `Ensure Docker is running and has internet access for pulling base images.`
+              (output ? `\nLast lines of the build's output:\n${output}\n` : '') +
+              (errors ? `\nLast lines of the build's error output:\n${errors}\n` : '') +
+              `\nEnsure Docker is running and has internet access for pulling base images.`
             ));
           }
         });
@@ -405,6 +472,7 @@ class ContainerBackend extends EventEmitter {
         // may lack packages the update added, but often still runs the app.
         if (!this.imageExists(image, env)) throw err;
         console.warn(`Could not build container image ${image} again, so using the image built before.\n${err.message}`);
+        return err.message;
       }
     } else if (config?.container_image) {
       this.emit('status', {
@@ -435,6 +503,7 @@ class ContainerBackend extends EventEmitter {
         `- Rebuild the app with the container strategy to embed the Dockerfile`
       );
     }
+    return null;
   }
 
   /**
@@ -503,13 +572,21 @@ class ContainerBackend extends EventEmitter {
     logDebug(`Port: ${port}`);
 
     // Ensure image is available (build locally or pull from registry)
+    let buildError;
     try {
-      await this.ensureImage(image, config, superseded);
+      buildError = await this.ensureImage(image, config, superseded);
     } catch (err) {
       throwIfSuperseded();
       throw err;
     }
     throwIfSuperseded();
+    // When this version's image could not be built and the one built before
+    // is used, a start that fails says so: that image may lack packages this
+    // version needs.
+    const buildNote = buildError
+      ? `\n\nThis version of the app could not build its container image, so the image built before was used. ` +
+        `It may lack packages this version needs. The build failed with:\n${buildError}`
+      : '';
 
     this.emit('status', { phase: 'starting_server', message: 'Starting container...' });
 
@@ -520,9 +597,12 @@ class ContainerBackend extends EventEmitter {
     // The assigned host port is read back from `docker port` after the run.
     const containerPort = port;
 
-    // Build docker run arguments
+    // Build docker run arguments. With --rm the engine removes the container
+    // once it stops, however it stops. When the app quits, only the detached
+    // `docker stop` from removeContainer() outlives it, so without --rm a
+    // stopped container would be left behind.
     const args = [
-      'run', '-d',
+      'run', '-d', '--rm',
       '-p', `127.0.0.1::${containerPort}`,
       '-v', `${appPath}:/app`,
       '-e', `PORT=${containerPort}`,
@@ -559,18 +639,83 @@ class ContainerBackend extends EventEmitter {
       // Failure handling tears down this one, not this.containerId, which a
       // later start may replace.
       let containerId = null;
+      // `docker logs -f`, which follows what the container prints, and
+      // `docker wait`, which ends when the container stops.
       let logProc = null;
+      let waitProc = null;
+      // The end of what the container printed, on either stream. A container
+      // run with --rm is gone once it stops, and its log with it.
+      let printed = '';
+      const stopWatching = () => {
+        if (logProc) logProc.kill();
+        if (waitProc) waitProc.kill();
+      };
 
       // Settle a superseded start without reporting anything: remove the
       // container it created, if any, clearing this.containerId only while
       // it still names that container.
       const abandon = () => {
-        if (logProc) logProc.kill();
+        stopWatching();
         if (containerId) {
           if (this.containerId === containerId) this.containerId = null;
           this.removeContainer(containerId, engine, env);
         }
         settle(reject, startSupersededError());
+      };
+
+      // Fail the start of a container that stopped before its server was
+      // ready, at once rather than at the startup timeout, with the last
+      // lines it printed. `exitCode` is null when the engine no longer knows
+      // it.
+      const failStopped = (exitCode) => {
+        if (settled) return;
+        if (superseded()) {
+          abandon();
+          return;
+        }
+        let reported = false;
+        const report = () => {
+          if (reported || settled) return;
+          reported = true;
+          if (superseded()) {
+            abandon();
+            return;
+          }
+          stopWatching();
+          // Leave out what the engine said about a container it has removed.
+          let logs = printed.split(/\r?\n/).filter((line) => !saysNotFound(line)).join('\n').trim();
+          if (!logs) {
+            try {
+              const out = spawnSync(engine, ['logs', containerId], { encoding: 'utf8', env, timeout: 10000 });
+              if (out.status === 0) logs = `${out.stdout || ''}${out.stderr || ''}`.trim();
+            } catch { /* the log is gone */ }
+          }
+          if (logs) console.error(`Container logs:\n${logs}`);
+          if (this.containerId === containerId) this.containerId = null;
+          this.removeContainer(containerId, engine, env);
+          const tail = lastLines(logs);
+          const stopErr = new Error(
+            `The container stopped before the Shiny server was ready` +
+            (exitCode === null ? '.' : ` (exit code ${exitCode}).`) + `\n\n` +
+            `Container ID: ${containerId}\n` +
+            `Image: ${image}\n\n` +
+            (tail ? `Last lines of its log:\n${tail}` : 'It printed nothing that could be read.') +
+            buildNote
+          );
+          this.emit('status', { phase: 'error', message: stopErr.message, detail: { stderr: logs } });
+          settle(reject, stopErr);
+        };
+        // The log stream ends when the container stops; let it deliver the
+        // last lines first, for a second at most.
+        if (!logProc || logProc.exitCode !== null || logProc.signalCode !== null) {
+          report();
+        } else {
+          const timer = setTimeout(report, 1000);
+          logProc.once('close', () => {
+            clearTimeout(timer);
+            report();
+          });
+        }
       };
 
       logDebug(`Running: ${engine} ${args.join(' ')}`);
@@ -596,7 +741,8 @@ class ContainerBackend extends EventEmitter {
             `Failed to start container (exit code ${code})\n` +
             `Engine: ${this.containerEngine}\n` +
             `Image: ${image}\n` +
-            `Error: ${stderr}`
+            `Error: ${stderr}` +
+            buildNote
           );
           this.emit('status', { phase: 'error', message: err.message, detail: { stderr } });
           settle(reject, err);
@@ -611,6 +757,24 @@ class ContainerBackend extends EventEmitter {
         this.containerId = containerId;
         logDebug(`Container started: ${containerId}`);
 
+        // Watch for the container to stop before its server is ready, as when
+        // the app fails to load. `docker wait` prints its exit code then. It
+        // fails when the engine has already removed the container; any other
+        // failure leaves the startup timeout to tell.
+        waitProc = spawn(engine, ['wait', containerId], { stdio: ['ignore', 'pipe', 'pipe'], env });
+        let waitOut = '';
+        let waitErr = '';
+        waitProc.stdout.on('data', (data) => { waitOut += data.toString(); });
+        waitProc.stderr.on('data', (data) => { waitErr += data.toString(); });
+        waitProc.on('error', () => {});
+        waitProc.on('close', (code) => {
+          if (settled) return;
+          const exitCode = parseInt(waitOut.trim(), 10);
+          if (code === 0 && Number.isFinite(exitCode)) failStopped(exitCode);
+          else if (code !== null && saysNotFound(waitErr)) failStopped(null);
+          else logDebug(`Could not watch container ${containerId} for a stop: ${waitErr.trim()}`);
+        });
+
         // Read the host port Docker assigned (output like "127.0.0.1:54321").
         let hostPort;
         try {
@@ -623,9 +787,11 @@ class ContainerBackend extends EventEmitter {
         } catch {
           hostPort = null;
         }
+        if (settled) return;
         if (!hostPort) {
           // Remove the container, as the timeout path does, so a Retry does
           // not leave it running.
+          if (waitProc) waitProc.kill();
           if (this.containerId === containerId) this.containerId = null;
           if (containerId) this.removeContainer(containerId, engine, env);
           this.emit('status', { phase: 'error', message: 'Could not determine the container host port' });
@@ -640,9 +806,12 @@ class ContainerBackend extends EventEmitter {
           env
         });
         logProc.on('error', () => {}); // ignore EPIPE
+        const keep = (text) => { printed = (printed + text).slice(-TAIL_BYTES); };
         logProc.stdout.on('data', (data) => {
           try {
-            const msg = data.toString().trim();
+            const text = data.toString();
+            keep(text);
+            const msg = text.trim();
             if (msg) {
               logDebug(`[container] ${msg}`);
               // Lines that arrive after the start has settled are no longer
@@ -656,7 +825,9 @@ class ContainerBackend extends EventEmitter {
         });
         logProc.stderr.on('data', (data) => {
           try {
-            const msg = data.toString().trim();
+            const text = data.toString();
+            keep(text);
+            const msg = text.trim();
             if (msg) logDebug(`[container] ${msg}`);
           } catch { /* ignore */ }
         });
@@ -674,7 +845,7 @@ class ContainerBackend extends EventEmitter {
               abandon();
               return;
             }
-            logProc.kill();
+            stopWatching();
             logDebug(`Container server ready on http://localhost:${hostPort}`);
             this.servingContainerId = containerId;
             this.emit('status', { phase: 'server_ready', message: 'Container ready' });
@@ -686,7 +857,7 @@ class ContainerBackend extends EventEmitter {
               abandon();
               return;
             }
-            logProc.kill();
+            stopWatching();
             // Get the container's logs, stderr included (Shiny logs there),
             // for the app log and the error screen's details.
             let logs = '';
@@ -708,7 +879,8 @@ class ContainerBackend extends EventEmitter {
               `Possible causes:\n` +
               `- Container image does not contain required dependencies\n` +
               `- App has errors that prevent it from starting\n` +
-              `- Port ${port} conflict inside the container`
+              `- Port ${port} conflict inside the container` +
+              buildNote
             );
             this.emit('status', { phase: 'error', message: startErr.message, detail: { stderr: logs } });
             settle(reject, startErr);
@@ -733,6 +905,9 @@ class ContainerBackend extends EventEmitter {
    * that synchronously freezes the main/UI thread so the shutdown screen
    * can't render. Run it detached (and `-t 3` to shorten the grace) so the UI
    * is free immediately; the child finishes even if the app quits first.
+   * The engine then removes the stopped container itself, since start() runs
+   * it with --rm. The `rm -f` that follows the stop covers a container that
+   * did not stop; for one already removed it fails, which does no harm.
    * Only the first call for a given container does anything; later calls
    * return the same promise.
    * @param {string} id - Container ID.
@@ -825,8 +1000,10 @@ class ContainerBackend extends EventEmitter {
    *   ready is still the current one. Null too when that container is no
    *   longer serving by the time the engine answers or fails, which takes a
    *   second or two, and for an answer that is not a reading, such as the one
-   *   for a container that has stopped on its own. Rejects when the engine
-   *   fails while the container is still serving.
+   *   for a container that has stopped on its own. Null too when the engine
+   *   has no such container, as one that stopped on its own and was removed
+   *   (see the --rm in start()). Rejects when the engine fails otherwise
+   *   while the container is still serving.
    */
   async readUsage(reader) {
     const id = this.servingContainerId;
@@ -838,6 +1015,8 @@ class ContainerBackend extends EventEmitter {
     } catch (err) {
       // A stats call in flight when stop() removed the container fails too.
       if (this.servingContainerId !== id) return null;
+      // The message of a command that failed holds what it printed on stderr.
+      if (saysNotFound(err && err.message)) return null;
       throw err;
     }
     if (this.servingContainerId !== id) return null;
@@ -846,4 +1025,4 @@ class ContainerBackend extends EventEmitter {
 }
 
 module.exports = new ContainerBackend();
-Object.assign(module.exports, { DOCKERFILE_LABEL, localImageName, dockerfileHash, needsRebuild });
+Object.assign(module.exports, { DOCKERFILE_LABEL, localImageName, dockerfilesHash, needsRebuild });

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const backend = require('../../inst/electron/backends/container');
 
-const { localImageName, dockerfileHash, needsRebuild, DOCKERFILE_LABEL } = backend;
+const { localImageName, dockerfilesHash, needsRebuild, DOCKERFILE_LABEL } = backend;
 
 test('localImageName gives each app its own image', () => {
   assert.strictEqual(localImageName('seq-tool', 'r-shiny', '4.6.2'), 'shinyelectron/seq-tool:4.6.2');
@@ -22,11 +22,30 @@ test('localImageName gives each app its own image', () => {
   assert.strictEqual(localImageName('', 'py-shiny', '3.13'), 'shinyelectron/py-shiny:3.13');
 });
 
-test('a changed Dockerfile rebuilds the image', () => {
-  assert.match(dockerfileHash('a'), /^[0-9a-f]{12}$/);
-  assert.strictEqual(needsRebuild(dockerfileHash('a'), dockerfileHash('a')), false);
-  assert.strictEqual(needsRebuild(dockerfileHash('a'), dockerfileHash('b')), true);
-  assert.strictEqual(needsRebuild(null, dockerfileHash('a')), true);
+// A folder with the files an image is built from.
+function imageFiles(t, files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'container-files-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+  return dir;
+}
+
+test('the image hash covers every file the image is built from', (t) => {
+  const dir = imageFiles(t, { Dockerfile: 'FROM rocker/r-ver:4.6.2\n', 'entrypoint.sh': '#!/bin/bash\n' });
+  const first = dockerfilesHash(dir);
+  assert.match(first, /^[0-9a-f]{12}$/);
+  assert.strictEqual(dockerfilesHash(dir), first);
+  assert.strictEqual(needsRebuild(first, dockerfilesHash(dir)), false);
+  assert.strictEqual(needsRebuild(null, first), true);
+
+  fs.writeFileSync(path.join(dir, 'entrypoint.sh'), '#!/bin/bash\nexec R\n');
+  const second = dockerfilesHash(dir);
+  assert.notStrictEqual(second, first);
+  assert.strictEqual(needsRebuild(first, second), true);
+
+  // A file's name counts as well as its contents.
+  const renamed = imageFiles(t, { Dockerfile: 'FROM rocker/r-ver:4.6.2\n', 'start.sh': '#!/bin/bash\nexec R\n' });
+  assert.notStrictEqual(dockerfilesHash(renamed), second);
 });
 
 test('a configured image keeps its name', () => {
@@ -40,103 +59,188 @@ test('an app that builds its own image names it after the app', () => {
   );
 });
 
-// A fake engine in `dir`, for an app whose Dockerfile is in `dir`/dockerfiles:
-// it logs each call, and `image inspect` prints the label the last build was
-// given (no image before the first build). A build fails, saying why, while
-// the file `<engine>.fail` exists.
-function fakeEngine(dir) {
-  const engine = path.join(dir, 'engine');
-  fs.writeFileSync(engine, [
-    '#!/bin/sh',
-    'echo "$*" >> "$0.log"',
-    'case "$1" in',
-    '  image) [ -f "$0.label" ] || exit 1; cat "$0.label" ;;',
-    '  build) if [ -f "$0.fail" ]; then echo "toomanyrequests: pull rate limit" >&2; exit 1; fi',
-    '    for a in "$@"; do case "$a" in',
-    `    ${DOCKERFILE_LABEL}=*) echo "\${a#*=}" > "$0.label" ;;`,
-    '  esac; done ;;',
-    '  *) exit 1 ;;',
-    'esac',
-    ''
-  ].join('\n'), { mode: 0o755 });
+// A fake engine (fake-engine.js) for an app whose image files are in a
+// folder of their own, which the test removes when it ends. The engine is
+// Node itself, so the test runs on every platform.
+function fakeEngine(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'container-image-'));
+  const state = path.join(dir, 'engine');
+  fs.mkdirSync(state);
+  const saved = { NODE_OPTIONS: process.env.NODE_OPTIONS, FAKE_ENGINE_DIR: process.env.FAKE_ENGINE_DIR };
+  process.env.NODE_OPTIONS = [saved.NODE_OPTIONS, `--require=${JSON.stringify(path.join(__dirname, 'fake-engine.js'))}`]
+    .filter(Boolean).join(' ');
+  process.env.FAKE_ENGINE_DIR = state;
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   const dockerfiles = path.join(dir, 'dockerfiles');
   fs.mkdirSync(dockerfiles);
   const dockerfile = path.join(dockerfiles, 'Dockerfile');
   fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\n');
+  const entrypoint = path.join(dockerfiles, 'entrypoint.sh');
+  fs.writeFileSync(entrypoint, '#!/bin/bash\nexec Rscript -e "shiny::runApp()"\n');
 
   const app = Object.create(backend);
-  app.containerEngine = engine;
+  app.containerEngine = process.execPath;
   app.dockerfileDir = () => dockerfiles;
-  const calls = () => fs.readFileSync(`${engine}.log`, 'utf8').trim().split('\n');
+  const calls = () => {
+    const log = path.join(state, 'calls.log');
+    return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+  };
   return {
-    app, engine, dockerfile, calls,
+    app, dockerfiles, dockerfile, entrypoint, calls,
     builds: () => calls().filter((line) => line.startsWith('build ')),
-    failBuilds: () => fs.writeFileSync(`${engine}.fail`, '')
+    pulls: () => calls().filter((line) => line.startsWith('pull ')),
+    // Each build fails, printing `stdout` and `stderr`.
+    failBuilds: ({ stdout = '', stderr = '' } = {}) =>
+      fs.writeFileSync(path.join(state, 'build-fails'), JSON.stringify({ stdout, stderr })),
+    // An image of this name, with this label, as if built or pulled before.
+    hasImage: (label) => fs.writeFileSync(path.join(state, 'image'), label),
+    failLabelReads: () => fs.writeFileSync(path.join(state, 'label-fails'), '')
   };
 }
 
-test('ensureImage reuses an image built from the same Dockerfile and rebuilds it when the Dockerfile changes',
-  { skip: process.platform === 'win32' }, async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'container-image-'));
-    try {
-      const { app, engine, dockerfile, calls, builds } = fakeEngine(dir);
-      const image = 'shinyelectron/seq-tool:4.6.2';
+const IMAGE = 'shinyelectron/seq-tool:4.6.2';
 
-      await app.ensureImage(image, {});
-      const first = dockerfileHash('FROM rocker/r-ver:4.6.2\n');
-      assert.strictEqual(builds().length, 1);
-      assert.ok(builds()[0].includes(`--label ${DOCKERFILE_LABEL}=${first} -t ${image} `), builds()[0]);
-      assert.ok(
-        calls().includes(`image inspect --format {{ index .Config.Labels "${DOCKERFILE_LABEL}" }} ${image}`),
-        calls().join('\n')
-      );
+test('ensureImage reuses an image built from the same files and rebuilds it when the Dockerfile changes', async (t) => {
+  const { app, dockerfiles, dockerfile, calls, builds } = fakeEngine(t);
 
-      await app.ensureImage(image, {});
-      assert.strictEqual(builds().length, 1);
+  await app.ensureImage(IMAGE, {});
+  const first = dockerfilesHash(dockerfiles);
+  assert.strictEqual(builds().length, 1);
+  assert.ok(builds()[0].includes(`--label ${DOCKERFILE_LABEL}=${first} -t ${IMAGE} `), builds()[0]);
+  assert.ok(
+    calls().includes(`image inspect --format {{ index .Config.Labels "${DOCKERFILE_LABEL}" }} ${IMAGE}`),
+    calls().join('\n')
+  );
 
-      fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\nRUN R -e "install.packages(\'xml2\')"\n');
-      await app.ensureImage(image, {});
-      const second = dockerfileHash(fs.readFileSync(dockerfile, 'utf8'));
-      assert.notStrictEqual(second, first);
-      assert.strictEqual(builds().length, 2);
-      assert.ok(builds()[1].includes(`--label ${DOCKERFILE_LABEL}=${second} -t ${image} `), builds()[1]);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 1);
+
+  fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\nRUN R -e "install.packages(\'xml2\')"\n');
+  await app.ensureImage(IMAGE, {});
+  const second = dockerfilesHash(dockerfiles);
+  assert.notStrictEqual(second, first);
+  assert.strictEqual(builds().length, 2);
+  assert.ok(builds()[1].includes(`--label ${DOCKERFILE_LABEL}=${second} -t ${IMAGE} `), builds()[1]);
+});
+
+test('ensureImage rebuilds the image when an update changes only the entrypoint', async (t) => {
+  const { app, entrypoint, builds } = fakeEngine(t);
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 1);
+
+  fs.writeFileSync(entrypoint, '#!/bin/bash\nexec Rscript --vanilla -e "shiny::runApp()"\n');
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 2);
+});
+
+test('ensureImage rebuilds an image whose label reads <no value>', async (t) => {
+  // Docker prints <no value> for an image without the label, such as one
+  // built before images recorded their files.
+  const { app, builds, hasImage } = fakeEngine(t);
+  hasImage('<no value>');
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 1);
+});
+
+test('ensureImage uses the existing image when a rebuild fails, with a warning naming the error, and returns the error', async (t) => {
+  const { app, dockerfile, builds, failBuilds } = fakeEngine(t);
+  assert.strictEqual(await app.ensureImage(IMAGE, {}), null);
+
+  fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\nRUN R -e "install.packages(\'xml2\')"\n');
+  failBuilds({ stderr: 'toomanyrequests: pull rate limit\n' });
+  const warn = t.mock.method(console, 'warn', () => {});
+  const buildError = await app.ensureImage(IMAGE, {});
+
+  assert.strictEqual(builds().length, 2);
+  assert.strictEqual(warn.mock.callCount(), 1);
+  const warning = warn.mock.calls[0].arguments.join(' ');
+  assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
+  assert.match(warning, /toomanyrequests: pull rate limit/);
+  assert.match(buildError, /^Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
+});
+
+test('ensureImage fails when the first build fails', async (t) => {
+  const { app, failBuilds } = fakeEngine(t);
+  failBuilds({ stderr: 'toomanyrequests: pull rate limit\n' });
+  await assert.rejects(app.ensureImage(IMAGE, {}),
+    /Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
+});
+
+test('a failed build names the last lines of its output and of its error output', async (t) => {
+  // Podman and Docker's older builder print each step's output, such as R's
+  // list of packages that did not install, on stdout.
+  const { app, failBuilds } = fakeEngine(t);
+  const steps = Array.from({ length: 200 }, (_, i) => `step output line ${i + 1}`);
+  failBuilds({
+    stdout: `${steps.join('\n')}\nPackages that did not install: xml2\n`,
+    stderr: "Error: building at STEP \"RUN R -e ...\": while running runtime: exit status 1\n"
   });
-
-test('ensureImage uses the existing image when a rebuild fails, with a warning naming the error',
-  { skip: process.platform === 'win32' }, async (t) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'container-image-'));
-    try {
-      const { app, dockerfile, builds, failBuilds } = fakeEngine(dir);
-      const image = 'shinyelectron/seq-tool:4.6.2';
-      await app.ensureImage(image, {});
-
-      fs.writeFileSync(dockerfile, 'FROM rocker/r-ver:4.6.2\nRUN R -e "install.packages(\'xml2\')"\n');
-      failBuilds();
-      const warn = t.mock.method(console, 'warn', () => {});
-      await app.ensureImage(image, {});
-
-      assert.strictEqual(builds().length, 2);
-      assert.strictEqual(warn.mock.callCount(), 1);
-      const warning = warn.mock.calls[0].arguments.join(' ');
-      assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
-      assert.match(warning, /toomanyrequests: pull rate limit/);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+  let message = '';
+  await assert.rejects(app.ensureImage(IMAGE, {}), (err) => {
+    message = err.message;
+    return true;
   });
+  assert.match(message, /Packages that did not install: xml2/);
+  assert.match(message, /while running runtime: exit status 1/);
+  assert.match(message, /step output line 200/);
+  assert.doesNotMatch(message, /step output line 1\n/);
+  assert.ok(message.split('\n').length < 80, message);
+});
 
-test('ensureImage fails when the first build fails',
-  { skip: process.platform === 'win32' }, async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'container-image-'));
-    try {
-      const { app, failBuilds } = fakeEngine(dir);
-      failBuilds();
-      await assert.rejects(app.ensureImage('shinyelectron/seq-tool:4.6.2', {}),
-        /Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+test('ensureImage builds without a warning when there is no such image', async (t) => {
+  const { app, builds } = fakeEngine(t);
+  const warn = t.mock.method(console, 'warn', () => {});
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 1);
+  assert.strictEqual(warn.mock.callCount(), 0);
+});
+
+test('ensureImage uses the existing image, with a warning naming the error, when the engine cannot read its label', async (t) => {
+  const { app, builds, hasImage, failLabelReads } = fakeEngine(t);
+  hasImage('0123456789ab');
+  failLabelReads();
+  const warn = t.mock.method(console, 'warn', () => {});
+  await app.ensureImage(IMAGE, {});
+
+  assert.strictEqual(builds().length, 0);
+  assert.strictEqual(warn.mock.callCount(), 1);
+  const warning = warn.mock.calls[0].arguments.join(' ');
+  assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
+  assert.match(warning, /Cannot connect to the Docker daemon/);
+});
+
+test('ensureImage builds when the engine cannot read the label and there is no image', async (t) => {
+  const { app, builds, failLabelReads } = fakeEngine(t);
+  failLabelReads();
+  const warn = t.mock.method(console, 'warn', () => {});
+  await app.ensureImage(IMAGE, {});
+  assert.strictEqual(builds().length, 1);
+  assert.match(warn.mock.calls.map((c) => c.arguments.join(' ')).join('\n'), /Cannot connect to the Docker daemon/);
+});
+
+test('an app with container.image set pulls its image and never builds one', async (t) => {
+  const { app, builds, pulls } = fakeEngine(t);
+  // The app has a Dockerfile, and there is no image yet.
+  await app.ensureImage('me/img:1', { container_image: 'me/img' });
+  assert.strictEqual(pulls().length, 1);
+  assert.strictEqual(builds().length, 0);
+
+  // Without pull_on_start, the local copy is used...
+  await app.ensureImage('me/img:1', { container_image: 'me/img', pull_on_start: false });
+  assert.strictEqual(pulls().length, 1);
+  assert.strictEqual(builds().length, 0);
+});
+
+test('an app with container.image set and pull_on_start false pulls an image it does not have, and never builds one', async (t) => {
+  const { app, builds, pulls } = fakeEngine(t);
+  await app.ensureImage('me/img:1', { container_image: 'me/img', pull_on_start: false });
+  assert.strictEqual(pulls().length, 1);
+  assert.strictEqual(builds().length, 0);
+});
