@@ -819,6 +819,44 @@ test_that("a bundled Python suite stops when its apps pin different versions", {
   )
 })
 
+test_that("bundled Python apps that share a name are still compared", {
+  expect_error(
+    check_py_pin_conflicts(list(
+      Same = c("pandas==2.0.3", "shiny"),
+      Same = c("pandas==2.2.3", "shiny")
+    )),
+    class = "shinyelectron_python_pin_conflict"
+  )
+
+  # The ids differ, as they must; the names do not.
+  local_no_electron_lookup()
+  suite <- local_py_suite(NULL, app_requirements = list(
+    one = c("pandas==2.0.3", "shiny"),
+    two = c("pandas==2.2.3", "shiny")
+  ))
+  config <- py_suite_config
+  config$build$runtime_strategy <- "bundled"
+  config$apps[[2]]$name <- "One"
+
+  expect_error(
+    suppressWarnings(
+      export_multi_app(appdir = suite, destdir = file.path(withr::local_tempdir(), "out"),
+                       config = config, app_name = "Suite", runtime_strategy = "bundled",
+                       build = FALSE, overwrite = TRUE, verbose = FALSE)
+    ),
+    class = "shinyelectron_python_pin_conflict"
+  )
+
+  yaml::write_yaml(config, file.path(suite, "_shinyelectron.yml"))
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0")
+  )
+  res <- app_check(suite, verbose = FALSE)
+  expect_false(res$pass)
+  expect_true(any(grepl("cannot pin different versions", gsub("\\s+", " ", res$errors),
+                        fixed = TRUE)))
+})
+
 # --- Advice for a package that was not found ---
 
 test_that("a repository already configured, up to a slash, is not added again", {

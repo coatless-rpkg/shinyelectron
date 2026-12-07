@@ -657,7 +657,9 @@ check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NUL
   found <- list(errors = character(0), warnings = character(0),
                 info = character(0), apps = list())
 
-  bundled_py <- list()
+  # Each app's type, strategy and resolved dependencies, for the pin check.
+  types <- strategies <- rep(NA_character_, length(config$apps))
+  resolved <- vector("list", length(config$apps))
   for (i in seq_along(config$apps)) {
     entry <- config$apps[[i]]
     # check_suite_config() reports an entry without a path.
@@ -665,8 +667,8 @@ check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NUL
     has_id <- is.character(entry$id) && length(entry$id) == 1 && nzchar(entry$id)
     id <- if (has_id) entry$id else paste("entry", i)
     path <- resolve_config_path(entry$path, appdir)
-    app_type <- resolve_app_type(entry, config)
-    runtime_strategy <- resolve_app_strategy(entry, config)
+    app_type <- types[[i]] <- resolve_app_type(entry, config)
+    runtime_strategy <- strategies[[i]] <- resolve_app_strategy(entry, config)
 
     if (verbose) {
       cli::cli_h2("App: {id}")
@@ -685,7 +687,6 @@ check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NUL
       # The dependencies are resolved for this app alone, as export()
       # resolves them within the suite, which needs the app's id.
       # check_suite_config() reports an entry without one.
-      deps <- NULL
       if (has_id) {
         one <- config
         one$apps <- list(entry)
@@ -696,11 +697,7 @@ check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NUL
                                        platform = platform)[[1]]
           }
         )
-        deps <- parts[[3]]$deps
-      }
-      if (grepl("^py-", app_type) && identical(runtime_strategy, "bundled") &&
-          !is.null(deps)) {
-        bundled_py[[entry$name %||% id]] <- deps$requirements %||% deps$packages
+        resolved[i] <- list(parts[[3]]$deps)
       }
     }
 
@@ -724,7 +721,9 @@ check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NUL
 
   # export() stops when the bundled Python apps pin one package to different
   # versions, since they share one library.
-  err <- catch_error(check_py_pin_conflicts(bundled_py))
+  err <- catch_error(check_py_pin_conflicts(
+    suite_py_pin_specs(config$apps, resolved, types, strategies)
+  ))
   if (!is.null(err)) {
     found$errors <- c(found$errors, conditionMessage(err))
     if (verbose) cli::cli_alert_danger("Suite: {conditionMessage(err)}")

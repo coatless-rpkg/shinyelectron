@@ -59,11 +59,7 @@ resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE,
   })
   names(deps) <- vapply(config$apps, function(a) a$id, character(1))
 
-  bundled_py <- is_python & strategies == "bundled"
-  specs <- lapply(deps[bundled_py], function(d) d$requirements %||% d$packages)
-  names(specs) <- vapply(config$apps[bundled_py], function(a) a$name %||% a$id,
-                         character(1))
-  check_py_pin_conflicts(specs)
+  check_py_pin_conflicts(suite_py_pin_specs(config$apps, deps, types, strategies))
 
   deps
 }
