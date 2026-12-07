@@ -1,6 +1,6 @@
 // Container backend -- runs Shiny app inside Docker/Podman container
 const { EventEmitter } = require('events');
-const { spawn, spawnSync, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -901,95 +901,93 @@ class ContainerBackend extends EventEmitter {
         });
 
         // Read the host port Docker assigned (output like "127.0.0.1:54321").
-        let hostPort;
-        let portErr = '';
-        try {
-          const portOut = execFileSync(
-            engine, ['port', containerId, `${containerPort}/tcp`],
-            { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }
-          ).trim();
-          const match = portOut.split('\n')[0].match(/:(\d+)\s*$/);
-          hostPort = match ? parseInt(match[1], 10) : null;
-        } catch (err) {
-          hostPort = null;
-          portErr = String((err && err.stderr) || '');
-        }
-        if (settled) return;
-        if (!hostPort && saysNotFound(portErr)) {
-          // The container has stopped and the engine has removed it already.
-          failStopped(null);
-          return;
-        }
-        if (!hostPort) {
-          // Remove the container, as the timeout path does, so a Retry does
-          // not leave it running.
-          stopWatching();
-          if (this.containerId === containerId) this.containerId = null;
-          if (containerId) this.removeContainer(containerId, engine, env);
-          this.emit('status', { phase: 'error', message: 'Could not determine the container host port' });
-          settle(reject, new Error('Could not determine the container host port'));
-          return;
-        }
-        logDebug(`Container ${containerId} mapped ${containerPort} -> host ${hostPort}`);
-
-        // Wait for the server to be ready (lifecycle.startup_timeout)
-        const startupTimeout = startupTimeoutMs(config);
-        waitForServer(hostPort, {
-          timeout: startupTimeout,
-          interval: 1000,
-          isCancelled: () => settled || superseded()
-        })
-          .then(() => {
-            // A container that stopped as it answered is reported as stopped.
-            if (settled || stoppedEarly) return;
-            if (superseded()) {
-              abandon();
-              return;
-            }
-            logDebug(`Container server ready on http://localhost:${hostPort}`);
-            // Keep following the container while it serves; stop() and the
-            // next start() end that.
-            this.servingContainerId = containerId;
-            this.following = stopWatching;
-            this.emit('status', { phase: 'server_ready', message: 'Container ready' });
-            settle(resolve, { port: hostPort });
-          })
-          .catch(() => {
-            if (settled) return;
-            if (superseded()) {
-              abandon();
-              return;
-            }
+        // Without blocking: the engine can take a while to answer, and the
+        // stop watch must be able to report a container that stops meanwhile.
+        execFile(engine, ['port', containerId, `${containerPort}/tcp`], { encoding: 'utf8', env }, (err, portOut, portErr) => {
+          // A container that stopped meanwhile is being reported already.
+          if (settled || stoppedEarly) return;
+          if (superseded()) {
+            abandon();
+            return;
+          }
+          const match = err ? null : String(portOut || '').trim().split('\n')[0].match(/:(\d+)\s*$/);
+          const hostPort = match ? parseInt(match[1], 10) : null;
+          if (!hostPort && saysNotFound(portErr)) {
+            // The container has stopped and the engine has removed it already.
+            failStopped(null);
+            return;
+          }
+          if (!hostPort) {
+            // Remove the container, as the timeout path does, so a Retry does
+            // not leave it running.
             stopWatching();
-            // The container's logs, stderr included (Shiny logs there), for
-            // the error screen's details. The engine keeps the whole log
-            // while the container is there; once --rm has removed it, only
-            // what was followed is left.
-            const logs = engineLog() || printedLog();
-            if (logs) console.error(`Container logs:\n${logs}`);
-
-            // Remove only the container this start created. stop() would
-            // remove whichever container is current and emit shutdown
-            // statuses that replace the error screen and its Retry button.
             if (this.containerId === containerId) this.containerId = null;
             if (containerId) this.removeContainer(containerId, engine, env);
-            const startErr = new Error(
-              `Container server failed to start within ${formatSeconds(startupTimeout)}.\n\n` +
-              (containerId ? `Container ID: ${containerId}\n` : '') +
-              `Image: ${image}\n\n` +
-              `Possible causes:\n` +
-              `- Container image does not contain required dependencies\n` +
-              `- App has errors that prevent it from starting\n` +
-              `- Port ${port} conflict inside the container` +
-              screenImageNote
-            );
-            this.emit('status', {
-              phase: 'error',
-              message: startErr.message,
-              detail: { stderr: `${logs}${detailImageNote}`.trim() }
+            this.emit('status', { phase: 'error', message: 'Could not determine the container host port' });
+            settle(reject, new Error('Could not determine the container host port'));
+            return;
+          }
+          logDebug(`Container ${containerId} mapped ${containerPort} -> host ${hostPort}`);
+
+          // Wait for the server to be ready (lifecycle.startup_timeout)
+          const startupTimeout = startupTimeoutMs(config);
+          waitForServer(hostPort, {
+            timeout: startupTimeout,
+            interval: 1000,
+            isCancelled: () => settled || superseded()
+          })
+            .then(() => {
+              // A container that stopped as it answered is reported as stopped.
+              if (settled || stoppedEarly) return;
+              if (superseded()) {
+                abandon();
+                return;
+              }
+              logDebug(`Container server ready on http://localhost:${hostPort}`);
+              // Keep following the container while it serves; stop() and the
+              // next start() end that.
+              this.servingContainerId = containerId;
+              this.following = stopWatching;
+              this.emit('status', { phase: 'server_ready', message: 'Container ready' });
+              settle(resolve, { port: hostPort });
+            })
+            .catch(() => {
+              if (settled) return;
+              if (superseded()) {
+                abandon();
+                return;
+              }
+              stopWatching();
+              // The container's logs, stderr included (Shiny logs there), for
+              // the error screen's details. The engine keeps the whole log
+              // while the container is there; once --rm has removed it, only
+              // what was followed is left.
+              const logs = engineLog() || printedLog();
+              if (logs) console.error(`Container logs:\n${logs}`);
+
+              // Remove only the container this start created. stop() would
+              // remove whichever container is current and emit shutdown
+              // statuses that replace the error screen and its Retry button.
+              if (this.containerId === containerId) this.containerId = null;
+              if (containerId) this.removeContainer(containerId, engine, env);
+              const startErr = new Error(
+                `Container server failed to start within ${formatSeconds(startupTimeout)}.\n\n` +
+                (containerId ? `Container ID: ${containerId}\n` : '') +
+                `Image: ${image}\n\n` +
+                `Possible causes:\n` +
+                `- Container image does not contain required dependencies\n` +
+                `- App has errors that prevent it from starting\n` +
+                `- Port ${port} conflict inside the container` +
+                screenImageNote
+              );
+              this.emit('status', {
+                phase: 'error',
+                message: startErr.message,
+                detail: { stderr: `${logs}${detailImageNote}`.trim() }
+              });
+              settle(reject, startErr);
             });
-            settle(reject, startErr);
-          });
+        });
       });
 
       proc.on('error', (err) => {

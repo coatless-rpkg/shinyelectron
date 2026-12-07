@@ -646,7 +646,7 @@ test('container', 'Container: a missing host port removes the container', async 
 test('container', 'Container: a container that stops before its server is ready fails the start at once, with its last log lines', async () => {
   const be = newBackend(Container);
   const events = record(be);
-  const app = makeApp({ mode: 'exit', code: 3, delay: 1500 });
+  const app = makeApp({ mode: 'exit', code: 3, delay: 2500 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
     20000, 'start()'
@@ -695,12 +695,12 @@ test('container', 'Container: a timeout after the engine stopped watching shows 
   const events = record(be);
   // The stop watch fails, and --rm removes the container once it exits, so
   // only the followed log still holds what it printed.
-  const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, waitFails: true });
+  const app = makeApp({ mode: 'exit', code: 3, delay: 2500, say: 1, waitFails: true });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1500 }) }),
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 4000 }) }),
     20000, 'start()'
   );
-  assert(!res.ok && /within 1\.5 seconds/.test(res.error.message), `message: ${res.ok ? 'resolved' : res.error.message}`);
+  assert(!res.ok && /within 4 seconds/.test(res.error.message), `message: ${res.ok ? 'resolved' : res.error.message}`);
   const last = events[events.length - 1];
   assertEqual(last.phase, 'error', 'last status');
   assert(last.detail && /^app line 1$/m.test(last.detail.stderr), `detail: ${JSON.stringify(last.detail)}`);
@@ -711,7 +711,7 @@ test('container', 'Container: a container that stops before its server is ready 
   const be = newBackend(Container);
   // The log follower exits with the container, but its last line arrives
   // only after the engine has reported the stop.
-  const app = makeApp({ mode: 'exit', code: 3, delay: 800, waitDelay: 200, lastChunk: 300 });
+  const app = makeApp({ mode: 'exit', code: 3, delay: 2500, waitDelay: 200, lastChunk: 300 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
     20000, 'start()'
@@ -722,18 +722,23 @@ test('container', 'Container: a container that stops before its server is ready 
 });
 
 test('container', 'Container: a container removed before its host port is read still reports what it printed', async () => {
-  const be = newBackend(Container);
-  const events = record(be);
-  const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, portDelay: 1000 });
-  const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
-  );
-  assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
-    `message: ${res.ok ? 'resolved' : res.error.message}`);
-  assert(/^app line 1$/m.test(res.error.message), `the message holds its log: ${res.error.message}`);
-  assertEqual(events[events.length - 1].phase, 'error', 'last status');
-  assert(be.containerId === null, 'containerId cleared');
+  // The engine answers for the host port only after the container has
+  // stopped and been removed.
+  for (const [waitFails, stopped] of [[false, /stopped before the Shiny server was ready \(exit code 3\)/],
+    [true, /stopped before the Shiny server was ready\./]]) {
+    const be = newBackend(Container);
+    const events = record(be);
+    const app = makeApp({ mode: 'exit', code: 3, delay: 1500, say: 1, portDelay: 3000, waitFails });
+    const res = await within(
+      be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+      20000, 'start()'
+    );
+    const label = waitFails ? 'with the stop watch failing' : 'with the stop watch';
+    assert(!res.ok && stopped.test(res.error.message), `${label}, message: ${res.ok ? 'resolved' : res.error.message}`);
+    assert(/^app line 1$/m.test(res.error.message), `${label}, the message holds its log: ${res.error.message}`);
+    assertEqual(events[events.length - 1].phase, 'error', `${label}, last status`);
+    assert(be.containerId === null, `${label}, containerId cleared`);
+  }
 });
 
 // The pids of the `docker logs -f` and `docker wait` the backend started for
@@ -803,7 +808,7 @@ test('container', 'Container: an error screen shows the last lines of the log an
     reason: 'This version of the app could not build its container image, so the image built before was used.',
     error: `Failed to build container image.\n\n${buildLines}`
   });
-  const app = makeApp({ mode: 'exit', code: 1, delay: 800, say: 40 });
+  const app = makeApp({ mode: 'exit', code: 1, delay: 2500, say: 40 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
     20000, 'start()'
