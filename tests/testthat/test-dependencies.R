@@ -747,20 +747,21 @@ test_that("resolve_app_dependencies looks up no R version for a CRAN-only app", 
   mockery::expect_called(lookup, 0)
 })
 
-test_that("resolve_app_dependencies gives the system strategy no R version", {
+test_that("resolve_app_dependencies looks up no R version for the system strategy", {
   skip_if_not_installed("renv")
   tmpdir <- withr::local_tempdir()
-  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
-  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
-  local_mocked_bindings(check_r_packages_on_repos = check)
+  writeLines("library(shiny)\nlibrary(Biostrings)", file.path(tmpdir, "app.R"))
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+  lookup <- mockery::mock(stop("looked up the newest R"), cycle = TRUE)
+  local_mocked_bindings(resolve_runtime_version = lookup)
 
-  config <- list(dependencies = list(
-    auto_detect = TRUE,
-    r = list(repos = list("https://cloud.r-project.org"))
-  ))
-  resolve_app_dependencies(tmpdir, "r-shiny", "system", config)
+  # The check looks on Bioconductor, where each user's R chooses the release.
+  config <- list(dependencies = list(auto_detect = TRUE, r = list(repos = list(cran))))
+  result <- suppressMessages(resolve_app_dependencies(tmpdir, "r-shiny", "system", config))
 
-  expect_null(mockery::mock_args(check)[[1]]$r_version)
+  expect_equal(result$bioconductor, list(release = "3.24", per_user = TRUE))
+  mockery::expect_called(lookup, 0)
 })
 
 test_that("resolve_app_dependencies leaves the local packages' own needs out of the check", {
