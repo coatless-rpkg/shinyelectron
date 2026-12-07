@@ -874,6 +874,22 @@ test('container', 'Container: a character the log delivers in two pieces reaches
   await within(be.stop(), 10000, 'stop() to resolve');
 });
 
+test('container', 'Container: a failed docker run keeps a character its output delivered in two pieces', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const app = makeApp({ mode: 'serve', runFails: 'docker: Error response from daemon: Größe ungültig.\n' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /Failed to start container \(exit code 125\)/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  const detail = events[events.length - 1].detail;
+  for (const [label, text] of [['message', res.error.message], ['Show details', detail.stderr]]) {
+    assert(/Größe ungültig\./.test(text) && !/\uFFFD/.test(text), `${label}: ${JSON.stringify(text)}`);
+  }
+});
+
 test('container', 'Container: a container that stops before its server is ready shows each line a progress meter rewrote as a line of its own', async () => {
   const be = newBackend(Container);
   const events = record(be);

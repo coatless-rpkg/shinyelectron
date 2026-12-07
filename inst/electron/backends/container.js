@@ -866,8 +866,11 @@ class ContainerBackend extends EventEmitter {
       let stdout = '';
       let stderr = '';
 
-      proc.stdout.on('data', (data) => { stdout += data.toString(); });
-      proc.stderr.on('data', (data) => { stderr += data.toString(); });
+      // Decode each stream as a whole: a chunk can end inside a character.
+      proc.stdout.setEncoding('utf8');
+      proc.stderr.setEncoding('utf8');
+      proc.stdout.on('data', (text) => { stdout += text; });
+      proc.stderr.on('data', (text) => { stderr += text; });
 
       proc.on('close', (code) => {
         if (code !== 0) {
@@ -954,8 +957,10 @@ class ContainerBackend extends EventEmitter {
         waitProc = spawn(engine, ['wait', containerId], { stdio: ['ignore', 'pipe', 'pipe'], env });
         let waitOut = '';
         let waitErr = '';
-        waitProc.stdout.on('data', (data) => { waitOut += data.toString(); });
-        waitProc.stderr.on('data', (data) => { waitErr += data.toString(); });
+        waitProc.stdout.setEncoding('utf8');
+        waitProc.stderr.setEncoding('utf8');
+        waitProc.stdout.on('data', (text) => { waitOut += text; });
+        waitProc.stderr.on('data', (text) => { waitErr += text; });
         waitProc.on('error', () => {});
         waitProc.on('close', (code) => {
           if (code === null) return; // stopped watching

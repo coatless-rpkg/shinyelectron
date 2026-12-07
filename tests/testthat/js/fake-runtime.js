@@ -39,17 +39,18 @@
 // following the logs. `docker wait` prints the container's exit code once
 // its process ends, `waitDelay` ms later: the code it exited with, or 137
 // when it was killed. It records its pid in waiters.log. With waitFails:
-// true, it fails at once. `docker port` records its pid in ports.log when it
-// answers. With noPort: true, it fails for the container; with portHang:
-// true, it never answers; with
+// true, it fails at once. With runFails: <text>, `docker run` fails with
+// status 125, printing that text on stderr in two writes 300 ms apart, cut
+// inside its first character that takes more than one byte. `docker port`
+// records its pid in ports.log when it answers. With noPort: true, it fails
+// for the container; with portHang: true, it never answers; with
 // portAfterStop: <ms>, it answers that the container does not exist that
 // long after the container has ended. With FAKE_DOCKER_START_DELAY: <ms>,
 // `wait`, `logs` and `port` start that much more slowly, as on a busy
-// machine. `docker stats` prints
-// the same numbers for every container it has, 12.50 % and 100 MiB, while
-// its process runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is
-// removed. Every command fails for a container it does not have, saying so
-// as Docker does.
+// machine. `docker stats` prints the same numbers for every container it
+// has, 12.50 % and 100 MiB, while its process runs, then Docker's empty
+// stats, `0.00%;0B / 0B`, until it is removed. Every command fails for a
+// container it does not have, saying so as Docker does.
 // With FAKE_RUNTIME_START_DELAY: <ms>, every Rscript, python3 and docker
 // command starts that much more slowly, as on a busy machine. The backends
 // run some of them synchronously, which holds up every lane of the harness.
@@ -177,8 +178,7 @@ function runApp(appDir, port, watch = null) {
     if (mode.splitSay) {
       whenWatched(watch, mode, () => {
         const bytes = Buffer.from(mode.splitSay);
-        const cut = [...mode.splitSay].findIndex((ch) => Buffer.byteLength(ch) > 1);
-        const at = Buffer.byteLength([...mode.splitSay].slice(0, cut).join('')) + 1;
+        const at = cutInside(mode.splitSay);
         fs.writeSync(2, bytes.subarray(0, at));
         setTimeout(() => fs.writeSync(2, bytes.subarray(at)), 300);
       });
@@ -190,6 +190,13 @@ function runApp(appDir, port, watch = null) {
       process.exit(mode.code || 1);
     }, mode.crashAfter));
   });
+}
+
+// The byte offset just past the first byte of the first character of `text`
+// that takes more than one, where a pipe can cut it in two.
+function cutInside(text) {
+  const cut = [...text].findIndex((ch) => Buffer.byteLength(ch) > 1);
+  return Buffer.byteLength([...text].slice(0, cut).join('')) + 1;
 }
 
 function isAlive(pid) {
@@ -254,6 +261,15 @@ function fakeDocker() {
       const mount = args[args.indexOf('-v') + 1];
       const appDir = mount.slice(0, mount.lastIndexOf(':/app'));
       const rm = args.includes('--rm');
+      const runFails = readMode(appDir).runFails;
+      if (runFails) {
+        const bytes = Buffer.from(runFails);
+        const at = cutInside(runFails);
+        fs.writeSync(2, bytes.subarray(0, at));
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+        fs.writeSync(2, bytes.subarray(at));
+        process.exit(125);
+      }
       const probe = net.createServer();
       probe.listen(0, '127.0.0.1', () => {
         const port = probe.address().port;
