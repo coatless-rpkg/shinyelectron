@@ -49,6 +49,9 @@
 // its process runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is
 // removed. Every command fails for a container it does not have, saying so
 // as Docker does.
+// With FAKE_RUNTIME_START_DELAY: <ms>, every Rscript, python3 and docker
+// command starts that much more slowly, as on a busy machine. The backends
+// run some of them synchronously, which holds up every lane of the harness.
 // `fake-runtime.js install <dir>` writes the Rscript, python3 and docker
 // wrappers.
 'use strict';
@@ -61,6 +64,11 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const [lang, ...args] = process.argv.slice(2);
+
+const runtimeStartDelay = Number(process.env.FAKE_RUNTIME_START_DELAY);
+if (runtimeStartDelay > 0 && ['R', 'python', 'docker'].includes(lang)) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, runtimeStartDelay);
+}
 
 function appendLine(file, line) {
   fs.appendFileSync(file, line + '\n');

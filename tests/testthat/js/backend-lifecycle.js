@@ -168,11 +168,20 @@ const test = (lane, name, fn) => tests.push({ lane, name, fn });
 const PROBE = 'GET /__shinyelectron_ready__';
 const SUPERSEDED = 'START_SUPERSEDED';
 
+// No scenario waits on how fast this machine is. Where one checks that
+// something happens at once, rather than after a timeout or once a helper
+// lets go of the output, it makes that timeout or helper ten minutes long
+// and waits one minute at most, so only the order of events decides it.
+// Other waits are long enough for a busy machine, where every process
+// starts slowly and a backend's synchronous calls hold up every lane.
+const NEVER = 10 * 60 * 1000;
+const PATIENCE = 60 * 1000;
+
 async function startRunning(be, handle, extra) {
   const app = makeApp({ mode: 'serve', ...extra });
   const res = await within(
-    be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 20000 }) }),
-    25000, 'start()'
+    be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const child = be[handle];
@@ -201,7 +210,7 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const stopped = be.stop();
     assertEqual(phases(events.slice(mark)), stopPhases, 'statuses emitted by stop()');
     assert(stopped && typeof stopped.then === 'function', 'stop() returns a promise');
-    const res = await within(stopped, 5000, 'stop() to resolve');
+    const res = await within(stopped, PATIENCE, 'stop() to resolve');
     assert(res.ok, 'stop() resolves');
     assert(!isRunning(child), 'the child has exited when stop() resolves');
     assert(be[handle] === null, 'handle cleared');
@@ -223,8 +232,8 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const events = record(be);
     const app = makeApp({ mode: 'crash' });
     const res = await within(
-      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 20000 }) }),
-      25000, 'start()'
+      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }),
+      PATIENCE, 'start()'
     );
     assert(!res.ok, 'start() rejects');
     assert(/exited unexpectedly \(code 1\)/.test(res.error.message), `message: ${res.error.message}`);
@@ -236,15 +245,15 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const app = makeApp({ mode: 'signal', signal: 'SIGKILL', delay: 1000 });
+    // The startup timeout never comes, so only the child's death ends the start.
     const res = await within(
-      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 20000 }) }),
-      20000, 'start()'
+      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }),
+      PATIENCE, 'start()'
     );
-    const gap = Date.now() - diedAt(app);
     assert(!res.ok, 'start() rejects');
+    assert(diedAt(app) > 0, 'the child died');
     assert(/exited unexpectedly \(signal SIGKILL\)/.test(res.error.message), `message: ${res.error.message}`);
     assert(phases(events).includes('server_crashed'), `statuses: ${phases(events)}`);
-    assert(gap < 1500, `reported ${gap} ms after the child died`);
     assert(be[handle] === null, 'handle cleared');
   });
 
@@ -252,31 +261,35 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const app = makeApp({ mode: 'exit', code: 0, delay: 1000 });
+    // The startup timeout never comes, so only the child's exit ends the start.
     const res = await within(
-      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 20000 }) }),
-      20000, 'start()'
+      be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }),
+      PATIENCE, 'start()'
     );
-    const gap = Date.now() - diedAt(app);
     assert(!res.ok, 'start() rejects');
+    assert(diedAt(app) > 0, 'the child exited');
     assert(/exited before the Shiny server was ready/.test(res.error.message), `message: ${res.error.message}`);
     const last = events[events.length - 1];
     assertEqual(last.phase, 'error', 'last status');
     assert(last.detail && typeof last.detail.stderr === 'string', 'the error carries the stderr detail');
-    assert(gap < 1500, `reported ${gap} ms after the child exited`);
   });
 
   test(label, `${label}: an early exit is noticed while a helper still holds the output open`, async () => {
     const be = newBackend(Backend);
-    const app = makeApp({ mode: 'exit', code: 0, delay: 1000, holdStdio: 6000 });
+    // The helper holds the output open, and the startup timeout never comes,
+    // for longer than the start may take, so only noticing the exit itself
+    // ends the start.
+    const app = makeApp({ mode: 'exit', code: 0, delay: 1000, holdStdio: NEVER });
     try {
       const res = await within(
-        be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 20000 }) }),
-        20000, 'start()'
+        be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }),
+        PATIENCE, 'start()'
       );
-      const gap = Date.now() - diedAt(app);
       assert(!res.ok, 'start() rejects');
+      assert(diedAt(app) > 0, 'the child exited');
       assert(/exited before the Shiny server was ready/.test(res.error.message), `message: ${res.error.message}`);
-      assert(gap < 2500, `reported ${gap} ms after the child exited`);
+      const helper = Number(readLines(path.join(app, 'fake-helpers.log'))[0]);
+      assert(helper && isAlive(helper), 'the helper still holds the output open');
       assert(be[handle] === null, 'handle cleared');
     } finally {
       killHelpers(app);
@@ -288,11 +301,11 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const events = record(be);
     const app = makeApp({ mode: 'hang' });
     const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 1200 }) }));
-    const child = await waitFor(() => be[handle], 10000, 'the child to spawn');
-    const res = await within(p, 15000, 'start() to settle');
+    const child = await waitFor(() => be[handle], PATIENCE, 'the child to spawn');
+    const res = await within(p, PATIENCE, 'start() to settle');
     assert(!res.ok, 'start() rejects');
     assert(/within 1\.2 seconds/.test(res.error.message), `message: ${res.error.message}`);
-    await waitFor(() => !isRunning(child), 5000, 'the timed-out child to exit');
+    await waitFor(() => !isRunning(child), PATIENCE, 'the timed-out child to exit');
     await delay(700);
     const all = phases(events);
     assertEqual(all[all.length - 1], 'error', 'last status');
@@ -311,7 +324,7 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
     const mark = events.length;
     be.stop();
-    const res = await within(p, 5000, 'start() to settle');
+    const res = await within(p, PATIENCE, 'start() to settle');
     assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
     await delay(700);
     assertEqual(runsOf(app).length, 0, 'servers spawned');
@@ -323,13 +336,13 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const app = makeApp({ mode: 'hang' });
-    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
-    const child = await waitFor(() => be[handle], 10000, 'the child to spawn');
+    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }));
+    const child = await waitFor(() => be[handle], PATIENCE, 'the child to spawn');
     const mark = events.length;
     be.stop();
-    const res = await within(p, 3000, 'start() to settle');
+    const res = await within(p, PATIENCE, 'start() to settle');
     assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
-    await waitFor(() => !isRunning(child), 5000, 'the child to exit');
+    await waitFor(() => !isRunning(child), PATIENCE, 'the child to exit');
     await delay(500);
     assertEqual(phases(events.slice(mark)), stopPhases, 'statuses after stop()');
   });
@@ -338,15 +351,18 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const appA = makeApp({ mode: 'hang' });
-    const t0 = Date.now();
     const a = handled(be.start({ appPath: appA, port: await freePort(), config: config({ startup_timeout: 1500 }) }));
-    await waitFor(() => be[handle], 10000, 'A to spawn');
+    await waitFor(() => be[handle], PATIENCE, 'A to spawn');
+    // A's readiness wait began as it spawned its child, so its startup
+    // timeout falls due 1.5 seconds from now at the latest, however long A
+    // took to get there.
+    const deadlineA = Date.now() + 1500;
     be.stop();
-    const ra = await within(a, 3000, 'A to settle');
+    const ra = await within(a, PATIENCE, 'A to settle');
     assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
     const { child: childB } = await startRunning(be, handle);
     const mark = events.length;
-    await delay(Math.max(0, t0 + 3000 - Date.now()));
+    await delay(Math.max(0, deadlineA + 1500 - Date.now()));
     assert(be[handle] === childB && isRunning(childB), 'B is still the running server after A\'s deadline');
     assertEqual(phases(events.slice(mark)), [], 'statuses after B was ready');
     await be.stop();
@@ -356,15 +372,15 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const app = makeApp({ mode: 'hang', termExitCode: 1 });
-    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
-    const child = await waitFor(() => be[handle], 10000, 'the child to spawn');
+    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }));
+    const child = await waitFor(() => be[handle], PATIENCE, 'the child to spawn');
     const mark = events.length;
     // Supersede the start the way a newer start() does before it has spawned
     // a child of its own, so this start's child is still the current one.
     be.startToken++;
-    const res = await within(p, 3000, 'start() to settle');
+    const res = await within(p, PATIENCE, 'start() to settle');
     assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
-    await waitFor(() => !isRunning(child), 5000, 'the child to exit');
+    await waitFor(() => !isRunning(child), PATIENCE, 'the child to exit');
     await delay(300);
     assertEqual(phases(events.slice(mark)), [], 'statuses after the start was superseded');
     assert(be[handle] === null, 'the exited child is no longer the handle');
@@ -380,9 +396,9 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const events = record(be);
     const p = handled(be.start({
       appPath: app, port: await freePort(),
-      config: config({ startup_timeout: 10000, prompt_before_install: true, app_slug: slug })
+      config: config({ startup_timeout: PATIENCE, prompt_before_install: true, app_slug: slug })
     }));
-    await waitFor(() => phases(events).includes('awaiting_install_confirmation'), 10000, 'the install prompt');
+    await waitFor(() => phases(events).includes('awaiting_install_confirmation'), PATIENCE, 'the install prompt');
     return { app, p };
   };
   const promptListeners = (be) => be.listenerCount('install-packages') + be.listenerCount('skip-install');
@@ -412,7 +428,7 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const { p } = await promptStart(be, `prompt-skip-${label}`);
     be.emit('skip-install');
-    const res = await within(p, 20000, 'start()');
+    const res = await within(p, PATIENCE + 5000, 'start()');
     assert(res.ok, `start() failed: ${res.error && res.error.message}`);
     assertEqual(promptListeners(be), 0, 'prompt listeners left');
     await be.stop();
@@ -421,12 +437,12 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
   test(label, `${label}: a newer start() stops the child of the start it replaces`, async () => {
     const be = newBackend(Backend);
     const appA = makeApp({ mode: 'hang' });
-    const a = handled(be.start({ appPath: appA, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
-    const childA = await waitFor(() => be[handle], 10000, 'A to spawn');
+    const a = handled(be.start({ appPath: appA, port: await freePort(), config: config({ startup_timeout: NEVER }) }));
+    const childA = await waitFor(() => be[handle], PATIENCE, 'A to spawn');
     const { child: childB } = await startRunning(be, handle);
-    const ra = await within(a, 3000, 'A to settle');
+    const ra = await within(a, PATIENCE, 'A to settle');
     assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
-    await waitFor(() => !isRunning(childA), 5000, 'A\'s child to exit');
+    await waitFor(() => !isRunning(childA), PATIENCE, 'A\'s child to exit');
     assert(be[handle] === childB && isRunning(childB), 'B is the running server');
     await be.stop();
   });
@@ -435,7 +451,7 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     assertEqual(be.usageLabel, `${label} server`, 'usageLabel');
     assertEqual(await be.readUsage(reader), null, 'reading before start()');
-    const { app, child } = await startRunning(be, handle, { holdStdio: 5000 });
+    const { app, child } = await startRunning(be, handle, { holdStdio: NEVER });
     try {
       const helper = readLines(path.join(app, 'fake-helpers.log'))[0];
       assert(helper, 'the server started a helper');
@@ -455,35 +471,35 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
   test(label, `${label}: readUsage reports nothing while the server is starting`, async () => {
     const be = newBackend(Backend);
     const app = makeApp({ mode: 'hang' });
-    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 10000 }) }));
-    await waitFor(() => be[handle], 10000, 'the child to spawn');
+    const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: NEVER }) }));
+    await waitFor(() => be[handle], PATIENCE, 'the child to spawn');
     assertEqual(await be.readUsage(reader), null, 'reading while starting');
     be.stop();
-    await within(p, 3000, 'start() to settle');
+    await within(p, PATIENCE, 'start() to settle');
   });
 
   test(label, `${label}: readUsage reports nothing once the server has exited on its own, and only the new server after a retry`, async () => {
     const be = newBackend(Backend);
     const counted = countingReader();
     // The helper holds the output open, so 'close' comes only once it is gone.
-    const { app: appA, child: childA } = await startRunning(be, handle, { holdStdio: 10000 });
+    const { app: appA, child: childA } = await startRunning(be, handle, { holdStdio: NEVER });
     try {
       // Killed after it was ready, as by the OOM killer, with no stop().
       childA.kill('SIGKILL');
-      await waitFor(() => !isRunning(childA), 5000, 'the server to exit');
+      await waitFor(() => !isRunning(childA), PATIENCE, 'the server to exit');
       assert(be[handle] === childA, 'the exited server is still the handle while its output is open');
       assertEqual(await be.readUsage(counted), null, 'reading once the server has exited');
       killHelpers(appA);
-      await waitFor(() => be[handle] === null, 5000, 'the handle to clear');
+      await waitFor(() => be[handle] === null, PATIENCE, 'the handle to clear');
       assertEqual(await be.readUsage(counted), null, 'reading once the handle has cleared');
       // Retry as the error screen does: start() again with no stop().
       const appB = makeApp({ mode: 'serve' });
-      const b = handled(be.start({ appPath: appB, port: await freePort(), config: config({ startup_timeout: 20000 }) }));
+      const b = handled(be.start({ appPath: appB, port: await freePort(), config: config({ startup_timeout: PATIENCE }) }));
       assert(be.servingProcess === null, 'the new start no longer names the old server');
-      const childB = await waitFor(() => be[handle], 10000, 'B to spawn');
+      const childB = await waitFor(() => be[handle], PATIENCE, 'B to spawn');
       assertEqual(await be.readUsage(counted), null, 'reading while B starts');
       assertEqual(counted.calls, [], 'reader calls before B was ready');
-      const rb = await within(b, 25000, 'B to start');
+      const rb = await within(b, PATIENCE + 5000, 'B to start');
       assert(rb.ok, `B failed: ${rb.error && rb.error.message}`);
       const reading = await be.readUsage(counted);
       const pids = reading ? Object.keys(reading.cpuSeconds) : [];
@@ -1102,11 +1118,11 @@ test('container', 'Container: a new start() reads nothing until its own containe
 
 test('R', 'stop() does not wait for helpers holding the child\'s output open', async () => {
   const be = newBackend(NativeR);
-  const { app, child } = await startRunning(be, 'rProcess', { holdStdio: 5000 });
+  const { app, child } = await startRunning(be, 'rProcess', { holdStdio: NEVER });
   let closed = false;
   child.once('close', () => { closed = true; });
   try {
-    const res = await within(be.stop(), 2500, 'stop() to resolve');
+    const res = await within(be.stop(), PATIENCE, 'stop() to resolve');
     assert(res.ok, 'stop() resolves');
     assert(!closed, 'stop() resolved before the output pipes closed');
   } finally {
@@ -1123,7 +1139,7 @@ test('probe', 'waitForServer probes 127.0.0.1 on a path apps do not serve', asyn
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    const res = await within(utils.waitForServer(server.address().port, { timeout: 5000 }), 6000, 'waitForServer');
+    const res = await within(utils.waitForServer(server.address().port, { timeout: PATIENCE }), PATIENCE + 5000, 'waitForServer');
     assert(res.ok, `waitForServer failed: ${res.error && res.error.message}`);
     assertEqual(seen, [PROBE], 'requests');
   } finally {
@@ -1141,13 +1157,18 @@ test('probe', 'waitForServer keeps one attempt in flight when the server never a
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
+    // Polling stops at the first check after the server has seen five
+    // attempts, however long they took.
     const res = await within(
-      utils.waitForServer(server.address().port, { timeout: 2000, interval: 100, attemptTimeout: 300 }),
-      5000, 'waitForServer'
+      utils.waitForServer(server.address().port, {
+        timeout: NEVER, interval: 100, attemptTimeout: 300, isCancelled: () => connections >= 5
+      }),
+      PATIENCE, 'waitForServer'
     );
-    assert(!res.ok, 'waitForServer rejects');
-    // One attempt every ~400 ms gives about 5; doubling retries would give 31.
-    assert(connections >= 2 && connections <= 8, `connections: ${connections}`);
+    assert(!res.ok && /Stopped waiting/.test(res.error.message), `result: ${res.ok ? 'resolved' : res.error.message}`);
+    // One attempt at a time stops at 5, or 6 if the server saw the fifth
+    // late; doubling retries would be at 7 by then (1, 2 and 4 at a time).
+    assert(connections >= 5 && connections <= 6, `connections: ${connections}`);
   } finally {
     for (const s of sockets) s.destroy();
     server.close();
@@ -1169,12 +1190,28 @@ test('probe', 'killProcessTree sends SIGKILL only to a child that outlives SIGTE
     return kill.call(process, pid, signal);
   };
   try {
-    const res = await within(Promise.all([ready(quick), ready(stubborn)]), 10000, 'the children to start');
+    const res = await within(Promise.all([ready(quick), ready(stubborn)]), PATIENCE, 'the children to start');
     assert(res.ok, 'the children started');
-    utils.killProcessTree(quick);
-    utils.killProcessTree(stubborn);
-    await waitFor(() => !isRunning(stubborn), 3000, 'the stubborn child to be killed');
-    await delay(200);
+    // Hold back the 500 ms fallback of each call, and run it only once the
+    // quick child's exit has been seen, so a busy machine cannot make the
+    // quick child look as if it outlived SIGTERM. Nothing awaits in between,
+    // so no other lane sees the replaced setTimeout.
+    const fallbacks = [];
+    const realSetTimeout = global.setTimeout;
+    global.setTimeout = (fn, ms) => {
+      fallbacks.push({ fn, ms });
+      return { unref() { return this; }, ref() { return this; } };
+    };
+    try {
+      utils.killProcessTree(quick);
+      utils.killProcessTree(stubborn);
+    } finally {
+      global.setTimeout = realSetTimeout;
+    }
+    assertEqual(fallbacks.map((f) => f.ms), [500, 500], 'fallback delays');
+    await waitFor(() => !isRunning(quick), PATIENCE, 'the quick child to exit on SIGTERM');
+    for (const { fn } of fallbacks) fn();
+    await waitFor(() => !isRunning(stubborn), PATIENCE, 'the stubborn child to be killed');
     assert(!killed.includes(quick.pid), 'no SIGKILL for the child that exited on SIGTERM');
     assert(killed.includes(stubborn.pid), 'SIGKILL for the child that ignored SIGTERM');
   } finally {
@@ -1287,13 +1324,16 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
 
 test('probe', 'waitForServer stops polling once cancelled', async () => {
   const port = await freePort();
-  const t0 = Date.now();
+  // Cancelled from the fourth check on.
+  let checks = 0;
   const res = await within(
-    utils.waitForServer(port, { timeout: 10000, interval: 100, isCancelled: () => Date.now() - t0 > 300 }),
-    3000, 'waitForServer'
+    utils.waitForServer(port, { timeout: NEVER, interval: 100, isCancelled: () => ++checks > 3 }),
+    PATIENCE, 'waitForServer'
   );
-  assert(!res.ok, 'waitForServer rejects');
-  assert(Date.now() - t0 < 2000, 'rejected soon after cancellation');
+  assert(!res.ok && /Stopped waiting/.test(res.error.message), `result: ${res.ok ? 'resolved' : res.error.message}`);
+  assertEqual(checks, 4, 'checks before it stopped');
+  await delay(500);
+  assertEqual(checks, 4, 'checks after it stopped');
 });
 
 test('probe', 'stopAll stops every backend and survives one that throws', async () => {
@@ -1302,7 +1342,7 @@ test('probe', 'stopAll stops every backend and survives one that throws', async 
   const calls = [];
   utils.stopAll([null, { stop() { calls.push('bad'); throw new Error('boom'); } }, be, undefined]);
   assertEqual(calls, ['bad'], 'the throwing backend was called');
-  await waitFor(() => !isRunning(child), 5000, 'the R child to exit');
+  await waitFor(() => !isRunning(child), PATIENCE, 'the R child to exit');
 });
 
 test('probe', 'stopAll stops a backend whose status listener throws', async () => {
@@ -1312,7 +1352,7 @@ test('probe', 'stopAll stops a backend whose status listener throws', async () =
   let threw = false;
   try { utils.stopAll([be]); } catch { threw = true; }
   assert(!threw, 'stopAll did not throw');
-  await waitFor(() => !isRunning(child), 5000, 'the R child to exit');
+  await waitFor(() => !isRunning(child), PATIENCE, 'the R child to exit');
 });
 
 // ---- runner -----------------------------------------------------------------
