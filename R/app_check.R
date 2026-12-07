@@ -751,8 +751,9 @@ catch_error <- function(expr) {
 #' Evaluate an expression, collecting its warnings and error
 #'
 #' Records every warning `expr` gives, in order, and lets it carry on, so
-#' [app_check()] can report each one. An error ends the evaluation; the
-#' warnings given before it are kept.
+#' [app_check()] can report each one, and [query_sysreqs()] can read the
+#' warnings of a download without showing them. An error ends the evaluation;
+#' the warnings given before it are kept.
 #'
 #' @param expr An expression, evaluated in the calling function's
 #'   environment.

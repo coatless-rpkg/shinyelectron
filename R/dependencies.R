@@ -37,7 +37,8 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
   # source does not know with an HTTP error. How R words a failure depends
   # on the download method, so only the wordings of a network failure that
   # R's own methods use count as offline; any other failure may be a
-  # rejection.
+  # rejection. Since a rejection is an expected answer, the warnings of a
+  # failed request are read here and not shown.
   ask <- function(source, names, query = "") {
     if (length(names) == 0) return(list(packages = character(0), offline = FALSE))
     url <- paste0(
@@ -47,20 +48,10 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
     )
     tmp <- tempfile(fileext = ".json")
     on.exit(unlink(tmp), add = TRUE)
-    said <- new.env(parent = emptyenv())
-    said$messages <- character(0)
-    ok <- tryCatch(
-      withCallingHandlers(
-        identical(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"), 0L),
-        warning = function(w) said$messages <- c(said$messages, conditionMessage(w))
-      ),
-      error = function(e) {
-        said$messages <- c(said$messages, conditionMessage(e))
-        FALSE
-      }
-    )
-    if (!ok) {
-      return(list(packages = NULL, offline = any(grepl(offline_pattern, said$messages, ignore.case = TRUE))))
+    got <- catch_conditions(utils::download.file(url, tmp, quiet = TRUE, mode = "wb"))
+    if (!identical(got$value, 0L)) {
+      said <- c(got$warnings, if (!is.null(got$error)) conditionMessage(got$error))
+      return(list(packages = NULL, offline = any(grepl(offline_pattern, said, ignore.case = TRUE))))
     }
     parsed <- tryCatch(
       jsonlite::fromJSON(tmp, simplifyVector = FALSE),

@@ -248,6 +248,27 @@ test_that("a system-library lookup that cannot reach Package Manager does not as
   expect_length(grep("/repos/cran/", urls, fixed = TRUE), 1)
 })
 
+test_that("query_sysreqs keeps the download warnings it reads to itself", {
+  local_fake_bioc(soft = "rtracklayer", fields = c(rtracklayer = "Imports: XML"))
+  for (status in c("HTTP status was '500 Internal Server Error'", "Couldn't resolve host name")) {
+    asked <- mockery::mock()
+    download <- function(url, destfile, ...) {
+      asked(url)
+      warning("URL '", url, "': status was '", status, "'")
+      stop("cannot open URL '", url, "'")
+    }
+    mockery::stub(query_sysreqs, "utils::download.file", download)
+
+    expect_no_warning(sys <- query_sysreqs(c("shiny", "rtracklayer"), bioc_release = "3.24"))
+
+    expect_equal(sys, character(0))
+    # The warnings are still read: CRAN is asked again after a rejection, but
+    # not when Package Manager could not be reached.
+    urls <- vapply(mockery::mock_args(asked), `[[`, character(1), 1)
+    expect_length(grep("/repos/cran/", urls, fixed = TRUE), if (grepl("HTTP", status)) 2 else 1)
+  }
+})
+
 # Stand in for Package Manager's system-requirements service. Like the real
 # one, its CRAN and Bioconductor sources each answer only for their own
 # packages and reject a whole query that names another, and the Bioconductor
