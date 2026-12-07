@@ -593,6 +593,80 @@ test_that("app_check looks up the newest R for the first target platform, as exp
   expect_equal(asked, list(other, other))
 })
 
+# A package source folder for MyPkg, a local package, under `parent`.
+write_my_pkg <- function(parent) {
+  dir.create(file.path(parent, "MyPkg"), recursive = TRUE)
+  writeLines(c("Package: MyPkg", "Version: 0.1.0"), file.path(parent, "MyPkg", "DESCRIPTION"))
+}
+
+test_that("app_check leaves an app's local packages out of the repository check", {
+  skip_if_not_installed("renv")
+  local_no_electron_lookup()
+  cran <- local_cran_repo("shiny")
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0")
+  )
+  deps <- list(auto_detect = TRUE,
+               r = list(repos = list(cran), bioconductor = FALSE,
+                        local_packages = list("pkgsrc/MyPkg")))
+
+  # A single app, whose local packages are read against its folder.
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nlibrary(MyPkg)", file.path(appdir, "app.R"))
+  write_my_pkg(file.path(appdir, "pkgsrc"))
+  yaml::write_yaml(list(build = list(runtime_strategy = "bundled"), dependencies = deps),
+                   file.path(appdir, "_shinyelectron.yml"))
+  res <- app_check(appdir, verbose = FALSE)
+  expect_true(res$pass)
+
+  # A suite, whose local packages are read against its root.
+  root <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(root, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nlibrary(MyPkg)", file.path(root, "apps", id, "app.R"))
+  }
+  write_my_pkg(file.path(root, "pkgsrc"))
+  yaml::write_yaml(list(
+    build = list(runtime_strategy = "bundled"), dependencies = deps,
+    apps = list(list(id = "one", name = "One", path = "apps/one"),
+                list(id = "two", name = "Two", path = "apps/two"))
+  ), file.path(root, "_shinyelectron.yml"))
+  res <- app_check(root, verbose = FALSE)
+  expect_true(res$pass)
+})
+
+test_that("app_check does not read a suite's local packages against an app's folder", {
+  skip_if_not_installed("renv")
+  local_no_electron_lookup()
+  cran <- local_cran_repo("shiny")
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0")
+  )
+  # The path names a folder inside app one, not at the suite root, where
+  # export() reads it and stops.
+  root <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(root, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)", file.path(root, "apps", id, "app.R"))
+  }
+  writeLines("library(shiny)\nlibrary(MyPkg)", file.path(root, "apps", "one", "app.R"))
+  write_my_pkg(file.path(root, "apps", "one", "pkgsrc"))
+  yaml::write_yaml(list(
+    build = list(runtime_strategy = "bundled"),
+    dependencies = list(auto_detect = TRUE,
+                        r = list(repos = list(cran), bioconductor = FALSE,
+                                 local_packages = list("pkgsrc/MyPkg"))),
+    apps = list(list(id = "one", name = "One", path = "apps/one"),
+                list(id = "two", name = "Two", path = "apps/two"))
+  ), file.path(root, "_shinyelectron.yml"))
+
+  res <- app_check(root, verbose = FALSE)
+
+  expect_false(res$pass)
+  expect_false(res$apps$one$pass)
+  expect_true(any(grepl("MyPkg", res$apps$one$errors, fixed = TRUE)))
+})
+
 test_that("app_check gives a single app the same result fields as before", {
   local_no_electron_lookup()
   appdir <- withr::local_tempdir()

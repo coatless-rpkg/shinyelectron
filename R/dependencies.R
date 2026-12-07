@@ -216,9 +216,10 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config,
     detected <- detect_r_dependencies(appdir)
     merged <- merge_r_dependencies(detected, config_deps)
     # Local packages are only installed into a bundled R library, so only a
-    # bundled build can do without them on the repositories.
+    # bundled build can do without them on the repositories. export() and
+    # app_check() have read them into the config.
     local_packages <- if (identical(runtime_strategy, "bundled")) {
-      configured_local_r_packages(config_deps$r$local_packages, appdir)
+      config_deps$r$local_packages
     } else {
       list()
     }
@@ -248,20 +249,6 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config,
       index_urls = merged$index_urls
     )
   }
-}
-
-# The configured local R packages. export() has read them into the config by
-# now; app_check() passes the entries as written, which are read here against
-# the app directory.
-configured_local_r_packages <- function(local_packages, appdir) {
-  if (length(local_packages) == 0) return(list())
-  if (!inherits(local_packages, "shinyelectron_local_packages")) {
-    local_packages <- tryCatch(
-      resolve_local_packages(local_packages, base_dir = appdir),
-      error = function(e) list()
-    )
-  }
-  local_packages
 }
 
 #' Detect an app's package dependencies
