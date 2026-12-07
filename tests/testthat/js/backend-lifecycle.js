@@ -550,7 +550,8 @@ test('container', 'Container: stop() during the readiness wait settles the start
   const id = await waitFor(() => be.containerId, 10000, 'the container to start');
   const mark = events.length;
   const stopped = be.stop();
-  const res = await within(p, 4000, 'start() to settle');
+  // The start settles once the engine answers what it was asked last.
+  const res = await within(p, 10000, 'start() to settle');
   assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
   const rs = await within(stopped, 5000, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
@@ -567,7 +568,7 @@ test('container', 'Container: a superseded start leaves the next container alone
   const a = handled(be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: 1500 }) }));
   await waitFor(() => be.containerId, 10000, 'A\'s container to start');
   be.stop();
-  const ra = await within(a, 4000, 'A to settle');
+  const ra = await within(a, 10000, 'A to settle');
   assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
   const appB = makeApp({ mode: 'serve' });
   const rb = await within(
