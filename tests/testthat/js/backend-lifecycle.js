@@ -1158,11 +1158,22 @@ test('probe', 'waitForServer probes 127.0.0.1 on a path apps do not serve', asyn
 
 test('probe', 'waitForServer keeps one attempt in flight when the server never answers', async () => {
   let connections = 0;
+  let mostOpen = 0;
   const sockets = new Set();
+  // The attempts that the server holds open: a socket counts until the probe
+  // closes its end. The server reads what the probe sends, so that it sees
+  // that end.
+  const open = new Set();
   const server = net.createServer((socket) => {
     connections++;
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
+    open.add(socket);
+    socket.resume();
+    socket.on('end', () => open.delete(socket));
+    socket.on('close', () => { open.delete(socket); sockets.delete(socket); });
+    // Counted once the loop has handled the other sockets' events too, so
+    // an attempt that closed just as the next one connected is not counted.
+    setImmediate(() => { mostOpen = Math.max(mostOpen, open.size); });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -1178,6 +1189,9 @@ test('probe', 'waitForServer keeps one attempt in flight when the server never a
     // One attempt at a time stops at 5, or 6 if the server saw the fifth
     // late; doubling retries would be at 7 by then (1, 2 and 4 at a time).
     assert(connections >= 5 && connections <= 6, `connections: ${connections}`);
+    // Two attempts at a time would also stop at 6; the server would then
+    // hold two open at once.
+    assert(mostOpen === 1, `most attempts open at once: ${mostOpen}`);
   } finally {
     for (const s of sockets) s.destroy();
     server.close();
