@@ -1008,7 +1008,14 @@ test('installR gives R its code in a file, and removes the file when R ends', as
 test('installR ends the install when its code file cannot be removed, as when R still has it open', async (t) => {
   const stub = stubInstalls(t);
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-busy-'));
-  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // A temporary folder of its own, so that no install code file another run
+  // left in the real one is removed, and counted, here.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-busy-tmp-'));
+  t.after(() => {
+    fs.rmSync(lib, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  t.mock.method(os, 'tmpdir', () => tmp);
   // On Windows, Node stops Rscript.exe at the time limit while Rterm.exe
   // runs on with the code file open, and Windows refuses to remove it.
   const rmSync = fs.rmSync;
@@ -1063,6 +1070,74 @@ test('installR leaves alone a lock another process took after this one lost it',
   // It says once that it lost the lock.
   const said = warn.mock.calls.map((c) => c.arguments.join(' '));
   assert.strictEqual(said.filter((m) => /Lost the install lock/.test(m)).length, 1, said.join('\n'));
+});
+
+test('installR keeps its lock when the lock cannot be read for a moment', async (t) => {
+  const stub = stubInstalls(t);
+  stub.pid = 424242;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-busylock-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = installLockPath('Rscript', lib);
+  const warn = t.mock.method(console, 'warn', () => {});
+  // On Windows, a read fails with EBUSY or EPERM while another process, such
+  // as a virus scanner, has the file open.
+  const readFileSync = fs.readFileSync;
+  const refusals = [];
+  t.mock.method(fs, 'readFileSync', (file, ...rest) => {
+    if (refusals.length > 0 && path.resolve(String(file)) === path.resolve(lock)) {
+      const code = refusals.shift();
+      throw Object.assign(new Error(`${code}: cannot read '${file}'`), { code });
+    }
+    return readFileSync.call(fs, file, ...rest);
+  });
+
+  const done = installR(['a', 'b'], repos, 'Rscript', lib, null, { touchMs: 20 });
+  await until(() => stub.calls.length === 1);
+  refusals.push('EBUSY', 'EPERM');
+  await until(() => refusals.length === 0);
+  // It still touches the lock,
+  const then = new Date(Date.now() - 5 * 60 * 1000);
+  fs.utimesSync(lock, then, then);
+  await until(() => Date.now() - fs.statSync(lock).mtimeMs < 60 * 1000);
+  // names its next R process in it,
+  stub.pid = 434343;
+  stub.calls[0].finish();
+  await until(() => stub.calls.length === 2);
+  assert.deepStrictEqual(JSON.parse(readFileSync.call(fs, lock, 'utf8')), { pid: process.pid, rPid: 434343 });
+  // and removes it when its install ends,
+  stub.calls[1].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(lock));
+  // without saying it lost the lock.
+  const said = warn.mock.calls.map((c) => c.arguments.join(' '));
+  assert.ok(!said.some((m) => /Lost the install lock/.test(m)), said.join('\n'));
+});
+
+test('installR counts its lock as lost when the lock is gone or cannot be parsed', async (t) => {
+  for (const [what, change] of [
+    ['gone', (lock) => fs.rmSync(lock)],
+    ['unparsable', (lock) => fs.writeFileSync(lock, '{"pid":')]
+  ]) {
+    const stub = stubInstalls(t);
+    stub.pid = 424242;
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lostlock-'));
+    t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+    const lock = installLockPath('Rscript', lib);
+    const warn = t.mock.method(console, 'warn', () => {});
+
+    const done = installR(['a', 'b'], repos, 'Rscript', lib, null, { touchMs: 20 });
+    await until(() => stub.calls.length === 1);
+    change(lock);
+    const before = fs.existsSync(lock) ? fs.readFileSync(lock, 'utf8') : null;
+    await until(() => warn.mock.calls.some((c) => /Lost the install lock/.test(c.arguments.join(' '))));
+    stub.calls[0].finish();
+    await until(() => stub.calls.length === 2);
+    stub.calls[1].finish();
+    assert.deepStrictEqual(await done, { success: true }, what);
+    // It leaves the lock as it found it.
+    assert.strictEqual(fs.existsSync(lock) ? fs.readFileSync(lock, 'utf8') : null, before, what);
+    warn.mock.restore();
+  }
 });
 
 test('installR removes install code files earlier runs left, once an hour old and not in use', async (t) => {

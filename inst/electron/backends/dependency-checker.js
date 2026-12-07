@@ -497,10 +497,22 @@ function readText(file) {
   }
 }
 
-// Whether a lock names this process.
+// Whether a lock still names this process. A lock that is gone, that cannot
+// be parsed, or that names another process is lost. Any other error reading
+// it, such as EBUSY or EPERM while another process has the file open on
+// Windows, says nothing either way: the lock still counts as this process's,
+// and is read again at the next touch.
 function ownsLock(lockPath) {
+  let text;
   try {
-    return JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid;
+    text = fs.readFileSync(lockPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return false;
+    logDebug(`Could not read the install lock ${lockPath}: ${err.message}`);
+    return true;
+  }
+  try {
+    return JSON.parse(text).pid === process.pid;
   } catch {
     return false;
   }
