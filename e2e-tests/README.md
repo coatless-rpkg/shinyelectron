@@ -77,7 +77,7 @@ npm run test:bioconductor   # Bioconductor apps: bundled, auto-download and syst
 
 `apps/` holds Bioconductor apps with no `_shinyelectron.yml`, which show that a build finds Bioconductor packages with no configuration: `bioc-expression` (DESeq2 with the `airway` experiment data), `bioc-heatmap` (InteractiveComplexHeatmap) and `bioc-cran-needs-bioc` (WGCNA, a CRAN package that imports the Bioconductor packages impute and preprocessCore).
 
-`bioconductor.spec.js` builds and opens two apps: the `inst/demos/demo-bioc` sequence tool under `bundled`, `auto-download` and `system`, and `bioc-expression` under `bundled`. In CI it runs in a job of its own on Windows. No spec opens `bioc-heatmap` or `bioc-cran-needs-bioc`; they are checked only with `app_check()`, run by hand from the package root, for example `Rscript -e 'devtools::load_all(); app_check("e2e-tests/apps/bioc-heatmap", runtime_strategy = "bundled")'`.
+`bioconductor.spec.js` builds and opens the `inst/demos/demo-bioc` sequence tool under `bundled`, `auto-download` and `system`, `bioc-expression` under `bundled`, and `bioc-heatmap` and `bioc-cran-needs-bioc` under `system`, which opened each of them faster on a Mac than `auto-download` did. In CI it runs in a job of its own on Windows, whose time limit covers the limits the spec sets for every build and first launch.
 
 ## Update rehearsal
 

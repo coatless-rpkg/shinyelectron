@@ -84,14 +84,17 @@ jobs:
           if-no-files-found: ignore
 
   # The Bioconductor apps: the sequence tool under bundled, auto-download and
-  # system, and the expression explorer under bundled. Each build or first
-  # launch installs Bioconductor packages from the network, so this spec
-  # takes about as long as all the specs above together. It has a job of its
-  # own, so neither job comes near the 90-minute limit.
+  # system, the expression explorer under bundled, and the interactive
+  # heatmap and the WGCNA app under system. Each build or first launch
+  # installs Bioconductor packages from the network, so this spec takes about
+  # as long as all the specs above together, and has a job of its own. Its
+  # time limits for the builds and first launches add up to 197 minutes
+  # (see bioconductor.spec.js), and the setup takes about 10, so a step that
+  # runs too long stops at its own limit, with a report, before the job's.
   bioconductor:
     runs-on: windows-latest
     name: Bioconductor apps (windows-latest)
-    timeout-minutes: 90
+    timeout-minutes: 210
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}

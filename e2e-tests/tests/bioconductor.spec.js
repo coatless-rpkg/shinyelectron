@@ -3,7 +3,10 @@
 // has a _shinyelectron.yml. The sequence tool (Biostrings) is built under
 // each strategy that installs R packages on this computer, and the
 // expression explorer, which needs an experiment-data package that
-// Bioconductor offers as source only (airway), under bundled.
+// Bioconductor offers as source only (airway), under bundled. The
+// interactive heatmap (InteractiveComplexHeatmap, itself a Shiny toolkit)
+// and an app whose only package is a CRAN package that needs Bioconductor
+// (WGCNA) are each built under system.
 const { test, expect } = require('@playwright/test');
 const { buildApp, launchApp } = require('./helpers');
 const path = require('path');
@@ -11,15 +14,24 @@ const fs = require('fs');
 const os = require('os');
 
 const MINUTE = 60 * 1000;
-// A build installs the Bioconductor packages, and their dependencies, into
-// the bundled library.
-const BUILD_TIMEOUT = 2400000;
-// For each test, and for each build: a beforeAll hook has a timeout of its
-// own, which test.describe.configure() does not set.
-const DESCRIBE_TIMEOUT = 45 * MINUTE;
+// Time limits, in minutes. Each group gives its build, in its beforeAll
+// hook, `build` minutes: a bundled build installs the packages, and their
+// dependencies, into the bundled library. It gives its app's first start
+// `firstLaunch` minutes: under auto-download and system, that start installs
+// the packages. The test that opens the app has TEST_EXTRA minutes more, for
+// the page to show its result and the app to close.
+// test.describe.configure() sets the timeout of each test in a group, not
+// of its hooks: a beforeAll hook has the project's timeout of one minute,
+// so the hook that builds the app sets its own, HOOK_EXTRA minutes more than
+// the build's.
+// The groups' limits add up to 197 minutes; the Bioconductor job's
+// timeout-minutes in .github/workflows/e2e.yaml leaves room for them all and
+// for its setup, so a step that runs too long stops at its own limit.
+const TEST_EXTRA = 3;
+const HOOK_EXTRA = 1;
 
 const DEMO_DIR = path.resolve(__dirname, '..', '..', 'inst', 'demos', 'demo-bioc');
-const EXPRESSION_DIR = path.resolve(__dirname, '..', 'apps', 'bioc-expression');
+const APPS_DIR = path.resolve(__dirname, '..', 'apps');
 const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-bioc');
 
 // Each group removes its own build as it ends; this removes the folder that
@@ -72,14 +84,14 @@ function readDependencyFile(electronDir) {
 // library, Biostrings included, from Bioconductor, and installs nothing
 // into the user library of the computer running the tests.
 const strategies = [
-  { strategy: 'bundled', firstLaunch: 10 * MINUTE, ownLibrary: false },
-  { strategy: 'auto-download', firstLaunch: 30 * MINUTE, ownLibrary: false },
-  { strategy: 'system', firstLaunch: 30 * MINUTE, ownLibrary: true },
+  { strategy: 'bundled', build: 15, firstLaunch: 10, ownLibrary: false },
+  { strategy: 'auto-download', build: 10, firstLaunch: 15, ownLibrary: false },
+  { strategy: 'system', build: 10, firstLaunch: 15, ownLibrary: true },
 ];
 
-for (const { strategy, firstLaunch, ownLibrary } of strategies) {
+for (const { strategy, build, firstLaunch, ownLibrary } of strategies) {
   test.describe(`Bioconductor sequence tool - ${strategy}`, () => {
-    test.describe.configure({ timeout: DESCRIBE_TIMEOUT });
+    test.describe.configure({ timeout: (firstLaunch + TEST_EXTRA) * MINUTE });
 
     const buildDir = path.join(TMP_DIR, `demo-bioc-${strategy}`);
     const libraryDir = path.join(TMP_DIR, `demo-bioc-${strategy}-library`);
@@ -90,13 +102,13 @@ for (const { strategy, firstLaunch, ownLibrary } of strategies) {
     let electronDir;
 
     test.beforeAll(() => {
-      test.setTimeout(DESCRIBE_TIMEOUT);
+      test.setTimeout((build + HOOK_EXTRA) * MINUTE);
       electronDir = buildApp({
         appdir: DEMO_DIR,
         destdir: buildDir,
         app_type: 'r-shiny',
         runtime_strategy: strategy,
-        timeout: BUILD_TIMEOUT,
+        timeout: build * MINUTE,
       });
     });
 
@@ -114,6 +126,8 @@ for (const { strategy, firstLaunch, ownLibrary } of strategies) {
     });
 
     test('the build records where Biostrings comes from', async () => {
+      // It only reads the build.
+      test.setTimeout(MINUTE);
       if (strategy === 'bundled') {
         // Installed into the app's own library at build time.
         const installed = path.join(electronDir, 'runtime', 'R', 'library', 'Biostrings');
@@ -140,7 +154,7 @@ for (const { strategy, firstLaunch, ownLibrary } of strategies) {
       }
       electronApp = await launchApp(electronDir, { env });
       const window = await electronApp.firstWindow();
-      await waitForShinyApp(window, firstLaunch);
+      await waitForShinyApp(window, firstLaunch * MINUTE);
 
       await expect(window.locator('#revcomp'))
         .toHaveText('TCAGCGGCCCATTACAATGGCCAT', { timeout: 2 * MINUTE });
@@ -149,45 +163,104 @@ for (const { strategy, firstLaunch, ownLibrary } of strategies) {
   });
 }
 
-// An app that needs an experiment-data package, under bundled.
-test.describe('Bioconductor expression explorer - bundled', () => {
-  test.describe.configure({ timeout: DESCRIBE_TIMEOUT });
+// The other apps, each under one strategy. The expression explorer needs an
+// experiment-data package and is built under bundled; it fits DESeq2 before
+// its server starts. The interactive heatmap and the WGCNA app are built
+// under system, which opened each of them faster on a Mac than
+// auto-download did. Like the sequence tool's system launch, each system
+// launch gets an empty R library of its own. The WGCNA app names no
+// Bioconductor package, so its build has to find that WGCNA needs some.
+const apps = [
+  {
+    title: 'Bioconductor expression explorer - bundled',
+    dir: 'bioc-expression',
+    strategy: 'bundled',
+    // More than the 30 minutes a bundled build gives its package installs,
+    // so a slow install stops with the build's own message.
+    build: 35,
+    firstLaunch: 10,
+    shows: 'the gene with the smallest adjusted p-value',
+    check: async (window) => {
+      await expect(window.locator('#top-gene')).toHaveText(/^ENSG/, { timeout: 2 * MINUTE });
+    },
+  },
+  {
+    title: 'Bioconductor interactive heatmap - system',
+    dir: 'bioc-heatmap',
+    strategy: 'system',
+    build: 10,
+    firstLaunch: 15,
+    needs: 'InteractiveComplexHeatmap',
+    shows: 'the heatmap',
+    check: async (window) => {
+      // The app says "ready" once the heatmap image has arrived.
+      await expect(window.locator('#heatmap-ready')).toHaveText('ready', { timeout: 2 * MINUTE });
+    },
+  },
+  {
+    title: 'CRAN package that needs Bioconductor - system',
+    dir: 'bioc-cran-needs-bioc',
+    strategy: 'system',
+    build: 10,
+    firstLaunch: 15,
+    needs: 'WGCNA',
+    shows: 'the correlation that WGCNA computed',
+    check: async (window) => {
+      await expect(window.locator('#cor-value')).toHaveText('0.887', { timeout: 2 * MINUTE });
+    },
+  },
+];
 
-  const buildDir = path.join(TMP_DIR, 'bioc-expression-bundled');
+for (const { title, dir, strategy, build, firstLaunch, needs, shows, check } of apps) {
+  test.describe(title, () => {
+    test.describe.configure({ timeout: (firstLaunch + TEST_EXTRA) * MINUTE });
 
-  /** @type {import('@playwright/test').ElectronApplication | undefined} */
-  let electronApp;
-  /** @type {string} */
-  let electronDir;
+    const buildDir = path.join(TMP_DIR, `${dir}-${strategy}`);
+    const libraryDir = path.join(TMP_DIR, `${dir}-${strategy}-library`);
 
-  test.beforeAll(() => {
-    test.setTimeout(DESCRIBE_TIMEOUT);
-    electronDir = buildApp({
-      appdir: EXPRESSION_DIR,
-      destdir: buildDir,
-      app_type: 'r-shiny',
-      runtime_strategy: 'bundled',
-      timeout: BUILD_TIMEOUT,
+    /** @type {import('@playwright/test').ElectronApplication | undefined} */
+    let electronApp;
+    /** @type {string} */
+    let electronDir;
+
+    test.beforeAll(() => {
+      test.setTimeout((build + HOOK_EXTRA) * MINUTE);
+      electronDir = buildApp({
+        appdir: path.join(APPS_DIR, dir),
+        destdir: buildDir,
+        app_type: 'r-shiny',
+        runtime_strategy: strategy,
+        timeout: build * MINUTE,
+      });
+    });
+
+    test.afterEach(async () => {
+      if (electronApp) await electronApp.close();
+      electronApp = undefined;
+    });
+
+    test.afterAll(() => {
+      for (const folder of [buildDir, libraryDir]) {
+        try {
+          fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+        } catch { /* best-effort: the folder is in the temp directory */ }
+      }
+    });
+
+    test(`the window shows ${shows}`, async () => {
+      let env;
+      if (strategy === 'system') {
+        // The build asks each user's R for its Bioconductor release.
+        const deps = readDependencyFile(electronDir);
+        expect(deps.packages).toContain(needs);
+        expect(deps.bioconductor.per_user).toBe(true);
+        fs.mkdirSync(libraryDir, { recursive: true });
+        env = { R_LIBS_USER: libraryDir };
+      }
+      electronApp = await launchApp(electronDir, { env });
+      const window = await electronApp.firstWindow();
+      await waitForShinyApp(window, firstLaunch * MINUTE);
+      await check(window);
     });
   });
-
-  test.afterEach(async () => {
-    if (electronApp) await electronApp.close();
-    electronApp = undefined;
-  });
-
-  test.afterAll(() => {
-    try {
-      fs.rmSync(buildDir, { recursive: true, force: true, maxRetries: 5 });
-    } catch { /* best-effort: the folder is in the temp directory */ }
-  });
-
-  test('the window shows the gene with the smallest adjusted p-value', async () => {
-    electronApp = await launchApp(electronDir);
-    const window = await electronApp.firstWindow();
-    // The app fits DESeq2 before its server starts.
-    await waitForShinyApp(window, 10 * MINUTE);
-
-    await expect(window.locator('#top-gene')).toHaveText(/^ENSG/, { timeout: 2 * MINUTE });
-  });
-});
+}
