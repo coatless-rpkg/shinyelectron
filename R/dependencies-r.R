@@ -573,8 +573,3 @@ r_package_source <- function(package, lib.loc = NULL) {
   if (identical(repository, "CRAN")) return(from("cran", NULL, label))
   from("local", NULL, label)
 }
-
-# The phrase for where the installed copy of `package` came from.
-r_package_origin <- function(package, lib.loc = NULL) {
-  r_package_source(package, lib.loc)$label
-}

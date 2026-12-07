@@ -310,7 +310,7 @@ test_that("an unreachable repository warns and skips the check", {
   )
 })
 
-test_that("r_package_origin says where the installed copy came from", {
+test_that("r_package_source says where the installed copy came from", {
   lib <- local_fake_library(list(
     ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg"),
     gitpkg = c("RemoteType: git2r", "RemoteUrl: https://git.example.com/gitpkg.git"),
@@ -320,15 +320,15 @@ test_that("r_package_origin says where the installed copy came from", {
     localpkg = character()
   ))
 
-  expect_equal(r_package_origin("ghpkg", lib), "installed here from GitHub (me/ghpkg)")
-  expect_equal(r_package_origin("gitpkg", lib),
+  expect_equal(r_package_source("ghpkg", lib)$label, "installed here from GitHub (me/ghpkg)")
+  expect_equal(r_package_source("gitpkg", lib)$label,
                "installed here from https://git.example.com/gitpkg.git")
-  expect_equal(r_package_origin("univpkg", lib),
+  expect_equal(r_package_source("univpkg", lib)$label,
                "installed here from https://me.r-universe.dev")
-  expect_equal(r_package_origin("oldpkg", lib), "installed here from CRAN")
-  expect_equal(r_package_origin("remotelocal", lib), "installed here from a local source")
-  expect_equal(r_package_origin("localpkg", lib), "installed here from a local source")
-  expect_equal(r_package_origin("nopkg", lib), "not installed here")
+  expect_equal(r_package_source("oldpkg", lib)$label, "installed here from CRAN")
+  expect_equal(r_package_source("remotelocal", lib)$label, "installed here from a local source")
+  expect_equal(r_package_source("localpkg", lib)$label, "installed here from a local source")
+  expect_equal(r_package_source("nopkg", lib)$label, "not installed here")
 })
 
 test_that("a package from an r-universe gets the lines to add", {
