@@ -233,35 +233,40 @@ class NativeRBackend extends EventEmitter {
 
   /**
    * The Bioconductor release (major.minor) already installed in a library.
-   * R runs in the main process, which waits for it, so an R that hangs counts
-   * as none after timeoutMs. What R writes is kept off the console; a failure
-   * is logged with it.
+   * R runs alongside the main process, which goes on meanwhile; an R that
+   * hangs is stopped and counts as none after timeoutMs. What R writes is
+   * kept off the console; a failure is logged with it.
    * @param {string} rscript - Path to Rscript.
    * @param {string|null} libPath - The library (null = R's default ones).
    * @param {object} [options]
    * @param {number} [options.timeoutMs] - How long R may take.
-   * @returns {string|null} The release, or null when there is none.
+   * @returns {Promise<string|null>} The release, or null when there is none.
+   *   Never rejects.
    */
   readBiocVersion(rscript, libPath, { timeoutMs = 30000 } = {}) {
-    try {
-      const { execFileSync } = require('child_process');
+    const { execFile } = require('child_process');
+    return new Promise((resolve) => {
       // The library reaches R as an argument: R's front end on macOS and
       // Linux turns each pair of backslashes in -e code into one.
-      const out = execFileSync(rscript, ['-e',
+      execFile(rscript, ['-e',
         'lib <- commandArgs(TRUE)[1]; if (is.na(lib)) lib <- NULL; ' +
         'v <- tryCatch(packageVersion("BiocVersion", lib.loc = lib), error = function(e) NULL); ' +
         'if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))',
         ...(libPath ? [libPath] : [])
-      ], { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
-      return (String(out).match(/\d+\.\d+/) || [])[0] || null;
-    } catch (err) {
-      if (err.code === 'ETIMEDOUT') {
-        console.warn(`R did not report the installed BiocVersion within ${formatSeconds(timeoutMs)}; going on as if it is not installed`);
-      } else {
-        logDebug(`Could not read the installed BiocVersion: ${err.message}`);
-      }
-      return null;
-    }
+      ], { encoding: 'utf8', timeout: timeoutMs }, (err, out) => {
+        if (!err) {
+          resolve((String(out).match(/\d+\.\d+/) || [])[0] || null);
+          return;
+        }
+        // execFile says `killed` of an R it stopped at the time limit.
+        if (err.killed) {
+          console.warn(`R did not report the installed BiocVersion within ${formatSeconds(timeoutMs)}; going on as if it is not installed`);
+        } else {
+          logDebug(`Could not read the installed BiocVersion: ${err.message}`);
+        }
+        resolve(null);
+      });
+    });
   }
 
   /**
@@ -278,9 +283,9 @@ class NativeRBackend extends EventEmitter {
    * @param {object} manifest - The dependency file.
    * @param {string[]} missing - The missing packages.
    * @param {string|null} rVersion - The R version.
-   * @returns {{listed: string[], maybe: string[]}}
+   * @returns {Promise<{listed: string[], maybe: string[]}>}
    */
-  promptList(rscript, libPath, manifest, missing, rVersion) {
+  async promptList(rscript, libPath, manifest, missing, rVersion) {
     const checker = require('./dependency-checker');
     const bioc = require('./bioconductor');
     const perUser = Boolean(manifest.bioconductor?.per_user);
@@ -289,7 +294,7 @@ class NativeRBackend extends EventEmitter {
       return { listed: missing, maybe: [] };
     }
     // A library without BiocVersion gets one, whatever the release.
-    const installed = this.readBiocVersion(rscript, libPath);
+    const installed = await this.readBiocVersion(rscript, libPath);
     if (!installed) return { listed: ['BiocVersion', ...missing], maybe: [] };
     let release = fromAddresses;
     if (perUser) {
@@ -507,8 +512,12 @@ class NativeRBackend extends EventEmitter {
         let from = repos;
 
         if (manifest.bioconductor?.per_user) {
-          const table = await bioc.fetchBiocTable(manifest.bioconductor.releases || []);
-          installed = this.readBiocVersion(rscript, lib);
+          // The release table and the library's BiocVersion, read side by side.
+          const [table, inLibrary] = await Promise.all([
+            bioc.fetchBiocTable(manifest.bioconductor.releases || []),
+            this.readBiocVersion(rscript, lib)
+          ]);
+          installed = inLibrary;
           const picked = bioc.pickBiocRelease(rVersion, table, installed);
           if (!picked) throw new Error(bioc.noBiocReleaseMessage(rVersion));
           logDebug(`Bioconductor release ${picked.release}${picked.devel ? ' (devel)' : ''} for R ${rVersion}`);
@@ -517,7 +526,7 @@ class NativeRBackend extends EventEmitter {
         } else {
           // The release the build chose, in the dependency file's addresses.
           release = bioc.reposBiocRelease(repos);
-          if (release) installed = this.readBiocVersion(rscript, lib);
+          if (release) installed = await this.readBiocVersion(rscript, lib);
         }
 
         return { repos: from, packages: bioc.withBiocVersion(missing, release, installed) };
@@ -559,7 +568,8 @@ class NativeRBackend extends EventEmitter {
         const systemDeps = checker.checkSystemDeps(manifest);
 
         if (promptBeforeInstall && !prefs) {
-          const { listed, maybe } = this.promptList(rscript, libPath, manifest, missing, rVersion);
+          const { listed, maybe } = await this.promptList(rscript, libPath, manifest, missing, rVersion);
+          throwIfSuperseded();
           const count = listed.length === 1
             ? '1 package needs'
             : `${listed.length} packages need`;

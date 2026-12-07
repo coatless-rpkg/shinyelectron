@@ -36,11 +36,12 @@ function mockMethod(t, object, name, implementation) {
 }
 
 // A backend whose start() reaches the first-launch install without R: R
-// answers the version check with `rVersion` (or fails when it is null), the
-// dependency file is `manifest`, and each check of the library reports the
-// next entry of `missing`, and records how many installs had finished. Each
-// package install is recorded and waits until the test finishes it, or
-// finishes on its own once `auto` is set.
+// answers the version check with `rVersion` (or fails when it is null), and
+// the BiocVersion read with `biocVersion`, the dependency file is
+// `manifest`, and each check of the library reports the next entry of
+// `missing`, and records how many installs had finished. Each package
+// install is recorded and waits until the test finishes it, or finishes on
+// its own once `auto` is set.
 function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = null }) {
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'native-r-lib-'));
   t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
@@ -54,15 +55,16 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
     fake.checks.push(fake.finished);
     return missing[Math.min(fake.checks.length, missing.length) - 1];
   });
-  mockMethod(t, childProcess, 'execFileSync', (file, args) => {
-    if (/BiocVersion/.test(args[1])) {
-      fake.biocReads++;
-      return biocVersion || '';
-    }
+  mockMethod(t, childProcess, 'execFileSync', () => {
     if (rVersion === null) throw new Error('R did not start');
     return rVersion;
   });
   mockMethod(t, childProcess, 'execFile', (file, args, options, callback) => {
+    if (args[0] === '-e' && /BiocVersion/.test(args[1])) {
+      fake.biocReads++;
+      setImmediate(() => callback(null, biocVersion || '', ''));
+      return {};
+    }
     const code = fs.readFileSync(args[0], 'utf8');
     const install = {
       rscript: file,
@@ -259,25 +261,62 @@ test('an R whose version cannot be read gets a Bioconductor error that says so',
   assert.strictEqual(fake.installs.length, 0);
 });
 
-test('readBiocVersion gives R 30 seconds and treats a timeout as no BiocVersion', (t) => {
+test('readBiocVersion gives R 30 seconds and treats a timeout as no BiocVersion', async (t) => {
   let options;
-  t.mock.method(childProcess, 'execFileSync', (file, args, opts) => {
+  t.mock.method(childProcess, 'execFile', (file, args, opts, callback) => {
     options = opts;
-    const err = new Error('spawnSync Rscript ETIMEDOUT');
-    err.code = 'ETIMEDOUT';
-    throw err;
+    // How execFile reports an R it stopped at the time limit.
+    const err = Object.assign(new Error('Command failed: Rscript'), { killed: true, signal: 'SIGTERM', code: null });
+    setImmediate(() => callback(err, '', ''));
+    return {};
   });
   const warn = t.mock.method(console, 'warn', () => {});
 
-  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', '/tmp/lib'), null);
+  assert.strictEqual(await new NativeRBackend().readBiocVersion('Rscript', '/tmp/lib'), null);
   assert.strictEqual(options.timeout, 30000);
   assert.strictEqual(warn.mock.callCount(), 1);
   assert.match(warn.mock.calls[0].arguments.join(' '), /BiocVersion.*30 seconds/);
 });
 
-test('readBiocVersion reads the release of the installed BiocVersion', (t) => {
-  t.mock.method(childProcess, 'execFileSync', () => '3.24');
-  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', null), '3.24');
+test('readBiocVersion reads the release of the installed BiocVersion', async (t) => {
+  t.mock.method(childProcess, 'execFile', (file, args, opts, callback) => {
+    setImmediate(() => callback(null, '3.24', ''));
+    return {};
+  });
+  assert.strictEqual(await new NativeRBackend().readBiocVersion('Rscript', null), '3.24');
+});
+
+test('readBiocVersion leaves the main process free while R runs', {
+  skip: process.platform === 'win32' ? 'the stand-in for R is a shell script' : false
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-slow-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rscript = path.join(dir, 'Rscript');
+  fs.writeFileSync(rscript, '#!/bin/sh\nsleep 1\necho 3.24\n', { mode: 0o755 });
+  let ticked = false;
+  setTimeout(() => { ticked = true; }, 50);
+  const read = new NativeRBackend().readBiocVersion(rscript, null);
+  assert.strictEqual(await read, '3.24');
+  // A timer that came due while R ran has fired before the answer.
+  assert.ok(ticked);
+});
+
+test('a system app reads the BiocVersion of its library while it fetches the release table', async (t) => {
+  // The table is fetched until the library has been read, or for a second.
+  let readWhileFetching = false;
+  t.mock.method(globalThis, 'fetch', () => new Promise((resolve, reject) => {
+    const started = Date.now();
+    const look = () => {
+      if (fake.biocReads > 0) readWhileFetching = true;
+      if (readWhileFetching || Date.now() - started > 1000) reject(new Error('offline'));
+      else setTimeout(look, 10);
+    };
+    look();
+  }));
+  const fake = fakeStart(t, { manifest: systemBiocApp, missing: [['Biostrings']] });
+  const installs = await installsOf(fake);
+  assert.ok(readWhileFetching);
+  assert.deepStrictEqual(installs.map((i) => i.pkg), ['BiocVersion', 'Biostrings']);
 });
 
 test('a start waits for an install another app process is running into its library, and says so', async (t) => {
@@ -313,14 +352,15 @@ test('a start stopped while it waits for another app process stops waiting', asy
   assert.strictEqual(fake.installs.length, 0);
 });
 
-test('readBiocVersion gives R the library path as an argument, not in its code', (t) => {
+test('readBiocVersion gives R the library path as an argument, not in its code', async (t) => {
   let seen;
-  t.mock.method(childProcess, 'execFileSync', (file, args) => {
+  t.mock.method(childProcess, 'execFile', (file, args, opts, callback) => {
     seen = args;
-    return '3.24';
+    setImmediate(() => callback(null, '3.24', ''));
+    return {};
   });
   const lib = 'C:\\Users\\me\\R lib';
-  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', lib), '3.24');
+  assert.strictEqual(await new NativeRBackend().readBiocVersion('Rscript', lib), '3.24');
   assert.strictEqual(seen[seen.length - 1], lib);
   assert.ok(!seen.slice(0, -1).some((arg) => arg.includes('Users')), seen.join(' '));
 });
@@ -336,7 +376,7 @@ const hasRscript = (() => {
 
 test('readBiocVersion reads a library whose path holds a backslash', {
   skip: !hasRscript ? 'needs R' : process.platform === 'win32' ? 'a backslash separates folders on Windows' : false
-}, (t) => {
+}, async (t) => {
   // R's front end on macOS and Linux turns each pair of backslashes in -e
   // code into one.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-version-'));
@@ -345,17 +385,25 @@ test('readBiocVersion reads a library whose path holds a backslash', {
   fs.mkdirSync(path.join(lib, 'BiocVersion'), { recursive: true });
   fs.writeFileSync(path.join(lib, 'BiocVersion', 'DESCRIPTION'),
     'Package: BiocVersion\nVersion: 3.22.0\nTitle: x\nDescription: x\nLicense: x\n');
-  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', lib), '3.22');
+  assert.strictEqual(await new NativeRBackend().readBiocVersion('Rscript', lib), '3.22');
 });
 
-test('readBiocVersion keeps what R writes to stderr off the console', (t) => {
-  let options;
-  t.mock.method(childProcess, 'execFileSync', (file, args, opts) => {
-    options = opts;
-    return '3.24';
-  });
-  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', null), '3.24');
-  assert.deepStrictEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+test('readBiocVersion keeps what R writes to stderr off the console', {
+  skip: process.platform === 'win32' ? 'the stand-in for R is a shell script' : false
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bioc-stderr-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // An R whose profile prints on stderr. What it prints would reach this
+  // process's own stderr if R shared it; a child Node runs shows that.
+  const rscript = path.join(dir, 'Rscript');
+  fs.writeFileSync(rscript, '#!/bin/sh\necho "R says something" >&2\necho 3.24\n', { mode: 0o755 });
+  const nativeR = require.resolve('../../inst/electron/backends/native-r');
+  const run = childProcess.spawnSync(process.execPath, ['-e',
+    `Promise.resolve(require(${JSON.stringify(nativeR)}).readBiocVersion(${JSON.stringify(rscript)}, null))` +
+    '.then((v) => process.stdout.write(String(v)))'
+  ], { encoding: 'utf8' });
+  assert.strictEqual(run.stdout, '3.24');
+  assert.doesNotMatch(run.stderr, /R says something/);
 });
 
 const otherRs = [
@@ -466,6 +514,29 @@ test('the install prompt of a system app reads the release from the saved table,
   assert.strictEqual(second.prompt.message, '2 packages need to be installed');
   assert.deepStrictEqual(second.prompt.detail.missing, ['BiocVersion', 'Biostrings']);
   assert.deepStrictEqual(second.installs, ['BiocVersion', 'Biostrings']);
+});
+
+test('a start stopped while it reads BiocVersion for the install prompt shows no prompt', async (t) => {
+  const manifest = {
+    language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org', ...bioc324]
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']] });
+  // R answers the BiocVersion read only when the test says so.
+  let answer = null;
+  mockMethod(t, childProcess, 'execFile', (file, args, options, callback) => {
+    fake.biocReads++;
+    answer = () => callback(null, '', '');
+    return {};
+  });
+  const started = fake.start({ prompt_before_install: true });
+  const ended = started.catch((err) => err);
+  await until(() => fake.biocReads === 1);
+
+  fake.backend.stop();
+  answer();
+  await settle();
+  assert.ok(!fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
+  assert.strictEqual((await ended).code, 'START_SUPERSEDED');
 });
 
 test('the install prompt says when it cannot tell whether BiocVersion is needed', async (t) => {
