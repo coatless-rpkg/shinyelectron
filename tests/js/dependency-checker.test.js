@@ -674,6 +674,34 @@ test('installR installs a package that an earlier package of the same install br
   assert.ok(fs.existsSync(path.join(lib, 'pkgb', 'DESCRIPTION')));
 });
 
+test('rInstallCode has R download again an index from the shared folder that is over an hour old', needsR, async (t) => {
+  const repo = await localRepo(t);
+  const indexDir = path.join(repo.dir, 'indexes');
+  fs.mkdirSync(indexDir);
+  // Install pkgb into a new library with real R, as installR() runs the code.
+  const install = (name) => new Promise((resolve) => {
+    const lib = path.join(repo.dir, name);
+    fs.mkdirSync(lib);
+    const file = path.join(repo.dir, `${name}.R`);
+    fs.writeFileSync(file, rInstallCode('pkgb', [repo.url], lib, { indexDir }));
+    childProcess.execFile('Rscript', [file], { encoding: 'utf8' },
+      (err, stdout, stderr) => resolve(err ? `${stderr}${stdout}` : null));
+  });
+  const downloads = () => repo.requests.filter((url) => url === '/src/contrib/PACKAGES').length;
+
+  assert.strictEqual(await install('lib1'), null);
+  assert.strictEqual(downloads(), 1);
+  assert.ok(fs.readdirSync(indexDir).some((f) => /^repos_.*[.]rds$/.test(f)));
+  // An index R read less than an hour ago is read from the folder.
+  assert.strictEqual(await install('lib2'), null);
+  assert.strictEqual(downloads(), 1);
+  // One read longer ago is downloaded again, as R does with its own.
+  const then = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  for (const f of fs.readdirSync(indexDir)) fs.utimesSync(path.join(indexDir, f), then, then);
+  assert.strictEqual(await install('lib3'), null);
+  assert.strictEqual(downloads(), 2);
+});
+
 // Stand in for Rscript in installR(): each install call is recorded, and
 // waits until the test finishes it, or finishes on its own once `auto` is set.
 // The R process it stands for has the process id `pid`, when set.
@@ -1284,6 +1312,43 @@ test('installR counts its lock as lost when the lock is gone or cannot be parsed
     assert.strictEqual(fs.existsSync(lock) ? fs.readFileSync(lock, 'utf8') : null, before, what);
     warn.mock.restore();
   }
+});
+
+test('installR removes repository index folders earlier runs left, once an hour old and not in use', async (t) => {
+  const stub = stubInstalls(t);
+  stub.auto = true;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-leftover-index-lib-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-leftover-index-'));
+  t.after(() => {
+    fs.rmSync(lib, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  t.mock.method(os, 'tmpdir', () => tmp);
+  const make = (name, ageMs) => {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'repos_https%3A%2F%2Fexample.org%2Fsrc%2Fcontrib.rds'), '');
+    const then = new Date(Date.now() - ageMs);
+    fs.utimesSync(dir, then, then);
+    return dir;
+  };
+  const hour = 60 * 60 * 1000;
+  const ended = endedPid();
+  // Each name holds the id of the app process that made it.
+  const left = make(`shinyelectron-index-${ended}-AbC123`, 2 * hour);
+  const inUse = make(`shinyelectron-index-${process.ppid}-AbC123`, 2 * hour);
+  const recent = make(`shinyelectron-index-${ended}-XyZ789`, 10 * 60 * 1000);
+  const other = make('shinyelectron-index-notes', 2 * hour);
+
+  assert.deepStrictEqual(await installR(['a'], repos, 'Rscript', lib, null), { success: true });
+  assert.ok(!fs.existsSync(left));
+  assert.ok(fs.existsSync(inUse));
+  assert.ok(fs.existsSync(recent));
+  assert.ok(fs.existsSync(other));
+  // The install's own folder names this process, and is gone once it ends.
+  assert.match(stub.calls[0].code, new RegExp(`shinyelectron-index-${process.pid}-[A-Za-z0-9]{6}`));
+  assert.deepStrictEqual(fs.readdirSync(tmp).sort(),
+    [path.basename(inUse), path.basename(recent), path.basename(other)].sort());
 });
 
 test('installR removes install code files earlier runs left, once an hour old and not in use', async (t) => {

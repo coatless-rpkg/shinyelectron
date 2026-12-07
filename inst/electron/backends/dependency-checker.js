@@ -671,7 +671,7 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
     // read through a folder of their own (see rInstallCode()). Without one,
     // each downloads them again.
     try {
-      indexDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shinyelectron-index-'));
+      indexDir = fs.mkdtempSync(path.join(os.tmpdir(), `shinyelectron-index-${process.pid}-`));
     } catch (err) {
       logDebug(`Could not make a folder for the repository indexes: ${err.message}`);
     }
@@ -711,16 +711,18 @@ function folderFailure(packages, folder, err) {
   return `Could not install ${names} into the folder ${folder}: ${err.message}`;
 }
 
-// The install code files runInstall() writes, named after the app process.
+// The install code files runInstall() writes, and the folders for the
+// repository indexes installLocked() makes, named after the app process.
 const CODE_FILE = /^shinyelectron-install-(?:(\d+)-)?[0-9a-f]+\.R$/;
-// A code file older than this was left by an install that has ended, unless
-// the app process named in it still runs.
+const INDEX_FOLDER = /^shinyelectron-index-(\d+)-[A-Za-z0-9]{6}$/;
+// A code file or index folder older than this was left by an install that
+// has ended, unless the app process named in it still runs.
 const CODE_LEFT_OVER_MS = 60 * 60 * 1000;
 
-// Remove the install code files that earlier runs left in the temporary
-// folder, as when the app quit during an install. A file stays while the app
-// process named in it runs, since one of its installs may still use it. Any
-// error only costs a log line.
+// Remove the install code files and index folders that earlier runs left in
+// the temporary folder, as when the app quit during an install. One stays
+// while the app process named in it runs, since one of its installs may
+// still use it. Any error only costs a log line.
 function removeLeftOverCode() {
   let names;
   try {
@@ -730,13 +732,13 @@ function removeLeftOverCode() {
     return;
   }
   for (const name of names) {
-    const match = name.match(CODE_FILE);
+    const match = name.match(CODE_FILE) || name.match(INDEX_FOLDER);
     if (!match) continue;
     const file = path.join(os.tmpdir(), name);
     try {
       if (match[1] && processRunning(Number(match[1]))) continue;
       if (Date.now() - fs.statSync(file).mtimeMs < CODE_LEFT_OVER_MS) continue;
-      fs.rmSync(file, { force: true });
+      fs.rmSync(file, { recursive: true, force: true });
     } catch (err) {
       logDebug(`Could not remove left-over install code ${file}: ${err.message}`);
     }
