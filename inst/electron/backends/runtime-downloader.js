@@ -45,9 +45,12 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
       }
     };
 
-    // Settle once: stop the request, remove the partial file, and reject.
-    const fail = (err) => {
+    // Settle once: stop the request, remove the partial file, and reject. A
+    // failure that trying again may fix is marked `retry`: a stall, a lost
+    // connection, or a server error.
+    const fail = (err, retry = false) => {
       if (settled) return;
+      err.retry = retry;
       settled = true;
       if (response) response.destroy();
       if (req) req.destroy();
@@ -60,12 +63,12 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
     const waitForData = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        fail(new Error(`Download stalled: no data for ${formatSeconds(stallMs)}`));
+        fail(new Error(`Download stalled: no data for ${formatSeconds(stallMs)}`), true);
       }, stallMs);
     };
 
     // Surface disk-full / write errors instead of hanging.
-    file.on('error', fail);
+    file.on('error', (err) => fail(err));
 
     req = proto.get(url, (res) => {
       response = res;
@@ -89,7 +92,7 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
 
       if (res.statusCode !== 200) {
         res.resume();
-        fail(new Error(`Download failed with status ${res.statusCode}`));
+        fail(new Error(`Download failed with status ${res.statusCode}`), res.statusCode >= 500);
         return;
       }
 
@@ -103,8 +106,8 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
           onProgress(Math.round((downloadedBytes / totalBytes) * 100));
         }
       });
-      res.on('aborted', () => fail(new Error('The download was cut off')));
-      res.on('error', fail);
+      res.on('aborted', () => fail(new Error('The download was cut off'), true));
+      res.on('error', (err) => fail(err, true));
 
       res.pipe(file);
       file.on('finish', () => {
@@ -115,7 +118,7 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
       });
     });
 
-    req.on('error', fail);
+    req.on('error', (err) => fail(err, true));
     waitForData();
   });
 }
@@ -192,9 +195,10 @@ function findCachedRuntime(manifest) {
 }
 
 /**
- * Download and install a runtime (R or Python). A download that stalls or
- * fails is tried again, up to three times in all, and the progress callback
- * says so each time.
+ * Download and install a runtime (R or Python). A download that stalls, loses
+ * its connection or meets a server error (status 500 or above) is tried
+ * again, up to three tries in all, and the progress callback says so each
+ * time. One the server refuses, such as a missing file (404), is not.
  * @param {object} manifest - Runtime manifest from runtime-manifest.json.
  * @param {function} onProgress - Progress callback: (message, percent) => void
  * @param {object} [options]
@@ -220,6 +224,7 @@ async function downloadRuntime(manifest, onProgress, { stallMs = STALL_MS, retry
       }, { stallMs });
       break;
     } catch (err) {
+      if (!err.retry) throw err;
       if (attempt >= DOWNLOAD_ATTEMPTS) {
         throw new Error(`${err.message} (tried ${DOWNLOAD_ATTEMPTS} times)`);
       }

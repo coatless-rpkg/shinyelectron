@@ -21,6 +21,9 @@ function tempDir(t, prefix) {
 // Stand in for the server: each request gets the next of `answers`. An
 // answer is the bytes to send and whether to end the response after them; a
 // response that does not end sends nothing more, as a stalled connection.
+// `status` sets the HTTP status (200 by default), `cutOff` makes the response
+// report that the connection was cut off after the bytes, and `error` makes
+// it fail with that error.
 function stubServer(t, answers) {
   const requests = [];
   t.mock.method(https, 'get', (url, callback) => {
@@ -32,12 +35,14 @@ function stubServer(t, answers) {
     req.setTimeout = () => req;
     requests.push({ url, req });
     const response = new PassThrough();
-    response.statusCode = 200;
+    response.statusCode = answer.status ?? 200;
     response.headers = { 'content-length': String(answer.total ?? answer.bytes.length) };
     setImmediate(() => {
       callback(response);
       response.write(answer.bytes);
       if (answer.end) response.end();
+      if (answer.cutOff) setImmediate(() => response.emit('aborted'));
+      if (answer.error) setImmediate(() => response.emit('error', answer.error));
     });
     return req;
   });
@@ -133,4 +138,55 @@ test('downloadRuntime gives up after three tries', async (t) => {
   );
   assert.strictEqual(requests.length, 3);
   assert.strictEqual(messages.filter((m) => /Trying again/.test(m)).length, 2);
+});
+
+test('downloadFile stops a download whose connection is cut off, or whose response fails', async (t) => {
+  const dir = tempDir(t, 'download-cut-');
+  const dest = path.join(dir, 'r.tar.gz');
+  stubServer(t, [{ bytes: Buffer.from('partial'), total: 1000, end: false, cutOff: true }]);
+  await assert.rejects(downloadFile('https://example.invalid/r.tar.gz', dest, null, { stallMs: 5000 }),
+    /^Error: The download was cut off$/);
+  assert.ok(!fs.existsSync(dest));
+
+  t.mock.restoreAll();
+  stubServer(t, [{ bytes: Buffer.from('partial'), total: 1000, end: false, error: new Error('read ECONNRESET') }]);
+  await assert.rejects(downloadFile('https://example.invalid/r.tar.gz', dest, null, { stallMs: 5000 }),
+    /^Error: read ECONNRESET$/);
+  assert.ok(!fs.existsSync(dest));
+});
+
+test('downloadRuntime tries a download that was cut off, failed or met a server error again', async (t) => {
+  const { bytes, manifest } = runtimeArchive(t);
+  for (const first of [
+    { bytes: bytes.subarray(0, 10), total: bytes.length, end: false, cutOff: true },
+    { bytes: bytes.subarray(0, 10), total: bytes.length, end: false, error: new Error('read ECONNRESET') },
+    { bytes: Buffer.from('busy'), end: true, status: 503 }
+  ]) {
+    t.mock.restoreAll();
+    fs.rmSync(manifest.install_path, { recursive: true, force: true });
+    const requests = stubServer(t, [first, { bytes, end: true }]);
+    const messages = [];
+    await downloadRuntime(manifest, (msg) => messages.push(msg), { stallMs: 5000, retryDelayMs: 0 });
+    assert.strictEqual(requests.length, 2);
+    assert.strictEqual(messages.filter((m) => /Trying again \(attempt 2 of 3\)/.test(m)).length, 1,
+      messages.join('\n'));
+  }
+});
+
+test('downloadRuntime does not try again when the server refuses the download', async (t) => {
+  const { manifest } = runtimeArchive(t);
+  for (const status of [403, 404]) {
+    t.mock.restoreAll();
+    const requests = stubServer(t, [{ bytes: Buffer.from('no'), end: true, status }]);
+    const messages = [];
+    await assert.rejects(
+      downloadRuntime(manifest, (msg) => messages.push(msg), { stallMs: 5000, retryDelayMs: 0 }),
+      (err) => {
+        assert.strictEqual(err.message, `Download failed with status ${status}`);
+        return true;
+      }
+    );
+    assert.strictEqual(requests.length, 1);
+    assert.ok(!messages.some((m) => /Trying again/.test(m)), messages.join('\n'));
+  }
 });
