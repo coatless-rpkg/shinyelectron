@@ -479,7 +479,6 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
   } else {
     bioc_release_for_r(r_short, map)
   }
-  if (is.null(pick)) return(NULL)
   pick$r_version <- r_short %||% bioc_release_r_version(pick$release, map)
   pick
 }

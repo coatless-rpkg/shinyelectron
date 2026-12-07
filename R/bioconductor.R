@@ -32,7 +32,7 @@ bioc_version_map_safe <- function() {
 #'   no minor number, and with class `shinyelectron_bioc_no_release` when the
 #'   table has no row for the R version.
 #' @keywords internal
-bioc_release_for_r <- function(r_version, map = bioc_version_map_safe()) {
+bioc_release_for_r <- function(r_version, map) {
   version <- as.character(r_version)
   if (length(version) != 1L || !grepl("^[0-9]+\\.[0-9]+(\\.|$)", version)) {
     cli::cli_abort(
@@ -75,7 +75,7 @@ bioc_release_for_r <- function(r_version, map = bioc_version_map_safe()) {
 #' @param map Release table from `bioc_version_map_safe()`.
 #' @return The R version as "x.y", or `NULL` when unknown.
 #' @keywords internal
-bioc_release_r_version <- function(release, map = bioc_version_map_safe()) {
+bioc_release_r_version <- function(release, map) {
   if (is.null(map)) {
     return(NULL)
   }
@@ -91,7 +91,7 @@ bioc_release_r_version <- function(release, map = bioc_version_map_safe()) {
 #' @param map Release table from `bioc_version_map_safe()`.
 #' @return The version of the row with status `release`, or `NULL`.
 #' @keywords internal
-bioc_current_release <- function(map = bioc_version_map_safe()) {
+bioc_current_release <- function(map) {
   if (is.null(map)) {
     return(NULL)
   }

@@ -4,7 +4,7 @@
 \alias{bioc_release_r_version}
 \title{Find the R version of a Bioconductor release}
 \usage{
-bioc_release_r_version(release, map = bioc_version_map_safe())
+bioc_release_r_version(release, map)
 }
 \arguments{
 \item{release}{Bioconductor release, such as "3.24".}

@@ -4,7 +4,7 @@
 \alias{bioc_current_release}
 \title{Find the current Bioconductor release}
 \usage{
-bioc_current_release(map = bioc_version_map_safe())
+bioc_current_release(map)
 }
 \arguments{
 \item{map}{Release table from \code{bioc_version_map_safe()}.}
