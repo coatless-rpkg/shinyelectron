@@ -111,6 +111,8 @@ class ContainerBackend extends EventEmitter {
     // The container that answered as the server: set when it is ready,
     // cleared by stop() and the next start(); see readUsage().
     this.servingContainerId = null;
+    // Ends following the serving container's log and its stop; see start().
+    this.following = null;
     // The server's row in Help > Resource Usage.
     this.usageLabel = 'Container';
     this.containerEngine = null;
@@ -521,6 +523,10 @@ class ContainerBackend extends EventEmitter {
 
   /**
    * Start the containerized Shiny server.
+   * Each line the container prints while it starts and while it serves is
+   * emitted as 'output', for the app log. A container that stops on its own
+   * after it was ready is reported with a server_crashed status, unless it
+   * exited with code 0.
    * @param {object} options
    * @param {string} options.appPath - Path to the Shiny app directory.
    * @param {number} options.port - Port to expose.
@@ -540,6 +546,7 @@ class ContainerBackend extends EventEmitter {
     };
     // Nothing is serving for this start until its own container is ready.
     this.servingContainerId = null;
+    this.endFollowing();
 
     // Note: do NOT removeAllListeners() here; it would wipe the main process's
     // 'status'/'error' subscribers. This backend registers no one-shot
@@ -653,15 +660,58 @@ class ContainerBackend extends EventEmitter {
       // later start may replace.
       let containerId = null;
       // `docker logs -f`, which follows what the container prints, and
-      // `docker wait`, which ends when the container stops.
+      // `docker wait`, which ends when the container stops. Both start as soon
+      // as the container exists, and run until it stops or the app stops it.
       let logProc = null;
+      let logClosed = false;
       let waitProc = null;
+      // Set once the container is known to have stopped before it was ready.
+      let stoppedEarly = false;
       // The end of what the container printed, on either stream. A container
       // run with --rm is gone once it stops, and its log with it.
       let printed = '';
       const stopWatching = () => {
         if (logProc) logProc.kill();
         if (waitProc) waitProc.kill();
+      };
+      // Whether this start still speaks for its container: while it starts,
+      // and once it is ready, for as long as it is the one serving.
+      const current = () => (!settled && !superseded()) ||
+        (containerId !== null && this.servingContainerId === containerId);
+
+      // Run `fn` once the log stream has delivered its last lines, for a
+      // second at most. The stream ends when the container stops. Its
+      // 'close', not its exit, marks the end: output can still arrive after
+      // the process has exited.
+      const whenLogEnds = (fn) => {
+        if (!logProc || logClosed) {
+          fn();
+          return;
+        }
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          fn();
+        };
+        const timer = setTimeout(finish, 1000);
+        logProc.once('close', finish);
+      };
+      // What the container printed, leaving out what the engine said about a
+      // container it has removed.
+      const printedLog = () => printed.split(/\r?\n/).filter((line) => !saysNotFound(line)).join('\n').trim();
+      // The container's log as the engine keeps it, or '' once it is gone.
+      const engineLog = () => {
+        try {
+          const out = spawnSync(engine, ['logs', containerId], { encoding: 'utf8', env, timeout: 10000 });
+          if (out.status === 0) return `${out.stdout || ''}${out.stderr || ''}`.trim();
+        } catch { /* the log is gone */ }
+        return '';
+      };
+      const lastLinesOf = (logs) => {
+        const tail = lastLines(logs, SCREEN_LINES);
+        return tail ? `Last lines of its log:\n${tail}` : 'It printed nothing that could be read.';
       };
 
       // Settle a superseded start without reporting anything: remove the
@@ -681,38 +731,29 @@ class ContainerBackend extends EventEmitter {
       // lines it printed. `exitCode` is null when the engine no longer knows
       // it.
       const failStopped = (exitCode) => {
-        if (settled) return;
+        if (settled || stoppedEarly) return;
+        stoppedEarly = true;
         if (superseded()) {
           abandon();
           return;
         }
-        let reported = false;
-        const report = () => {
-          if (reported || settled) return;
-          reported = true;
+        whenLogEnds(() => {
+          if (settled) return;
           if (superseded()) {
             abandon();
             return;
           }
           stopWatching();
-          // Leave out what the engine said about a container it has removed.
-          let logs = printed.split(/\r?\n/).filter((line) => !saysNotFound(line)).join('\n').trim();
-          if (!logs) {
-            try {
-              const out = spawnSync(engine, ['logs', containerId], { encoding: 'utf8', env, timeout: 10000 });
-              if (out.status === 0) logs = `${out.stdout || ''}${out.stderr || ''}`.trim();
-            } catch { /* the log is gone */ }
-          }
+          const logs = printedLog() || engineLog();
           if (logs) console.error(`Container logs:\n${logs}`);
           if (this.containerId === containerId) this.containerId = null;
           this.removeContainer(containerId, engine, env);
-          const tail = lastLines(logs, SCREEN_LINES);
           const stopErr = new Error(
             `The container stopped before the Shiny server was ready` +
             (exitCode === null ? '.' : ` (exit code ${exitCode}).`) + `\n\n` +
             `Container ID: ${containerId}\n` +
             `Image: ${image}\n\n` +
-            (tail ? `Last lines of its log:\n${tail}` : 'It printed nothing that could be read.') +
+            lastLinesOf(logs) +
             screenImageNote
           );
           this.emit('status', {
@@ -721,18 +762,38 @@ class ContainerBackend extends EventEmitter {
             detail: { stderr: `${logs}${detailImageNote}`.trim() }
           });
           settle(reject, stopErr);
-        };
-        // The log stream ends when the container stops; let it deliver the
-        // last lines first, for a second at most.
-        if (!logProc || logProc.exitCode !== null || logProc.signalCode !== null) {
-          report();
-        } else {
-          const timer = setTimeout(report, 1000);
-          logProc.once('close', () => {
-            clearTimeout(timer);
-            report();
+        });
+      };
+
+      // Report a container that stopped on its own after it was ready, as
+      // when the app crashes, as the native backends report a crash. Its last
+      // lines have gone to the app log as 'output' as well.
+      const reportCrash = (exitCode) => {
+        whenLogEnds(() => {
+          if (this.servingContainerId !== containerId) return;
+          this.servingContainerId = null;
+          this.following = null;
+          if (this.containerId === containerId) this.containerId = null;
+          stopWatching();
+          this.removeContainer(containerId, engine, env);
+          if (exitCode === 0) {
+            logDebug(`Container ${containerId} exited with code 0`);
+            return;
+          }
+          const logs = printedLog();
+          const message =
+            `The app's container stopped unexpectedly` +
+            (exitCode === null ? '.' : ` (exit code ${exitCode}).`) + `\n\n` +
+            `Container ID: ${containerId}\n` +
+            `Image: ${image}\n\n` +
+            lastLinesOf(logs);
+          console.error(message);
+          this.emit('status', {
+            phase: 'server_crashed',
+            message,
+            detail: { stderr: logs, code: exitCode }
           });
-        }
+        });
       };
 
       logDebug(`Running: ${engine} ${args.join(' ')}`);
@@ -774,10 +835,51 @@ class ContainerBackend extends EventEmitter {
         this.containerId = containerId;
         logDebug(`Container started: ${containerId}`);
 
-        // Watch for the container to stop before its server is ready, as when
-        // the app fails to load. `docker wait` prints its exit code then. It
-        // fails when the engine has already removed the container; any other
-        // failure leaves the startup timeout to tell.
+        // Follow the container's log from now on, before anything else, so
+        // that a container that stops at once still leaves what it printed:
+        // with --rm its log goes with it. Each line also goes to the app log,
+        // as 'output', while this start speaks for the container.
+        logProc = spawn(engine, ['logs', '-f', containerId], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env
+        });
+        logProc.on('error', () => {}); // ignore EPIPE
+        const pending = { stdout: '', stderr: '' };
+        const output = (line) => {
+          if (line.trim() && !saysNotFound(line) && current()) this.emit('output', line);
+        };
+        const follow = (name) => (data) => {
+          try {
+            const text = data.toString();
+            printed = (printed + text).slice(-TAIL_BYTES);
+            const lines = (pending[name] + text).split(/\r?\n/);
+            pending[name] = lines.pop();
+            lines.forEach(output);
+            const msg = text.trim();
+            if (msg) {
+              logDebug(`[container] ${msg}`);
+              // Lines that arrive after the start has settled are no longer
+              // startup progress; reporting them would replace the error
+              // screen (or the tray's Running state) with "Starting...".
+              if (name === 'stdout' && !settled && !superseded()) {
+                this.emit('status', { phase: 'starting_server', message: msg });
+              }
+            }
+          } catch { /* ignore write errors after shutdown */ }
+        };
+        logProc.stdout.on('data', follow('stdout'));
+        logProc.stderr.on('data', follow('stderr'));
+        logProc.on('close', () => {
+          logClosed = true;
+          output(pending.stdout);
+          output(pending.stderr);
+        });
+
+        // Watch for the container to stop: before its server is ready, as
+        // when the app fails to load, and after, as when it crashes. `docker
+        // wait` prints its exit code then. It fails when the engine has
+        // already removed the container; any other failure leaves the startup
+        // timeout to tell.
         waitProc = spawn(engine, ['wait', containerId], { stdio: ['ignore', 'pipe', 'pipe'], env });
         let waitOut = '';
         let waitErr = '';
@@ -785,30 +887,43 @@ class ContainerBackend extends EventEmitter {
         waitProc.stderr.on('data', (data) => { waitErr += data.toString(); });
         waitProc.on('error', () => {});
         waitProc.on('close', (code) => {
-          if (settled) return;
+          if (code === null) return; // stopped watching
           const exitCode = parseInt(waitOut.trim(), 10);
-          if (code === 0 && Number.isFinite(exitCode)) failStopped(exitCode);
-          else if (code !== null && saysNotFound(waitErr)) failStopped(null);
-          else logDebug(`Could not watch container ${containerId} for a stop: ${waitErr.trim()}`);
+          let stoppedWith;
+          if (code === 0 && Number.isFinite(exitCode)) stoppedWith = exitCode;
+          else if (saysNotFound(waitErr)) stoppedWith = null;
+          else {
+            logDebug(`Could not watch container ${containerId} for a stop: ${waitErr.trim()}`);
+            return;
+          }
+          if (!settled) failStopped(stoppedWith);
+          else reportCrash(stoppedWith);
         });
 
         // Read the host port Docker assigned (output like "127.0.0.1:54321").
         let hostPort;
+        let portErr = '';
         try {
           const portOut = execFileSync(
             engine, ['port', containerId, `${containerPort}/tcp`],
-            { encoding: 'utf8', env }
+            { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }
           ).trim();
           const match = portOut.split('\n')[0].match(/:(\d+)\s*$/);
           hostPort = match ? parseInt(match[1], 10) : null;
-        } catch {
+        } catch (err) {
           hostPort = null;
+          portErr = String((err && err.stderr) || '');
         }
         if (settled) return;
+        if (!hostPort && saysNotFound(portErr)) {
+          // The container has stopped and the engine has removed it already.
+          failStopped(null);
+          return;
+        }
         if (!hostPort) {
           // Remove the container, as the timeout path does, so a Retry does
           // not leave it running.
-          if (waitProc) waitProc.kill();
+          stopWatching();
           if (this.containerId === containerId) this.containerId = null;
           if (containerId) this.removeContainer(containerId, engine, env);
           this.emit('status', { phase: 'error', message: 'Could not determine the container host port' });
@@ -816,38 +931,6 @@ class ContainerBackend extends EventEmitter {
           return;
         }
         logDebug(`Container ${containerId} mapped ${containerPort} -> host ${hostPort}`);
-
-        // Stream container logs while waiting for startup
-        logProc = spawn(engine, ['logs', '-f', containerId], {
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env
-        });
-        logProc.on('error', () => {}); // ignore EPIPE
-        const keep = (text) => { printed = (printed + text).slice(-TAIL_BYTES); };
-        logProc.stdout.on('data', (data) => {
-          try {
-            const text = data.toString();
-            keep(text);
-            const msg = text.trim();
-            if (msg) {
-              logDebug(`[container] ${msg}`);
-              // Lines that arrive after the start has settled are no longer
-              // startup progress; reporting them would replace the error
-              // screen (or the tray's Running state) with "Starting...".
-              if (!settled && !superseded()) {
-                this.emit('status', { phase: 'starting_server', message: msg });
-              }
-            }
-          } catch { /* ignore write errors after shutdown */ }
-        });
-        logProc.stderr.on('data', (data) => {
-          try {
-            const text = data.toString();
-            keep(text);
-            const msg = text.trim();
-            if (msg) logDebug(`[container] ${msg}`);
-          } catch { /* ignore */ }
-        });
 
         // Wait for the server to be ready (lifecycle.startup_timeout)
         const startupTimeout = startupTimeoutMs(config);
@@ -857,14 +940,17 @@ class ContainerBackend extends EventEmitter {
           isCancelled: () => settled || superseded()
         })
           .then(() => {
-            if (settled) return;
+            // A container that stopped as it answered is reported as stopped.
+            if (settled || stoppedEarly) return;
             if (superseded()) {
               abandon();
               return;
             }
-            stopWatching();
             logDebug(`Container server ready on http://localhost:${hostPort}`);
+            // Keep following the container while it serves; stop() and the
+            // next start() end that.
             this.servingContainerId = containerId;
+            this.following = stopWatching;
             this.emit('status', { phase: 'server_ready', message: 'Container ready' });
             settle(resolve, { port: hostPort });
           })
@@ -875,14 +961,12 @@ class ContainerBackend extends EventEmitter {
               return;
             }
             stopWatching();
-            // Get the container's logs, stderr included (Shiny logs there),
-            // for the app log and the error screen's details.
-            let logs = '';
-            try {
-              const out = spawnSync(engine, ['logs', containerId], { encoding: 'utf8', env, timeout: 10000 });
-              logs = `${out.stdout || ''}${out.stderr || ''}`.trim();
-              if (logs) console.error(`Container logs:\n${logs}`);
-            } catch { /* ignore */ }
+            // The container's logs, stderr included (Shiny logs there), for
+            // the error screen's details. The engine keeps the whole log
+            // while the container is there; once --rm has removed it, only
+            // what was followed is left.
+            const logs = engineLog() || printedLog();
+            if (logs) console.error(`Container logs:\n${logs}`);
 
             // Remove only the container this start created. stop() would
             // remove whichever container is current and emit shutdown
@@ -974,6 +1058,16 @@ class ContainerBackend extends EventEmitter {
   }
 
   /**
+   * Stop following the log of the container that became ready, and
+   * watching for it to stop, as the app is about to stop it or start
+   * another.
+   */
+  endFollowing() {
+    if (this.following) this.following();
+    this.following = null;
+  }
+
+  /**
    * Stop and remove the container, superseding any start() still in
    * progress, and report each stage so the shutdown screen can show the
    * breakdown.
@@ -983,6 +1077,7 @@ class ContainerBackend extends EventEmitter {
   stop() {
     const token = ++this.startToken;
     this.servingContainerId = null;
+    this.endFollowing();
     if (this.containerId && this.containerEngine) {
       const id = this.containerId;
       const engine = this.containerEngine;

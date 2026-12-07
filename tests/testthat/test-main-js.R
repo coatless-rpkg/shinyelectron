@@ -217,6 +217,31 @@ test_that("a suite goes back to the launcher through one function", {
   }
 })
 
+test_that("the shell writes each line a backend prints into the app log", {
+  skip_on_cran()
+  for (multi in c(FALSE, TRUE)) {
+    main <- paste(readLines(render_main_js(default_config(), is_multi_app = multi)), collapse = "\n")
+    label <- paste("multi-app =", multi)
+    # The single app's backend, and each suite app's.
+    expect_match(main, "backend.on('output', logAppOutput);", fixed = TRUE, info = label)
+    expect_match(main, "currentBackend.on('output', logAppOutput);", fixed = TRUE, info = label)
+  }
+
+  skip_if_not(nzchar(Sys.which("node")), "Node.js not available")
+  fn <- regmatches(main, regexpr("(?s)function logAppOutput\\(line\\) \\{.*?\\n\\}", main, perl = TRUE))
+  expect_length(fn, 1)
+  script <- withr::local_tempfile(fileext = ".js")
+  writeLines(c(
+    "const logged = [];",
+    "function log(...args) { logged.push(args.join(' ')); }",
+    fn,
+    "logAppOutput('Execution halted');",
+    "console.log(JSON.stringify(logged));"
+  ), script)
+  res <- processx::run(Sys.which("node"), script)
+  expect_equal(jsonlite::fromJSON(res$stdout), "info [app] Execution halted")
+})
+
 test_that("Help offers Resource Usage right after View Logs in both templates", {
   skip_on_cran()
   for (template in c("default", "minimal")) for (multi in c(TRUE, FALSE)) {

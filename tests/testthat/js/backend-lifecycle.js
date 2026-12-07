@@ -690,6 +690,111 @@ test('container', 'Container: a start that fails on the image built before names
     /Packages that did not install: xml2/.test(res2.error.message), `message: ${res2.error.message}`);
 });
 
+test('container', 'Container: a timeout after the engine stopped watching shows what the container printed, not what the engine said', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  // The stop watch fails, and --rm removes the container once it exits, so
+  // only the followed log still holds what it printed.
+  const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, waitFails: true });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1500 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /within 1\.5 seconds/.test(res.error.message), `message: ${res.ok ? 'resolved' : res.error.message}`);
+  const last = events[events.length - 1];
+  assertEqual(last.phase, 'error', 'last status');
+  assert(last.detail && /^app line 1$/m.test(last.detail.stderr), `detail: ${JSON.stringify(last.detail)}`);
+  assert(!/No such container/.test(last.detail.stderr), `detail: ${JSON.stringify(last.detail)}`);
+});
+
+test('container', 'Container: a container that stops before its server is ready reports the last of its log', async () => {
+  const be = newBackend(Container);
+  // The log follower exits with the container, but its last line arrives
+  // only after the engine has reported the stop.
+  const app = makeApp({ mode: 'exit', code: 3, delay: 800, waitDelay: 200, lastChunk: 300 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  assert(/last container log line/.test(res.error.message), `the message holds the last line: ${res.error.message}`);
+});
+
+test('container', 'Container: a container removed before its host port is read still reports what it printed', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, portDelay: 1000 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
+    `message: ${res.ok ? 'resolved' : res.error.message}`);
+  assert(/^app line 1$/m.test(res.error.message), `the message holds its log: ${res.error.message}`);
+  assertEqual(events[events.length - 1].phase, 'error', 'last status');
+  assert(be.containerId === null, 'containerId cleared');
+});
+
+// The pids of the `docker logs -f` and `docker wait` the backend started for
+// a container.
+const watchersOf = (id) => ['followers.log', 'waiters.log']
+  .flatMap((file) => readLines(path.join(dockerState, file)))
+  .filter((line) => line.endsWith(` ${id}`))
+  .map((line) => Number(line.split(' ')[0]));
+
+test('container', 'Container: a crash after the server is ready is reported, and its last lines reach the app log', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const output = [];
+  be.on('output', (line) => output.push(line));
+  const app = makeApp({ mode: 'serve', crashAfter: 1500, code: 2 });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const id = be.containerId;
+  await waitFor(() => phases(events).includes('server_crashed'), 10000, 'the crash to be reported');
+  assert(output.includes('Error in server(): crashed after ready') && output.includes('Execution halted'),
+    `output: ${JSON.stringify(output)}`);
+  const crash = events[events.length - 1];
+  assertEqual(crash.phase, 'server_crashed', 'last status');
+  assert(/stopped unexpectedly \(exit code 2\)/.test(crash.message) && /Execution halted/.test(crash.message),
+    `message: ${crash.message}`);
+  assert(/Error in server\(\): crashed after ready/.test(crash.detail.stderr), `detail: ${JSON.stringify(crash.detail)}`);
+  assert(be.containerId === null && be.servingContainerId === null, 'the container is no longer current');
+  const watchers = watchersOf(id);
+  assertEqual(watchers.length, 2, 'watchers');
+  await waitFor(() => watchers.every((pid) => !isAlive(pid)), 5000, 'the watchers to end');
+  const mark = events.length;
+  await within(be.stop(), 10000, 'stop() to resolve');
+  assertEqual(phases(events.slice(mark)), ['app_exit'], 'statuses after stop()');
+});
+
+test('container', 'Container: stopping a ready container reports no crash and stops following it', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(res.ok, `start() failed: ${res.error && res.error.message}`);
+  const id = be.containerId;
+  const watchers = watchersOf(id);
+  assertEqual(watchers.length, 2, 'watchers');
+  assert(watchers.every(isAlive), 'the backend follows the ready container');
+  const output = [];
+  be.on('output', (line) => output.push(line));
+  const mark = events.length;
+  await within(be.stop(), 10000, 'stop() to resolve');
+  await waitFor(() => watchers.every((pid) => !isAlive(pid)), 5000, 'the watchers to end');
+  await delay(500);
+  assertEqual(phases(events.slice(mark)), ['stopping_server', 'cleanup', 'app_exit'], 'statuses after stop()');
+  assertEqual(output, [], 'output after stop()');
+});
+
 test('container', 'Container: an error screen shows the last lines of the log and of the build error, and Show details all of them', async () => {
   const be = newBackend(Container);
   const events = record(be);
@@ -772,14 +877,19 @@ test('container', 'Container: readUsage reads a ready container that stopped on 
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
-  // The app in the container dies, as in a crash. Nothing tells the backend,
-  // so it can only ask the engine.
+  // Before the backend hears that the container stopped, it can only ask
+  // the engine, which no longer has it once --rm has removed it.
+  const gone = { run: async () => { throw new Error(`Error response from daemon: No such container: ${id}`); } };
+  assertEqual(await be.readUsage(gone), null, 'reading a container the engine has removed');
+  // The app in the container dies, as in a crash. Once the backend has
+  // reported that, it no longer asks the engine.
+  const events = record(be);
   const pid = Number(runsOf(app)[0].split(' ')[0]);
   process.kill(pid, 'SIGKILL');
-  await waitFor(() => !isAlive(pid), 5000, 'the container to exit');
-  assertEqual(await be.readUsage(reader), null, 'reading');
-  assert(dockerCalls().includes(`stats --no-stream --format {{.CPUPerc}};{{.MemUsage}} ${id}`),
-    `docker calls: ${dockerCalls()}`);
+  await waitFor(() => phases(events).includes('server_crashed'), 5000, 'the stop to be reported');
+  const counted = countingReader();
+  assertEqual(await be.readUsage(counted), null, 'reading after the stop');
+  assertEqual(counted.calls, [], 'reader calls');
   await within(be.stop(), 10000, 'stop() to resolve');
 });
 

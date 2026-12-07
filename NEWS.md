@@ -98,6 +98,10 @@
 * Quitting a `container` app now removes its container. Before, quitting
   with Cmd+Q or from the menu left the stopped container behind.
 
+* What a `container` app's container prints now goes into the app log, while
+  the app starts and while it runs, and a container that stops on its own
+  after the app is ready is reported as a crash.
+
 * A `container` app's image now fails to build when a package does not
   install, naming the package, instead of the app failing to start from it.
 

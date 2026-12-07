@@ -8,6 +8,8 @@
 //   signal die by `signal` (default SIGKILL) after `delay` ms, never listening
 //   exit   exit with `code` (default 0) after `delay` ms, never listening
 // With say: <n>, it first prints n lines, "app line 1" and on, on stderr.
+// With crashAfter: <ms>, a serving app prints two lines of an R error on
+// stderr that long after it listens and exits with `code` (default 1).
 // With holdStdio: <ms>, it also starts a helper that keeps its stdout and
 // stderr open for that long. With termExitCode: <n>, it exits with status n
 // on SIGTERM, as a process killed by taskkill /f does on Windows. Every run
@@ -17,11 +19,17 @@
 // removes it, once its process has ended. What a container prints goes to
 // <id>.out there. `docker logs` prints a line on each stream and then what
 // the container printed, on stderr; with -f it follows the container until
-// its process ends. With lateLogs: <ms>, it ignores SIGTERM instead and prints one more line after
-// that long, like log output still in the pipe when the backend stops
+// its process ends and records its own pid in followers.log. With
+// lastChunk: <ms>, the follower exits as the container does, but leaves a
+// helper holding its output open that prints one more line after that long.
+// With lateLogs: <ms>, it ignores SIGTERM instead and prints one more line
+// after that long, like log output still in the pipe when the backend stops
 // following the logs. `docker wait` prints the container's exit code once
-// its process ends: the code it exited with, or 137 when it was killed. With
-// noPort: true, `docker port` fails for the container. `docker stats` prints
+// its process ends, `waitDelay` ms later: the code it exited with, or 137
+// when it was killed. It records its pid in waiters.log. With waitFails:
+// true, it fails at once. With noPort: true, `docker port` fails for the
+// container; with portDelay: <ms>, it looks for the container only after
+// that long. `docker stats` prints
 // the same numbers for every container it has, 12.50 % and 100 MiB, while
 // its process runs, then Docker's empty stats, `0.00%;0B / 0B`, until it is
 // removed. Every command fails for a container it does not have, saying so
@@ -113,6 +121,12 @@ function runApp(appDir, port) {
   });
   server.listen(port, '127.0.0.1', () => {
     process.stderr.write(`Listening on http://127.0.0.1:${port}\n`);
+    if (!mode.crashAfter) return;
+    setTimeout(() => {
+      process.stderr.write('Error in server(): crashed after ready\nExecution halted\n');
+      appendLine(path.join(appDir, 'fake-died.log'), String(Date.now()));
+      process.exit(mode.code || 1);
+    }, mode.crashAfter);
   });
 }
 
@@ -193,8 +207,12 @@ function fakeDocker() {
     case 'port': {
       const container = readContainer(args[1]);
       if (!container) noSuchContainer(args[1]);
-      if (readMode(container.appDir).noPort) process.exit(1);
-      process.stdout.write(`127.0.0.1:${container.port}\n`);
+      const mode = readMode(container.appDir);
+      if (mode.noPort) process.exit(1);
+      setTimeout(() => {
+        if (!readContainer(args[1])) noSuchContainer(args[1]);
+        process.stdout.write(`127.0.0.1:${container.port}\n`);
+      }, mode.portDelay || 0);
       return;
     }
     case 'inspect': {
@@ -212,12 +230,21 @@ function fakeDocker() {
       const id = args[args.length - 1];
       const container = readContainer(id);
       if (!container) noSuchContainer(id);
-      setInterval(() => {
+      appendLine(path.join(state, 'waiters.log'), `${process.pid} ${id}`);
+      const mode = readMode(container.appDir);
+      if (mode.waitFails) {
+        process.stderr.write('Error response from daemon: the wait was cut off\n');
+        process.exit(1);
+      }
+      const watch = setInterval(() => {
         if (isAlive(container.pid)) return;
-        let code = '137';
-        try { code = fs.readFileSync(exitFile(id), 'utf8').trim(); } catch { /* killed */ }
-        process.stdout.write(`${code}\n`);
-        process.exit(0);
+        clearInterval(watch);
+        setTimeout(() => {
+          let code = '137';
+          try { code = fs.readFileSync(exitFile(id), 'utf8').trim(); } catch { /* killed */ }
+          process.stdout.write(`${code}\n`);
+          process.exit(0);
+        }, mode.waitDelay || 0);
       }, 50);
       return;
     }
@@ -237,7 +264,9 @@ function fakeDocker() {
       let printedTo = printFrom(0);
       if (args[1] !== '-f') return;
       exitWithHarness();
-      const lateLogs = readMode(container.appDir).lateLogs;
+      appendLine(path.join(state, 'followers.log'), `${process.pid} ${id}`);
+      const mode = readMode(container.appDir);
+      const lateLogs = mode.lateLogs;
       if (lateLogs) {
         process.on('SIGTERM', () => {});
         setTimeout(() => {
@@ -248,7 +277,13 @@ function fakeDocker() {
       } else {
         setInterval(() => {
           printedTo = printFrom(printedTo);
-          if (!isAlive(container.pid)) process.exit(0);
+          if (isAlive(container.pid)) return;
+          if (mode.lastChunk) {
+            spawn(process.execPath, ['-e', `setTimeout(() => console.log('last container log line'), ${mode.lastChunk})`], {
+              stdio: 'inherit'
+            }).unref();
+          }
+          process.exit(0);
         }, 50);
       }
       return;
