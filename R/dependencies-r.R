@@ -184,7 +184,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     # have no use.
     if (!per_user && !is.null(map) && is.function(r_version)) r_version <- r_version()
     r_short <- if (!per_user && !is.null(map) && !is.null(r_version)) {
-      format(package_version(r_version)[, 1:2])
+      bioc_r_minor(r_version)
     }
     pick <- if (automatic) {
       # Nothing says that the app uses Bioconductor, so an R it has no release

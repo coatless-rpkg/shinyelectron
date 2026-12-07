@@ -28,26 +28,16 @@ bioc_version_map_safe <- function() {
 #' @param r_version R version, such as "4.6.2" or "4.6".
 #' @param map Release table from `bioc_version_map_safe()`.
 #' @return A list with `release` and `status`, or `NULL` when `map` is `NULL`.
-#'   Aborts with class `shinyelectron_bioc_bad_r_version` when `r_version` has
-#'   no minor number, and with class `shinyelectron_bioc_no_release` when the
-#'   table has no row for the R version; that condition holds the first line
-#'   of its message, without the full stop, in `headline`.
+#'   Aborts as [bioc_r_minor()] does when `r_version` has no minor number, and
+#'   with class `shinyelectron_bioc_no_release` when the table has no row for
+#'   the R version; that condition holds the first line of its message,
+#'   without the full stop, in `headline`.
 #' @keywords internal
 bioc_release_for_r <- function(r_version, map) {
-  version <- as.character(r_version)
-  if (length(version) != 1L || !grepl("^[0-9]+\\.[0-9]+(\\.|$)", version)) {
-    cli::cli_abort(
-      c(
-        "{.arg r_version} must be an R version with a minor number, such as {.val 4.6} or {.val 4.6.2}, not {.val {r_version}}.",
-        "i" = "Bioconductor releases go with the first two numbers of an R version."
-      ),
-      class = "shinyelectron_bioc_bad_r_version"
-    )
-  }
+  short <- bioc_r_minor(r_version)
   if (is.null(map)) {
     return(NULL)
   }
-  short <- paste(strsplit(version, ".", fixed = TRUE)[[1]][1:2], collapse = ".")
   rows <- map[map$r_version == short, , drop = FALSE]
   pick <- NULL
   for (status in c("release", "out-of-date", "devel")) {
@@ -72,6 +62,33 @@ bioc_release_for_r <- function(r_version, map) {
     )
   }
   list(release = pick$bioc_version, status = pick$bioc_status)
+}
+
+#' The first two numbers of an R version
+#'
+#' Bioconductor releases go with the first two numbers of an R version.
+#'
+#' @param r_version R version, such as "4.6.2" or "4.6", from
+#'   `dependencies.r.version` or the newest portable R.
+#' @return The version as "x.y". Aborts with classes
+#'   `shinyelectron_bioc_bad_r_version` and
+#'   `shinyelectron_dependency_unresolvable` when `r_version` has no minor
+#'   number, such as "4", since [export()] stops on it.
+#' @keywords internal
+bioc_r_minor <- function(r_version) {
+  version <- if (length(r_version) == 1L) {
+    package_version(as.character(r_version), strict = FALSE)
+  }
+  if (is.null(version) || is.na(version)) {
+    cli::cli_abort(
+      c(
+        "{.field dependencies.r.version} must be an R version with a minor number, such as {.val 4.6} or {.val 4.6.2}, not {.val {r_version}}.",
+        "i" = "Bioconductor releases go with the first two numbers of an R version."
+      ),
+      class = c("shinyelectron_bioc_bad_r_version", "shinyelectron_dependency_unresolvable")
+    )
+  }
+  format(version[, 1:2])
 }
 
 #' Find the R version of a Bioconductor release

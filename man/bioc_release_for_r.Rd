@@ -13,10 +13,10 @@ bioc_release_for_r(r_version, map)
 }
 \value{
 A list with \code{release} and \code{status}, or \code{NULL} when \code{map} is \code{NULL}.
-Aborts with class \code{shinyelectron_bioc_bad_r_version} when \code{r_version} has
-no minor number, and with class \code{shinyelectron_bioc_no_release} when the
-table has no row for the R version; that condition holds the first line
-of its message, without the full stop, in \code{headline}.
+Aborts as \code{\link[=bioc_r_minor]{bioc_r_minor()}} does when \code{r_version} has no minor number, and
+with class \code{shinyelectron_bioc_no_release} when the table has no row for
+the R version; that condition holds the first line of its message,
+without the full stop, in \code{headline}.
 }
 \description{
 Uses the release row for the R version, else the newest out-of-date row,

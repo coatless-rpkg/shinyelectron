@@ -377,10 +377,36 @@ test_that("the dependency errors export stops on share one class", {
     err <- tryCatch(cases[[name]](), error = identity)
     expect_true(inherits(err, "shinyelectron_dependency_unresolvable"), info = name)
   }
-  # export() does not stop on this one, so app_check() leaves it a warning.
+  # An R version without a minor number stops export() too.
   err <- expect_error(bioc_release_for_r("4", fake_map()),
                       class = "shinyelectron_bioc_bad_r_version")
-  expect_false(inherits(err, "shinyelectron_dependency_unresolvable"))
+  expect_true(inherits(err, "shinyelectron_dependency_unresolvable"))
+})
+
+test_that("app_check fails an app whose R version has no minor number, as export stops on it", {
+  skip_if_not_installed("renv")
+  local_no_electron_lookup()
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0")
+  )
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nlibrary(Biostrings)", file.path(appdir, "app.R"))
+  yaml::write_yaml(list(
+    build = list(runtime_strategy = "bundled"),
+    dependencies = list(r = list(repos = list(cran), version = "4"))
+  ), file.path(appdir, "_shinyelectron.yml"))
+
+  # export() resolves the dependencies so.
+  expect_error(
+    resolve_app_dependencies(appdir, "r-shiny", "bundled", read_config(appdir)),
+    class = "shinyelectron_bioc_bad_r_version"
+  )
+  res <- app_check(appdir, verbose = FALSE)
+  expect_false(res$pass)
+  expect_true(any(grepl("minor number", res$errors, fixed = TRUE)), info = paste(res$errors))
+  expect_false(any(grepl("minor number", res$warnings, fixed = TRUE)))
 })
 
 test_that("app_check records dependency warnings and still passes", {

@@ -271,6 +271,24 @@ test_that("an R without a Bioconductor release keeps the missing-package error",
   expect_match(conditionMessage(err), "R 4.8", fixed = TRUE)
 })
 
+test_that("an R version without a minor number stops with a plain message, also with a pin", {
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+
+  for (version in c("4", "R")) {
+    for (pin in list(NULL, "3.24")) {
+      err <- expect_error(
+        check_r_packages_on_repos(c("Biostrings", "shiny"), cran, "bundled",
+                                  r_version = version, bioconductor = pin),
+        class = "shinyelectron_bioc_bad_r_version"
+      )
+      expect_s3_class(err, "shinyelectron_dependency_unresolvable")
+      expect_match(conditionMessage(err), "dependencies.r.version", fixed = TRUE)
+      expect_match(conditionMessage(err), "minor number", fixed = TRUE)
+    }
+  }
+})
+
 test_that("a configured Bioconductor address on an R without a release stops", {
   cran <- local_cran_repo("shiny")
   local_fake_bioc()
