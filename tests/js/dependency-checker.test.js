@@ -1429,15 +1429,16 @@ test('installR installs without sharing the repository indexes when it cannot ma
   assert.ok(stub.calls.every((c) => !c.code.includes('repos_')), stub.calls[0].code);
 });
 
-test('installR leaves alone a lock another process took after this one lost it', async (t) => {
+test('installR leaves alone a lock another process took after this one lost it, and installs no more packages', async (t) => {
   const stub = stubInstalls(t);
   stub.pid = 424242;
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lost-'));
   t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
   const lock = installLockPath('Rscript', lib);
   const warn = t.mock.method(console, 'warn', () => {});
+  const progress = [];
 
-  const done = installR(['a', 'b'], repos, 'Rscript', lib, null, { touchMs: 20 });
+  const done = installR(['a', 'b', 'c'], repos, 'Rscript', lib, (pkg) => progress.push(pkg), { touchMs: 20 });
   await until(() => stub.calls.length === 1);
   // The computer slept past the time limit: another process removed the
   // lock as left over and took it.
@@ -1447,15 +1448,20 @@ test('installR leaves alone a lock another process took after this one lost it',
   fs.utimesSync(lock, then, then);
   await settle();
   await settle();
-  // This process neither touches it,
+  // This process does not touch it,
   assert.ok(Date.now() - fs.statSync(lock).mtimeMs > 60 * 1000);
-  // nor names its next R process in it,
+  // lets the package R is installing finish, and installs no more,
+  stub.auto = true;
   stub.calls[0].finish();
-  await until(() => stub.calls.length === 2);
-  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
-  // nor removes it when its install ends.
-  stub.calls[1].finish();
-  assert.deepStrictEqual(await done, { success: true });
+  const result = await done;
+  await settle();
+  assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a']);
+  assert.deepStrictEqual(progress, ['a']);
+  assert.deepStrictEqual(result, {
+    success: false,
+    error: `Another install took over the library ${path.resolve(lib)}, so this one stopped before installing b, c.`
+  });
+  // nor removes the lock when its install ends.
   assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
   // It says once that it lost the lock.
   const said = warn.mock.calls.map((c) => c.arguments.join(' '));
@@ -1504,26 +1510,32 @@ test('installR keeps its lock when the lock cannot be read for a moment', async 
 });
 
 test('installR counts its lock as lost when the lock is gone or cannot be parsed', async (t) => {
-  for (const [what, change] of [
-    ['gone', (lock) => fs.rmSync(lock)],
-    ['unparsable', (lock) => fs.writeFileSync(lock, '{"pid":')]
+  // In a library folder, and in R's default library, whose lock is in the
+  // user's shinyelectron folder.
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lostlock-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  for (const [what, change, libPath, library] of [
+    ['gone', (lock) => fs.rmSync(lock), lib, `the library ${path.resolve(lib)}`],
+    ['unparsable', (lock) => fs.writeFileSync(lock, '{"pid":'), null, "R's default library"]
   ]) {
     const stub = stubInstalls(t);
     stub.pid = 424242;
-    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lostlock-'));
-    t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
-    const lock = installLockPath('Rscript', lib);
+    const lock = installLockPath('Rscript', libPath);
     const warn = t.mock.method(console, 'warn', () => {});
 
-    const done = installR(['a', 'b'], repos, 'Rscript', lib, null, { touchMs: 20 });
+    const done = installR(['a', 'b'], repos, 'Rscript', libPath, null, { touchMs: 20 });
     await until(() => stub.calls.length === 1);
     change(lock);
     const before = fs.existsSync(lock) ? fs.readFileSync(lock, 'utf8') : null;
     await until(() => warn.mock.calls.some((c) => /Lost the install lock/.test(c.arguments.join(' '))));
+    stub.auto = true;
     stub.calls[0].finish();
-    await until(() => stub.calls.length === 2);
-    stub.calls[1].finish();
-    assert.deepStrictEqual(await done, { success: true }, what);
+    assert.deepStrictEqual(await done, {
+      success: false,
+      error: `Another install took over ${library}, so this one stopped before installing b.`
+    }, what);
+    await settle();
+    assert.strictEqual(stub.calls.length, 1, what);
     // It leaves the lock as it found it.
     assert.strictEqual(fs.existsSync(lock) ? fs.readFileSync(lock, 'utf8') : null, before, what);
     warn.mock.restore();

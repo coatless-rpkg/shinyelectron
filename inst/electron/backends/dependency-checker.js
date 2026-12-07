@@ -604,7 +604,8 @@ async function waitForInstall(rscript, libPath, { isCancelled = () => false, onW
  * quits during an install, R finishes the package it is installing, so the
  * lock stays until that R process has ended. An install that is stopped ends
  * after the package being installed, since R stopped in the middle leaves a
- * lock folder behind.
+ * lock folder behind. So does one that finds another install has taken its
+ * lock, as after the computer slept for longer than an install may take.
  * @param {string[]} packages - Packages to install.
  * @param {string[]} repos - CRAN-like repository URLs.
  * @param {string} rscript - Path to Rscript.
@@ -654,7 +655,8 @@ async function installLocked(packages, repos, rscript, libPath, onProgress,
   }
   // A process that was stopped for longer than the time limit, as by a
   // computer that slept, can find that another process took its lock as left
-  // over. From then on it leaves that lock alone.
+  // over. From then on it leaves that lock alone, and installs no more
+  // packages once the one R is installing ends.
   let lost = false;
   const stillOurs = () => {
     if (!lost && !ownsLock(lockPath)) {
@@ -699,6 +701,7 @@ async function installLocked(packages, repos, rscript, libPath, onProgress,
     const total = packages.length;
     for (let i = 0; i < total; i++) {
       if (isCancelled()) return STOPPED;
+      if (!stillOurs()) return { success: false, error: takenOver(libPath, packages.slice(i)) };
       const pkg = packages[i];
       if (onProgress) onProgress(pkg, i, total);
       const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing: i > 0 });
@@ -719,6 +722,13 @@ async function installLocked(packages, repos, rscript, libPath, onProgress,
       }
     }
   }
+}
+
+// The error for an install that stopped before installing `rest` because
+// another install took its library's lock.
+function takenOver(libPath, rest) {
+  const library = libPath ? `the library ${path.resolve(libPath)}` : "R's default library";
+  return `Another install took over ${library}, so this one stopped before installing ${rest.join(', ')}.`;
 }
 
 // The error for an install that could not use its library folder, or the
