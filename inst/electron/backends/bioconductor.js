@@ -68,6 +68,23 @@ function biocRepoRelease(url) {
   return m ? m[2] : null;
 }
 
+// The release in a list of repository addresses: that of the first
+// bioconductor.org address, or null when there is none.
+function reposBiocRelease(repos) {
+  return repos.map(biocRepoRelease).find(Boolean) || null;
+}
+
+// The packages to install: the missing ones, with BiocVersion first when
+// they come from a Bioconductor `release` that the library's BiocVersion
+// (`installed`, null for none) is not from, and it is not among them yet.
+// BiocVersion records the release in the library, so one library does not
+// mix releases.
+function withBiocVersion(missing, release, installed) {
+  return release && installed !== release && !missing.includes('BiocVersion')
+    ? ['BiocVersion', ...missing]
+    : missing;
+}
+
 function biocRepoUrls(release) {
   const base = `https://bioconductor.org/packages/${release}`;
   return [`${base}/bioc`, `${base}/data/annotation`, `${base}/data/experiment`];
@@ -85,6 +102,6 @@ async function fetchBiocTable(fallback, { timeoutMs = 10000 } = {}) {
 }
 
 module.exports = {
-  parseBiocConfig, pickBiocRelease, biocRepoUrls, biocRepoRelease, fetchBiocTable,
-  noBiocReleaseMessage
+  parseBiocConfig, pickBiocRelease, biocRepoUrls, biocRepoRelease, reposBiocRelease,
+  withBiocVersion, fetchBiocTable, noBiocReleaseMessage
 };

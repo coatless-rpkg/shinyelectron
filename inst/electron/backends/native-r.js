@@ -284,7 +284,7 @@ class NativeRBackend extends EventEmitter {
     const checker = require('./dependency-checker');
     const bioc = require('./bioconductor');
     const perUser = Boolean(manifest.bioconductor?.per_user);
-    const fromAddresses = checker.asList(manifest.repos).map(bioc.biocRepoRelease).find(Boolean) || null;
+    const fromAddresses = bioc.reposBiocRelease(checker.asList(manifest.repos));
     if ((!perUser && !fromAddresses) || missing.includes('BiocVersion')) {
       return { listed: missing, maybe: [] };
     }
@@ -298,9 +298,7 @@ class NativeRBackend extends EventEmitter {
       if (!picked) return { listed: missing, maybe: ['BiocVersion'] };
       release = picked.release;
     }
-    return installed === release
-      ? { listed: missing, maybe: [] }
-      : { listed: ['BiocVersion', ...missing], maybe: [] };
+    return { listed: bioc.withBiocVersion(missing, release, installed), maybe: [] };
   }
 
   /**
@@ -392,7 +390,7 @@ class NativeRBackend extends EventEmitter {
     // this R's version, and another R may need another release. So it shows
     // no picker and does not use an R picked before.
     const keepsDownloadedR = config?.runtime_strategy === 'auto-download' &&
-      checker.asList(manifest?.repos).some((url) => bioc.biocRepoRelease(url));
+      bioc.reposBiocRelease(checker.asList(manifest?.repos)) !== null;
 
     if (keepsDownloadedR) {
       if (promptVersion || pickerPrefs?.runtime_path) {
@@ -468,7 +466,7 @@ class NativeRBackend extends EventEmitter {
 
       const appSlug = config?.app_slug || 'default';
       const prefs = checker.readPreferences(appSlug);
-      let libPath = checker.resolveLibPath(appSlug, config, prefs);
+      const libPath = checker.resolveLibPath(appSlug, config, prefs);
 
       // Another install may be running into this library: an earlier start's,
       // as when the user went back to the launcher during an install and
@@ -518,14 +516,11 @@ class NativeRBackend extends EventEmitter {
           from = [...repos, ...bioc.biocRepoUrls(release)];
         } else {
           // The release the build chose, in the dependency file's addresses.
-          release = repos.map(bioc.biocRepoRelease).find(Boolean) || null;
+          release = bioc.reposBiocRelease(repos);
           if (release) installed = this.readBiocVersion(rscript, lib);
         }
 
-        const packages = release && installed !== release && !missing.includes('BiocVersion')
-          ? ['BiocVersion', ...missing]
-          : missing;
-        return { repos: from, packages };
+        return { repos: from, packages: bioc.withBiocVersion(missing, release, installed) };
       };
 
       // A stopped start installs no more packages and reports nothing more.
@@ -533,6 +528,30 @@ class NativeRBackend extends EventEmitter {
       const reportProgress = (pkg, idx, total) => {
         if (superseded()) return;
         this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
+      };
+
+      // Install the missing packages into `lib`, reporting a failure as
+      // install_error. Throws START_SUPERSEDED once the start is superseded.
+      const installMissing = async (lib) => {
+        let plan;
+        try {
+          plan = await installPlan(lib);
+        } catch (err) {
+          throwIfSuperseded();
+          this.emit('status', { phase: 'install_error', message: err.message });
+          throw err;
+        }
+        throwIfSuperseded();
+
+        const result = await checker.installR(
+          plan.packages, plan.repos, rscript, lib, reportProgress, installOptions
+        );
+        throwIfSuperseded();
+
+        if (!result.success) {
+          this.emit('status', { phase: 'install_error', message: result.error });
+          throw new Error(result.error);
+        }
       };
 
       if (missing.length > 0) {
@@ -559,31 +578,14 @@ class NativeRBackend extends EventEmitter {
                 : data.libPath === 'system' ? null : data.libPath;
 
               checker.savePreferences(appSlug, { lib_path: data.libPath });
-              libPath = chosenPath;
 
               // stop() has already ended the wait of a superseded start, so
-              // from then on this handler only returns.
-              let plan;
+              // from then on this handler does nothing more.
               try {
-                plan = await installPlan(chosenPath);
-              } catch (err) {
-                if (superseded()) return;
-                this.emit('status', { phase: 'install_error', message: err.message });
-                rejectInstall(err);
-                return;
-              }
-              if (superseded()) return;
-
-              const result = await checker.installR(
-                plan.packages, plan.repos, rscript, chosenPath, reportProgress, installOptions
-              );
-              if (superseded()) return;
-
-              if (!result.success) {
-                this.emit('status', { phase: 'install_error', message: result.error });
-                rejectInstall(new Error(result.error));
-              } else {
+                await installMissing(chosenPath);
                 resolveInstall();
+              } catch (err) {
+                if (!superseded()) rejectInstall(err);
               }
             });
 
@@ -596,25 +598,7 @@ class NativeRBackend extends EventEmitter {
             this.emit('status', { phase: 'checking_packages', message: `System libraries may be needed: ${systemDeps.join(', ')}` });
           }
 
-          let plan;
-          try {
-            plan = await installPlan(libPath);
-          } catch (err) {
-            throwIfSuperseded();
-            this.emit('status', { phase: 'install_error', message: err.message });
-            throw err;
-          }
-          throwIfSuperseded();
-
-          const result = await checker.installR(
-            plan.packages, plan.repos, rscript, libPath, reportProgress, installOptions
-          );
-          throwIfSuperseded();
-
-          if (!result.success) {
-            this.emit('status', { phase: 'install_error', message: result.error });
-            throw new Error(result.error);
-          }
+          await installMissing(libPath);
         }
       }
     }
