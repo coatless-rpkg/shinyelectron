@@ -805,7 +805,9 @@ function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
 
 // A time limit in words: whole minutes in minutes.
 function limitInWords(ms) {
-  return ms % 60000 === 0 ? `${ms / 60000} minutes` : formatSeconds(ms);
+  if (ms % 60000 !== 0) return formatSeconds(ms);
+  const minutes = ms / 60000;
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }
 
 // The error for a package R did not install, with R's last lines;

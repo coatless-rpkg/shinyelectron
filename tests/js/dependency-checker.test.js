@@ -897,22 +897,26 @@ test('waitForInstall waits for the install running into a library', async (t) =>
 });
 
 test('installR says when a package did not finish installing within 30 minutes', async (t) => {
-  const stub = stubInstalls(t);
-  // The time limit's timer only; the waits below take turns of the event loop.
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const done = installR(['DESeq2', 'airway'], repos, 'Rscript', null, null);
-  for (let i = 0; i < 200 && stub.calls.length === 0; i++) await new Promise(setImmediate);
-  assert.strictEqual(stub.calls.length, 1);
+  // The 30 minutes by default, and a limit of one minute, said in the singular.
+  for (const [timeoutMs, words] of [[undefined, '30 minutes'], [60 * 1000, '1 minute']]) {
+    const stub = stubInstalls(t);
+    // The time limit's timer only; the waits below take turns of the event loop.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const done = installR(['DESeq2', 'airway'], repos, 'Rscript', null, null, { timeoutMs });
+    for (let i = 0; i < 200 && stub.calls.length === 0; i++) await new Promise(setImmediate);
+    assert.strictEqual(stub.calls.length, 1);
 
-  // At 30 minutes R is stopped, and then ends with an error.
-  t.mock.timers.tick(30 * 60 * 1000);
-  const err = Object.assign(new Error('Command failed'), { killed: false, signal: 'SIGTERM', code: null });
-  stub.calls[0].finish(err);
-  const result = await done;
+    // At the limit R is stopped, and then ends with an error.
+    t.mock.timers.tick(timeoutMs ?? 30 * 60 * 1000);
+    const err = Object.assign(new Error('Command failed'), { killed: false, signal: 'SIGTERM', code: null });
+    stub.calls[0].finish(err);
+    const result = await done;
 
-  assert.strictEqual(result.success, false);
-  assert.match(result.error, /^The install of DESeq2 did not finish within 30 minutes\./);
-  assert.strictEqual(stub.calls.length, 1);
+    assert.strictEqual(result.success, false);
+    assert.ok(result.error.startsWith(`The install of DESeq2 did not finish within ${words}.`), result.error);
+    assert.strictEqual(stub.calls.length, 1);
+    t.mock.reset();
+  }
 });
 
 // Whether a process is still there.
