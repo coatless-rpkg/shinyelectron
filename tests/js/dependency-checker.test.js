@@ -474,7 +474,9 @@ test('rInstallCode leaves a package with compiled code and no ready-made build t
 // package pureP, without compiled code, has a ready-made build of 1.0 and a
 // source of 1.1, for this R. It stops with status 3 in an R that installs
 // only from source, and with status 4 when it cannot make the ready-made
-// build, as on Windows without a zip program.
+// build, as on Windows without a zip program. It runs from a file: on
+// Windows, Rscript passes its arguments on through cmd.exe, which ends the
+// code of -e at its first line break.
 const NEWER_SOURCE_REPO = String.raw`
 dir <- commandArgs(TRUE)[1]
 if (.Platform$pkgType == "source") quit(status = 3)
@@ -512,7 +514,9 @@ if (!isTRUE(made)) quit(status = 4)
 
 test('rInstallCode installs the newer source of a package without compiled code in a real R', needsR, (t) => {
   withTempDir((dir) => {
-    const made = spawnSync('Rscript', ['-e', NEWER_SOURCE_REPO, dir], { encoding: 'utf8' });
+    const maker = path.join(dir, 'make-repo.R');
+    fs.writeFileSync(maker, NEWER_SOURCE_REPO);
+    const made = spawnSync('Rscript', [maker, dir], { encoding: 'utf8' });
     if (made.status === 3) return t.skip('this R installs only from source');
     if (made.status === 4) return t.skip('cannot make a ready-made build here');
     assert.strictEqual(made.status, 0, `${made.stderr}${made.stdout}`);
@@ -622,15 +626,23 @@ test('rInstallCode records the id of the R process in the file it is given', nee
 test('rInstallCode keeps backslashes and quotes in repository addresses intact', needsR, () => {
   const addresses = ['file:///C:\\repo\\', 'https://example.org/a"b', 'https://x.example/"); system("echo pwned'];
   const lib = 'C:\\Users\\me\\R lib\\';
-  const code = rInstallCode('airway', addresses, lib);
-  const read = execFileSync('Rscript', ['-e', [
-    'exprs <- parse(text = commandArgs(TRUE)[1])',
-    'calls <- unlist(lapply(exprs, function(e) all.names(e)))',
-    'if ("system" %in% calls) stop("the code calls system()")',
-    'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("r"))) writeLines(eval(e[[3]]))',
-    'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("libs"))) writeLines(eval(e[[3]][[2]]))'
-  ].join('\n'), code], { encoding: 'utf8' });
-  assert.deepStrictEqual(read.split(/\r?\n/).filter(Boolean), [...addresses, lib]);
+  withTempDir((dir) => {
+    // Both go to R as files: on Windows, Rscript passes its arguments on
+    // through cmd.exe, which ends code at a line break and reads quotes.
+    const code = path.join(dir, 'install-code.R');
+    fs.writeFileSync(code, rInstallCode('airway', addresses, lib));
+    const reader = path.join(dir, 'read-code.R');
+    fs.writeFileSync(reader, [
+      'exprs <- parse(file = commandArgs(TRUE)[1])',
+      'calls <- unlist(lapply(exprs, function(e) all.names(e)))',
+      'if ("system" %in% calls) stop("the code calls system()")',
+      'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("r"))) writeLines(eval(e[[3]]))',
+      'for (e in exprs) if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("libs"))) writeLines(eval(e[[3]][[2]]))',
+      ''
+    ].join('\n'));
+    const read = execFileSync('Rscript', [reader, code], { encoding: 'utf8' });
+    assert.deepStrictEqual(read.split(/\r?\n/).filter(Boolean), [...addresses, lib]);
+  });
 });
 
 test('rInstallCode writes R code that parses', needsR, () => {
