@@ -853,19 +853,19 @@ install_local_r_package <- function(rscript, pkg, source, lib,
   } else {
     ""
   }
-  r_code <- sprintf(
-    paste0(
-      ".libPaths(c(%s, .libPaths())); ",
-      "install.packages(%s, lib = %s, repos = NULL, type = 'source', ",
-      "dependencies = FALSE%s)"
-    ),
-    r_lit(lib), r_lit(source), r_lit(lib), install_opts
+  # The paths reach R as arguments, as given: R's front end on macOS and
+  # Linux turns each pair of backslashes in -e code into one.
+  r_code <- paste0(
+    "args <- commandArgs(TRUE); ",
+    ".libPaths(c(args[[2]], .libPaths())); ",
+    "install.packages(args[[1]], lib = args[[2]], repos = NULL, type = 'source', ",
+    "dependencies = FALSE", install_opts, ")"
   )
 
   if (verbose) cli::cli_alert_info("Installing {.pkg {pkg}} from source...")
   # Same Rscript and startup flags as the repository install.
   result <- processx::run(
-    rscript, c("-e", r_code),
+    rscript, c("-e", r_code, source, lib),
     env = env, error_on_status = FALSE, echo = verbose,
     stderr_to_stdout = TRUE, timeout = timeout, cleanup_tree = TRUE
   )
@@ -912,15 +912,16 @@ install_local_r_package <- function(rscript, pkg, source, lib,
 # printed (and flushed) after loading, not the exit status, so a crash while
 # the process exits does not count as a failure.
 check_local_r_package_loads <- function(rscript, pkg, lib, env, timeout = 300) {
+  # The library reaches R as an argument, as in install_local_r_package().
   r_code <- sprintf(
     paste0(
-      "invisible(loadNamespace(%s, lib.loc = %s)); ",
+      "invisible(loadNamespace(%s, lib.loc = commandArgs(TRUE)[[1]])); ",
       "cat('\\n<<SE_LOAD_OK>>\\n'); flush(stdout())"
     ),
-    r_lit(pkg), r_lit(lib)
+    r_lit(pkg)
   )
   result <- processx::run(
-    rscript, c("-e", r_code),
+    rscript, c("-e", r_code, lib),
     env = env, error_on_status = FALSE, timeout = timeout, cleanup_tree = TRUE
   )
   stdout <- result$stdout %||% ""

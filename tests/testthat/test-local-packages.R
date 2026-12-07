@@ -690,6 +690,24 @@ test_that("install_local_r_packages installs local packages in dependency order"
   expect_equal(list.files(src, recursive = TRUE, all.files = TRUE), before)
 })
 
+test_that("local installs and load checks reach paths that hold a backslash", {
+  # R's front end on macOS and Linux turns each pair of backslashes in code
+  # given with -e into one. Windows paths hold none, since they use "/".
+  skip_on_os("windows")
+  skip_on_cran()
+  rscript <- local_test_rscript()
+  base <- file.path(withr::local_tempdir(), "back\\slash")
+  lib <- file.path(base, "lib")
+  dir.create(lib, recursive = TRUE)
+  write_local_pkg(base, "slashPkg", namespace = "export(f)", r_code = "f <- function() 1")
+  tarball <- tar_local_pkg(base, "slashPkg", "slashPkg_0.0.1.tar.gz")
+
+  install_local_r_package(rscript, "slashPkg", tarball, lib, verbose = FALSE)
+
+  expect_true(file.exists(file.path(lib, "slashPkg", "DESCRIPTION")))
+  expect_true(check_local_r_package_loads(rscript, "slashPkg", lib, local_r_env(lib))$ok)
+})
+
 # Install a local package whose help page has a build-stage Sexpr, which makes
 # R CMD build install it, so its local dependency must already be installed.
 expect_build_time_dependency_install <- function(rscript) {
