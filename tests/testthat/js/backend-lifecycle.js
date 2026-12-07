@@ -668,7 +668,7 @@ test('container', 'Container: a start that fails on the image built before names
   // The rebuild for this version failed, so the image built before is used.
   be.ensureImage = async () => ({
     reason: 'This version of the app could not build its container image, so the image built before was used.',
-    error: 'Failed to build container image.\n\nPackages that did not install: xml2'
+    error: 'The container image could not be built.\n\nPackages that did not install: xml2'
   });
   const app = makeApp({ mode: 'hang' });
   const res = await within(
@@ -806,7 +806,7 @@ test('container', 'Container: an error screen shows the last lines of the log an
   const buildLines = Array.from({ length: 60 }, (_, i) => `build line ${i + 1}`).join('\n');
   be.ensureImage = async () => ({
     reason: 'This version of the app could not build its container image, so the image built before was used.',
-    error: `Failed to build container image.\n\n${buildLines}`
+    error: `The container image could not be built.\n\n${buildLines}`
   });
   const app = makeApp({ mode: 'exit', code: 1, delay: 500, say: 40 });
   const res = await within(
@@ -825,6 +825,29 @@ test('container', 'Container: an error screen shows the last lines of the log an
   const detail = events[events.length - 1].detail;
   assert(/^app line 1$/m.test(detail.stderr) && /^build line 1$/m.test(detail.stderr),
     `Show details holds all of both: ${JSON.stringify(detail)}`);
+});
+
+test('container', 'Container: a start whose image cannot be built ends on the error screen, with the last lines of the error', async () => {
+  const be = newBackend(Container);
+  const events = record(be);
+  const lines = Array.from({ length: 40 }, (_, i) => `build line ${i + 1}`).join('\n');
+  be.ensureImage = async () => {
+    throw new Error(`The container image could not be built.\n\nImage: shinyelectron/lifecycle-test:latest\n${lines}`);
+  };
+  const app = makeApp({ mode: 'serve' });
+  const res = await within(
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
+    20000, 'start()'
+  );
+  assert(!res.ok && /^The container image could not be built\./.test(res.error.message),
+    `start() result: ${res.ok ? 'resolved' : res.error.message}`);
+  const last = events[events.length - 1];
+  assertEqual(last.phase, 'error', 'last status');
+  assert(/^The container image could not be built\.\n/.test(last.message) && /^build line 40$/m.test(last.message) &&
+    /^build line 26$/m.test(last.message) && !/^build line 25$/m.test(last.message),
+    `the message names the step, then the last 15 lines: ${last.message}`);
+  assert(/^build line 1$/m.test(last.detail.stderr), `Show details holds all of it: ${JSON.stringify(last.detail)}`);
+  assert(!dockerCalls().some((c) => c.startsWith('run ') && c.includes(app)), 'no container was created');
 });
 
 test('container', 'Container: a container stopped without being removed, as when the app quits, removes itself', async () => {

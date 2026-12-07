@@ -101,11 +101,18 @@ function fakeEngine(t) {
       fs.writeFileSync(path.join(state, 'build-fails'), JSON.stringify({ stdout, stderr })),
     // An image of this name, with this label, as if built or pulled before.
     hasImage: (label) => fs.writeFileSync(path.join(state, 'image'), label),
-    failLabelReads: () => fs.writeFileSync(path.join(state, 'label-fails'), '')
+    failLabelReads: () => fs.writeFileSync(path.join(state, 'label-fails'), ''),
+    failPulls: () => fs.writeFileSync(path.join(state, 'pull-fails'), '')
   };
 }
 
 const IMAGE = 'shinyelectron/seq-tool:4.6.2';
+
+// Rejects with an error whose message, not its "Error: " string, matches.
+const rejectsWith = (promise, pattern) => assert.rejects(promise, (err) => {
+  assert.match(err.message, pattern);
+  return true;
+});
 
 test('ensureImage reuses an image built from the same files and rebuilds it when the Dockerfile changes', async (t) => {
   const { app, dockerfiles, dockerfile, calls, builds } = fakeEngine(t);
@@ -164,14 +171,34 @@ test('ensureImage uses the existing image when a rebuild fails, with a warning n
   assert.match(warning, /shinyelectron\/seq-tool:4\.6\.2/);
   assert.match(warning, /toomanyrequests: pull rate limit/);
   assert.match(note.reason, /could not build its container image, so the image built before was used/);
-  assert.match(note.error, /^Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
+  assert.match(note.error, /^The container image could not be built\.\n[\s\S]*toomanyrequests: pull rate limit/);
 });
 
 test('ensureImage fails when the first build fails', async (t) => {
   const { app, failBuilds } = fakeEngine(t);
   failBuilds({ stderr: 'toomanyrequests: pull rate limit\n' });
-  await assert.rejects(app.ensureImage(IMAGE, {}),
-    /Failed to build container image[\s\S]*toomanyrequests: pull rate limit/);
+  await rejectsWith(app.ensureImage(IMAGE, {}),
+    /^The container image could not be built\.\n[\s\S]*toomanyrequests: pull rate limit/);
+});
+
+test('ensureImage says first, in plain words, why there is no image', async (t) => {
+  const { app, dockerfile, entrypoint, failPulls } = fakeEngine(t);
+  failPulls();
+  await rejectsWith(app.ensureImage('me/img:1', { container_image: 'me/img' }),
+    /^The container image could not be pulled\.\n[\s\S]*Image: me\/img:1/);
+  await rejectsWith(app.ensureImage('me/img:1', { container_image: 'me/img', pull_on_start: false }),
+    /^The container image could not be pulled\.\n/);
+
+  if (process.platform !== 'win32') {
+    fs.chmodSync(entrypoint, 0o000);
+    await rejectsWith(app.ensureImage(IMAGE, {}),
+      /^The files the container image is built from could not be read\.\n[\s\S]*entrypoint\.sh/);
+    fs.chmodSync(entrypoint, 0o644);
+  }
+
+  fs.rmSync(dockerfile);
+  await rejectsWith(app.ensureImage(IMAGE, {}),
+    /^The container image could not be found, and the app has no Dockerfile to build it from\.\n/);
 });
 
 test('a failed build names the last lines of its output and of its error output', async (t) => {

@@ -104,6 +104,10 @@
 * A `container` app's container that stops on its own after the app is ready
   is now reported as a crash.
 
+* A `container` app whose image cannot be built, pulled or found now shows the
+  error screen, starting with what went wrong, instead of staying on the
+  progress screen.
+
 * A `container` app's image now fails to build when a package does not
   install, naming the package, instead of the app failing to start from it.
 

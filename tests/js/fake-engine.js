@@ -14,6 +14,7 @@
 //                what the build prints
 //   label-fails  while there, reading the label fails as when the engine
 //                does not answer, while `image inspect` alone still works
+//   pull-fails   while there, a pull fails as when the registry refuses it
 'use strict';
 
 const fs = require('fs');
@@ -57,7 +58,12 @@ if (state) {
       }
       break;
     case 'pull':
-      fs.writeFileSync(file('image'), '<no value>');
+      if (fs.existsSync(file('pull-fails'))) {
+        say(2, `Error response from daemon: pull access denied for ${args[args.length - 1]}\n`);
+        status = 1;
+      } else {
+        fs.writeFileSync(file('image'), '<no value>');
+      }
       break;
     default:
       // No buildx, and nothing else.

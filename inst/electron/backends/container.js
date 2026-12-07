@@ -100,6 +100,15 @@ function saysNotFound(text) {
  * @param {number} [count] - How many lines.
  * @returns {string} The lines, joined.
  */
+// The error screen's message for an error whose first line says in plain
+// words what went wrong: that line, then the last lines of the rest. Show
+// details holds all of it.
+function screenMessage(text) {
+  const [first, ...rest] = String(text || '').split(/\r?\n/);
+  const tail = lastLines(rest.join('\n'), SCREEN_LINES);
+  return tail ? `${first}\n\n${tail}` : first;
+}
+
 function lastLines(text, count = TAIL_LINES) {
   return String(text || '').split(/\r?\n/).filter((line) => line.trim()).slice(-count).join('\n');
 }
@@ -334,6 +343,9 @@ class ContainerBackend extends EventEmitter {
    * @param {object} config - Backend configuration.
    * @param {function} [isSuperseded] - Returns true once the start that needs
    *   the image has been superseded; build output is then no longer reported.
+   * Rejects with an error whose first line says in plain words what could
+   * not be done: the image could not be built, pulled or found, or the files
+   * it is built from could not be read.
    * @returns {Promise<?{reason: string, error: string}>} When the image
    *   used may be out of date, as when its rebuild failed, why that is and
    *   the error that caused it, so that a start that then fails can say so;
@@ -363,7 +375,7 @@ class ContainerBackend extends EventEmitter {
           return null;
         }
         throw new Error(
-          `Failed to pull container image.\n\nImage: ${image}\n` +
+          `The container image could not be pulled.\n\nImage: ${image}\n` +
           `Platform: ${arch}\nError: ${err.message}`
         );
       }
@@ -382,7 +394,11 @@ class ContainerBackend extends EventEmitter {
     let builtFrom = null;
 
     if (buildsOwnImage) {
-      hash = dockerfilesHash(dockerfileDir);
+      try {
+        hash = dockerfilesHash(dockerfileDir);
+      } catch (err) {
+        throw new Error(`The files the container image is built from could not be read.\n\n${err.message}`);
+      }
       try {
         builtFrom = this.imageDockerfileHash(image, env);
       } catch (err) {
@@ -463,7 +479,7 @@ class ContainerBackend extends EventEmitter {
             const output = lastLines(printed.stdout);
             const errors = lastLines(printed.stderr);
             reject(new Error(
-              `Failed to build container image.\n\n` +
+              `The container image could not be built.\n\n` +
               `Image: ${image}\n` +
               (output ? `\nLast lines of the build's output:\n${output}\n` : '') +
               (errors ? `\nLast lines of the build's error output:\n${errors}\n` : '') +
@@ -472,7 +488,7 @@ class ContainerBackend extends EventEmitter {
           }
         });
         buildProc.on('error', (err) => {
-          reject(new Error(`Failed to run docker build: ${err.message}`));
+          reject(new Error(`The container image could not be built.\n\nCould not run ${this.containerEngine} build: ${err.message}`));
         });
       });
       try {
@@ -504,7 +520,7 @@ class ContainerBackend extends EventEmitter {
         );
       } catch (err) {
         throw new Error(
-          `Failed to pull container image.\n\n` +
+          `The container image could not be pulled.\n\n` +
           `Image: ${image}\n` +
           `Platform: ${arch}\n` +
           `Error: ${err.message}`
@@ -512,7 +528,8 @@ class ContainerBackend extends EventEmitter {
       }
     } else {
       throw new Error(
-        `Container image ${image} not found locally and no Dockerfile available.\n\n` +
+        `The container image could not be found, and the app has no Dockerfile to build it from.\n\n` +
+        `Image: ${image}\n\n` +
         `Either:\n` +
         `- Set container.image in _shinyelectron.yml to a registry image\n` +
         `- Rebuild the app with the container strategy to embed the Dockerfile`
@@ -597,6 +614,9 @@ class ContainerBackend extends EventEmitter {
       staleImage = await this.ensureImage(image, config, superseded);
     } catch (err) {
       throwIfSuperseded();
+      // Show the error screen, with Retry and Quit, rather than leave the
+      // progress screen on the last build line.
+      this.emit('status', { phase: 'error', message: screenMessage(err.message), detail: { stderr: err.message } });
       throw err;
     }
     throwIfSuperseded();
