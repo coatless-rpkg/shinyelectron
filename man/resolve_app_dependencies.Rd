@@ -4,7 +4,13 @@
 \alias{resolve_app_dependencies}
 \title{Resolve application dependencies}
 \usage{
-resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
+resolve_app_dependencies(
+  appdir,
+  app_type,
+  runtime_strategy,
+  config,
+  platform = NULL
+)
 }
 \arguments{
 \item{appdir}{Character string. Path to the app directory.}
@@ -15,6 +21,10 @@ resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
 Returns NULL when \code{"shinylive"}, since shinylive manages its own deps.}
 
 \item{config}{List. The effective configuration.}
+
+\item{platform}{Character or \code{NULL}. The first target platform, whose
+newest portable R the app uses when \code{dependencies.r.version} sets none.
+\code{NULL} for the build machine.}
 }
 \value{
 List with \code{packages}, \code{language}, \code{repos} and \code{bioconductor} (the

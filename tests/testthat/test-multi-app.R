@@ -874,7 +874,7 @@ test_that("export_multi_app does not include container-app packages in bundled e
 
   local_mocked_bindings(
     # Controlled dependency resolution: bundled app gets pkgA, container gets pkgB.
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       if (identical(runtime_strategy, "bundled")) {
         list(language = "r", packages = c("pkgA"), repos = list())
       } else {
@@ -1014,7 +1014,7 @@ test_that("a suite's bundled R apps install from every app's repositories", {
   embed <- mockery::mock(invisible(TRUE))
 
   local_mocked_bindings(
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       second <- grepl("second", appdir)
       list(language = "r", packages = "pkg",
            repos = if (second) c(cran, bioc) else cran, bioconductor = NULL)
@@ -1058,7 +1058,7 @@ build_suite_with_deps <- function(config, deps, env = parent.frame()) {
   local_no_r_lookup(env)
   local_no_repo_check(env)
   testthat::local_mocked_bindings(
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       deps[[basename(appdir)]]
     },
     query_sysreqs = function(...) character(0),

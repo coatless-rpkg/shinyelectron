@@ -4,7 +4,7 @@
 \alias{check_suite_apps}
 \title{Check each app of a suite for \code{\link[=app_check]{app_check()}}}
 \usage{
-check_suite_apps(appdir, suite_type, config, verbose)
+check_suite_apps(appdir, suite_type, config, verbose, platform = NULL)
 }
 \arguments{
 \item{appdir}{Character. The suite root.}
@@ -15,6 +15,9 @@ check_suite_apps(appdir, suite_type, config, verbose)
 \code{build.runtime_strategy} set to the suite's default strategy.}
 
 \item{verbose}{Logical. Whether to print the result.}
+
+\item{platform}{Character or \code{NULL}. The first target platform, as for
+\code{\link[=check_app_dependencies]{check_app_dependencies()}}.}
 }
 \value{
 A list of the \code{errors}, \code{warnings} and \code{info} found, each starting

@@ -236,7 +236,8 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   if (!suite) {
     for (found in list(
       check_app_runtime(app_type, runtime_strategy, config, verbose),
-      check_app_dependencies(appdir, app_type, runtime_strategy, config, verbose)
+      check_app_dependencies(appdir, app_type, runtime_strategy, config, verbose,
+                             platform = platform[1])
     )) {
       errors <- c(errors, found$errors)
       warnings <- c(warnings, found$warnings)
@@ -361,7 +362,8 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
 
   # --- Check: Each app of a suite ---
   if (suite) {
-    checked_apps <- check_suite_apps(appdir, app_type, config, verbose)
+    checked_apps <- check_suite_apps(appdir, app_type, config, verbose,
+                                     platform = platform[1])
     errors <- c(errors, checked_apps$errors)
     warnings <- c(warnings, checked_apps$warnings)
     info <- c(info, checked_apps$info)
@@ -524,16 +526,19 @@ check_app_runtime <- function(app_type, runtime_strategy, config, verbose) {
 #' @param resolve Function of no arguments that resolves the app's
 #'   dependencies, as [resolve_app_dependencies()] does. A suite passes one
 #'   that resolves them as [export()] does for that app of the suite.
+#' @param platform Character or `NULL`. The first target platform, whose
+#'   newest portable R the app uses when `dependencies.r.version` sets none,
+#'   as in [export()].
 #' @return A list of the `errors`, `warnings` and `info` found, and `deps`,
 #'   the resolved dependencies or `NULL`.
 #' @keywords internal
 check_app_dependencies <- function(appdir, app_type, runtime_strategy, config,
-                                   verbose, resolve = NULL) {
+                                   verbose, resolve = NULL, platform = NULL) {
   errors <- character(0)
   warnings <- character(0)
   info <- character(0)
   resolve <- resolve %||% function() {
-    resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
+    resolve_app_dependencies(appdir, app_type, runtime_strategy, config, platform)
   }
   dep_result <- NULL
 
@@ -633,11 +638,13 @@ check_suite_config <- function(config, verbose) {
 #' @param config List. The suite configuration, with its paths resolved and
 #'   `build.runtime_strategy` set to the suite's default strategy.
 #' @param verbose Logical. Whether to print the result.
+#' @param platform Character or `NULL`. The first target platform, as for
+#'   [check_app_dependencies()].
 #' @return A list of the `errors`, `warnings` and `info` found, each starting
 #'   with "App" and the app's id, and `apps`, each app's own result, named by
 #'   id.
 #' @keywords internal
-check_suite_apps <- function(appdir, suite_type, config, verbose) {
+check_suite_apps <- function(appdir, suite_type, config, verbose, platform = NULL) {
   found <- list(errors = character(0), warnings = character(0),
                 info = character(0), apps = list())
 
@@ -684,7 +691,8 @@ check_suite_apps <- function(appdir, suite_type, config, verbose) {
         parts[[3]] <- check_app_dependencies(
           path, app_type, runtime_strategy, config, verbose,
           resolve = function() {
-            resolve_suite_dependencies(appdir, suite_type, one, verbose = FALSE)[[1]]
+            resolve_suite_dependencies(appdir, suite_type, one, verbose = FALSE,
+                                       platform = platform)[[1]]
           }
         )
         deps <- parts[[3]]$deps

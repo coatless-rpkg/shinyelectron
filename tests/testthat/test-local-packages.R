@@ -331,7 +331,7 @@ test_that("export() resolves suite local packages against the suite root", {
   manifest <- mockery::mock()
   build <- mockery::mock()
   local_mocked_bindings(
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       list(language = "r", packages = c("shiny", "MyPkg"), repos = list())
     },
     generate_dependency_manifest = function(...) {
@@ -438,7 +438,7 @@ local_offline_export <- function(frame = parent.frame()) {
       reads(path)
       read_description(path)
     },
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       list(language = "r", packages = c("shiny", "DirPkg", "TarPkg"), repos = list())
     },
     query_sysreqs = function(pkgs, distribution, release, ...) character(0),

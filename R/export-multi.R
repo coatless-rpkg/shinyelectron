@@ -14,10 +14,13 @@
 #' @param app_type Character. The suite's default app type.
 #' @param config List. The suite configuration, with its paths resolved.
 #' @param verbose Logical. Whether to report the suite-level packages.
+#' @param platform Character or `NULL`. The first target platform, as for
+#'   [resolve_app_dependencies()].
 #' @return A list named by app id, each entry `NULL` or as
 #'   [resolve_app_dependencies()] returns.
 #' @keywords internal
-resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE) {
+resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE,
+                                       platform = NULL) {
   types <- vapply(config$apps, function(a) resolve_app_type(a, config), character(1))
   strategies <- vapply(config$apps, function(a) resolve_app_strategy(a, config),
                        character(1))
@@ -51,7 +54,7 @@ resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE)
     if (is_python[[i]] && !is.null(suite_py_deps)) return(suite_py_deps)
     resolve_app_dependencies(
       resolve_config_path(config$apps[[i]]$path, appdir),
-      types[[i]], strategies[[i]], config
+      types[[i]], strategies[[i]], config, platform
     )
   })
   names(deps) <- vapply(config$apps, function(a) a$id, character(1))

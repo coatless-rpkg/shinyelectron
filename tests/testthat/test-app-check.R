@@ -563,6 +563,36 @@ test_that("app_check gives a suite's apps the runtime_strategy argument as their
   expect_equal(res$apps$explorer$runtime_strategy, "container")
 })
 
+test_that("app_check looks up the newest R for the first target platform, as export does", {
+  skip_if_not_installed("renv")
+  skip_if_not_installed("mockery")
+  # A target platform other than this machine's, whose newest portable R may
+  # differ, and with it the Bioconductor release.
+  other <- setdiff(c("win", "linux"), detect_current_platform())[[1]]
+  newest <- mockery::mock("4.6.2", cycle = TRUE)
+  local_mocked_bindings(
+    r_portable_latest_version = newest,
+    # A check that looks on Bioconductor, so it asks for the app's R.
+    check_r_packages_on_repos = function(packages, repos, strategy, ..., r_version = NULL) {
+      r_version()
+      list(repos = unlist(repos), bioconductor = NULL, missing = character(0))
+    }
+  )
+
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  local_no_electron_lookup()
+  app_check(appdir, runtime_strategy = "bundled", platform = other, verbose = FALSE)
+
+  root <- local_suite_check(sub("runtime_strategy: system", "runtime_strategy: bundled",
+                                suite_yml, fixed = TRUE))
+  app_check(root, platform = other, verbose = FALSE)
+
+  asked <- lapply(mockery::mock_args(newest), `[[`, 1)
+  expect_equal(asked, list(other, other))
+})
+
 test_that("app_check gives a single app the same result fields as before", {
   local_no_electron_lookup()
   appdir <- withr::local_tempdir()

@@ -197,11 +197,15 @@ generate_dependency_manifest <- function(packages, language,
 #' @param runtime_strategy Character string. The resolved runtime strategy.
 #'   Returns NULL when `"shinylive"`, since shinylive manages its own deps.
 #' @param config List. The effective configuration.
+#' @param platform Character or `NULL`. The first target platform, whose
+#'   newest portable R the app uses when `dependencies.r.version` sets none.
+#'   `NULL` for the build machine.
 #' @return List with `packages`, `language`, `repos` and `bioconductor` (the
 #'   release the check chose, or `NULL`), or for Python `requirements` and
 #'   `index_urls`; NULL for the shinylive strategy.
 #' @keywords internal
-resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config) {
+resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config,
+                                     platform = NULL) {
   if (runtime_strategy == "shinylive") {
     return(NULL)
   }
@@ -225,7 +229,7 @@ resolve_app_dependencies <- function(appdir, app_type, runtime_strategy, config)
     # R to each user.
     checked <- check_r_packages_on_repos(
       setdiff(merged$packages, local_names), merged$repos, runtime_strategy,
-      r_version = function() resolve_runtime_version("r", config),
+      r_version = function() resolve_runtime_version("r", config, platform = platform),
       bioconductor = config_deps$r$bioconductor,
       local_deps = setdiff(local_r_package_deps(local_packages), local_names)
     )

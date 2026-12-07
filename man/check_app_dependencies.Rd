@@ -10,7 +10,8 @@ check_app_dependencies(
   runtime_strategy,
   config,
   verbose,
-  resolve = NULL
+  resolve = NULL,
+  platform = NULL
 )
 }
 \arguments{
@@ -27,6 +28,10 @@ check_app_dependencies(
 \item{resolve}{Function of no arguments that resolves the app's
 dependencies, as \code{\link[=resolve_app_dependencies]{resolve_app_dependencies()}} does. A suite passes one
 that resolves them as \code{\link[=export]{export()}} does for that app of the suite.}
+
+\item{platform}{Character or \code{NULL}. The first target platform, whose
+newest portable R the app uses when \code{dependencies.r.version} sets none,
+as in \code{\link[=export]{export()}}.}
 }
 \value{
 A list of the \code{errors}, \code{warnings} and \code{info} found, and \code{deps},
