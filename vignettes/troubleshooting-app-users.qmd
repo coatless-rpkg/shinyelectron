@@ -77,7 +77,9 @@ The app could not get R, Python, or its container running.
 - `Container server failed to start within <N> seconds.`\
   **What to try:** Send Show details, which holds the container's log, to the developer.
 
-A container message can end with `This version of the app could not build its container image, so the image built before was used.` and the build's error. The update of the app needed a new image, that build failed, for example offline, and the app tried the image it built before, which may lack packages this version needs. **What to try:** Connect to the internet and click Retry, which builds the image again. If it fails again, send the whole message to the developer.
+A container message can end with `This version of the app could not build its container image, so the image built before was used.` and the last lines of the build's error; Show details holds all of it. The update of the app needed a new image, that build failed, for example offline, and the app tried the image it built before, which may lack packages this version needs. **What to try:** Connect to the internet and click Retry, which builds the image again. If it fails again, send the whole message and Show details to the developer.
+
+A container message can also end with `The container engine could not say which files the container image was built from, so the image was used as it is. It may be out of date.` and what the engine said. Docker or Podman did not answer as the app checked its image. **What to try:** Restart Docker or Podman and click Retry. If it fails again, send the whole message to the developer.
 
 ### At any time
 
@@ -99,7 +101,7 @@ A `code` means R stopped with an error. Show details names the problem, such as 
 
 Click Retry. If it stops the same way, send Show details to the developer.
 
-If R or Python stops while you use the app, this screen does not appear: the page greys out and stops responding. Quit and reopen the app, and send the developer the log line `[lifecycle] server_crashed: R process exited unexpectedly (<code or signal>)` and what you were doing.
+If R or Python stops while you use the app, this screen does not appear: the page greys out and stops responding. Quit and reopen the app, and send the developer the log line `[lifecycle] server_crashed: R process exited unexpectedly (<code or signal>)` and what you were doing. For a container app the line reads `[lifecycle] server_crashed: The app's container stopped unexpectedly (exit code <n>).`, and the lines the container printed before it stopped, each starting with `[app]`, are just above it in the log.
 
 ## Package installation failed
 
