@@ -47,9 +47,13 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
   });
   t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
     const install = {
+      rscript: file,
       pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
       repos: (args[1].match(/r <- c\(([^)]*)\)/) || [])[1],
+      done: false,
       finish: () => {
+        if (install.done) return;
+        install.done = true;
         fake.finished++;
         callback(null, '', '');
       }
@@ -66,12 +70,20 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
   backend.on('status', (status) => fake.statuses.push(status));
   fake.backend = backend;
   fake.lib = lib;
+  // A test that fails part way leaves nothing waiting or installing.
+  t.after(() => {
+    backend.stop();
+    fake.auto = true;
+    for (const install of fake.installs) install.finish();
+  });
   fake.start = (config = {}) => backend.start({
     appPath: lib, port: 0, config: { app_slug: 'native-r-test', lib_path: lib, ...config }
   });
   fake.progress = (from = 0) => fake.statuses.slice(from)
     .filter((s) => s.phase === 'installing_packages')
     .map((s) => s.message);
+  fake.waiting = () => fake.statuses
+    .filter((s) => s.message === 'Waiting for another install into this library to finish...');
   return fake;
 }
 
@@ -126,6 +138,9 @@ test('a start waits for the install another start is running into its library', 
   await settle();
   assert.deepStrictEqual(fake.checks, [0]);
   assert.strictEqual(fake.installs.length, 1);
+  // The progress screen says what the start is waiting for.
+  assert.strictEqual(fake.waiting().length, 1);
+  assert.strictEqual(fake.waiting()[0].phase, 'checking_packages');
 
   fake.installs[0].finish();
   await assert.rejects(first, superseded);
@@ -245,4 +260,116 @@ test('readBiocVersion gives R 30 seconds and treats a timeout as no BiocVersion'
 test('readBiocVersion reads the release of the installed BiocVersion', (t) => {
   t.mock.method(childProcess, 'execFileSync', () => '3.24');
   assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', null), '3.24');
+});
+
+test('a start waits for an install another app process is running into its library, and says so', async (t) => {
+  const fake = fakeStart(t, { manifest: cranApp, missing: [['a']] });
+  // A lock as another app process writes it; the process that started this
+  // test is alive and is not this one.
+  const lock = checker.installLockPath(path.join(fake.lib, 'no-Rscript-here'), fake.lib);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.ppid, rPid: null }));
+  fake.auto = true;
+  const started = fake.start();
+  await until(() => fake.waiting().length === 1);
+  await settle();
+  assert.deepStrictEqual(fake.checks, []);
+
+  // The other install ends.
+  fs.rmSync(lock);
+  await assert.rejects(started);
+  assert.deepStrictEqual(fake.checks, [0]);
+  assert.deepStrictEqual(fake.installs.map((i) => i.pkg), ['a']);
+  assert.strictEqual(fake.waiting().length, 1);
+});
+
+test('a start stopped while it waits for another app process stops waiting', async (t) => {
+  const fake = fakeStart(t, { manifest: cranApp, missing: [['a']] });
+  const lock = checker.installLockPath(path.join(fake.lib, 'no-Rscript-here'), fake.lib);
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.ppid, rPid: null }));
+  const started = fake.start();
+  await until(() => fake.waiting().length === 1);
+
+  fake.backend.stop();
+  await assert.rejects(started, superseded);
+  assert.deepStrictEqual(fake.checks, []);
+  assert.strictEqual(fake.installs.length, 0);
+});
+
+test('readBiocVersion keeps what R writes to stderr off the console', (t) => {
+  let options;
+  t.mock.method(childProcess, 'execFileSync', (file, args, opts) => {
+    options = opts;
+    return '3.24';
+  });
+  assert.strictEqual(new NativeRBackend().readBiocVersion('Rscript', null), '3.24');
+  assert.deepStrictEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+});
+
+const otherRs = [
+  { version: '4.5.2', path: '/opt/R/4.5.2/bin/Rscript' },
+  { version: '4.4.3', path: '/opt/R/4.4.3/bin/Rscript' }
+];
+
+test('an auto-download app with Bioconductor addresses keeps the R it downloaded, without the version picker', async (t) => {
+  const manifest = {
+    language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org', ...bioc324]
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']] });
+  fake.backend.findRscriptInCommonLocations = () => otherRs;
+  fake.auto = true;
+  await assert.rejects(fake.start({ runtime_strategy: 'auto-download', prompt_runtime_version: true }));
+
+  assert.ok(!fake.statuses.some((s) => s.phase === 'runtime_versions_found'));
+  assert.deepStrictEqual(fake.installs.map((i) => i.pkg), ['BiocVersion', 'Biostrings']);
+  for (const install of fake.installs) {
+    assert.strictEqual(install.rscript, path.join(fake.lib, 'no-Rscript-here'));
+  }
+
+  // An R picked before, as by an earlier version of the app, is not used either.
+  const again = fakeStart(t, { manifest, missing: [['Biostrings']] });
+  t.mock.method(checker, 'readPreferences', () => ({ runtime_path: process.execPath }));
+  again.auto = true;
+  await assert.rejects(again.start({ runtime_strategy: 'auto-download', prompt_runtime_version: true }));
+  assert.ok(again.installs.length > 0);
+  for (const install of again.installs) {
+    assert.strictEqual(install.rscript, path.join(again.lib, 'no-Rscript-here'));
+  }
+});
+
+test('an auto-download app without Bioconductor addresses still offers the version picker', async (t) => {
+  const fake = fakeStart(t, { manifest: cranApp, missing: [['a']] });
+  fake.backend.findRscriptInCommonLocations = () => otherRs;
+  const started = fake.start({ runtime_strategy: 'auto-download', prompt_runtime_version: true });
+  await until(() => fake.statuses.some((s) => s.phase === 'runtime_versions_found'));
+  fake.backend.stop();
+  await assert.rejects(started, superseded);
+});
+
+test('the install prompt counts the BiocVersion that a Bioconductor install adds', async (t) => {
+  t.mock.method(checker, 'savePreferences', () => {});
+  const manifest = {
+    language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org', ...bioc324]
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']] });
+  const started = fake.start({ prompt_before_install: true });
+  await until(() => fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
+  const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
+  assert.strictEqual(prompt.message, '2 packages need to be installed');
+  assert.deepStrictEqual(prompt.detail.missing, ['BiocVersion', 'Biostrings']);
+
+  fake.auto = true;
+  fake.backend.emit('install-packages', { libPath: fake.lib });
+  await assert.rejects(started);
+  assert.deepStrictEqual(fake.installs.map((i) => i.pkg), ['BiocVersion', 'Biostrings']);
+});
+
+test('the install prompt counts one package as one', async (t) => {
+  const fake = fakeStart(t, { manifest: cranApp, missing: [['a']] });
+  const started = fake.start({ prompt_before_install: true });
+  await until(() => fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
+  const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
+  assert.strictEqual(prompt.message, '1 package needs to be installed');
+  assert.deepStrictEqual(prompt.detail.missing, ['a']);
+  fake.backend.stop();
+  await assert.rejects(started, superseded);
 });

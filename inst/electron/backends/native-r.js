@@ -232,25 +232,23 @@ class NativeRBackend extends EventEmitter {
   }
 
   /**
-   * Start the native R Shiny server.
-   * @param {object} options
-   * @param {string} options.appPath - Path to the Shiny app directory.
-   * @param {number} options.port - Port to listen on.
-   * @param {object} options.config - Backend configuration.
-   * @returns {Promise<{port: number}>} Resolves when the Shiny server is
-   *   ready. Rejects with code 'START_SUPERSEDED' when stop() or a newer
-   *   start() supersedes this one.
+   * The Bioconductor release (major.minor) already installed in a library.
+   * R runs in the main process, which waits for it, so an R that hangs counts
+   * as none after timeoutMs. What R writes is kept off the console; a failure
+   * is logged with it.
+   * @param {string} rscript - Path to Rscript.
+   * @param {string|null} libPath - The library (null = R's default ones).
+   * @param {object} [options]
+   * @param {number} [options.timeoutMs] - How long R may take.
+   * @returns {string|null} The release, or null when there is none.
    */
-  // The Bioconductor release (major.minor) already installed in the app's
-  // library, or null when there is none. R runs in the main process, which
-  // waits for it, so an R that hangs counts as none after timeoutMs.
   readBiocVersion(rscript, libPath, { timeoutMs = 30000 } = {}) {
     try {
       const { execFileSync } = require('child_process');
       const lib = libPath ? JSON.stringify(libPath) : 'NULL';
       const out = execFileSync(rscript, ['-e',
         `v <- tryCatch(packageVersion("BiocVersion", lib.loc = ${lib}), error = function(e) NULL); if (!is.null(v)) cat(paste(v$major, v$minor, sep = "."))`
-      ], { encoding: 'utf8', timeout: timeoutMs });
+      ], { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
       return (String(out).match(/\d+\.\d+/) || [])[0] || null;
     } catch (err) {
       if (err.code === 'ETIMEDOUT') {
@@ -262,6 +260,16 @@ class NativeRBackend extends EventEmitter {
     }
   }
 
+  /**
+   * Start the native R Shiny server.
+   * @param {object} options
+   * @param {string} options.appPath - Path to the Shiny app directory.
+   * @param {number} options.port - Port to listen on.
+   * @param {object} options.config - Backend configuration.
+   * @returns {Promise<{port: number}>} Resolves when the Shiny server is
+   *   ready. Rejects with code 'START_SUPERSEDED' when stop() or a newer
+   *   start() supersedes this one.
+   */
   async start({ appPath, port, config }) {
     // stop() and any later start() supersede this start. From then on it must
     // not spawn R, report status, or touch this.rProcess: the backend is
@@ -330,12 +338,25 @@ class NativeRBackend extends EventEmitter {
 
     // Runtime version picker
     const promptVersion = config?.prompt_runtime_version ?? false;
-    const pickerChecker = require('./dependency-checker');
+    const checker = require('./dependency-checker');
+    const bioc = require('./bioconductor');
+    const manifest = checker.readManifest(appPath);
     const appSlugPicker = config?.app_slug || 'default';
-    const pickerPrefs = pickerChecker.readPreferences(appSlugPicker);
+    const pickerPrefs = checker.readPreferences(appSlugPicker);
 
-    // Check if user has a saved runtime preference
-    if (pickerPrefs && pickerPrefs.runtime_path) {
+    // An auto-download app whose dependency file names a Bioconductor
+    // release keeps the R it downloaded: the build chose that release for
+    // this R's version, and another R may need another release. So it shows
+    // no picker and does not use an R picked before.
+    const keepsDownloadedR = config?.runtime_strategy === 'auto-download' &&
+      checker.asList(manifest?.repos).some((url) => bioc.biocRepoRelease(url));
+
+    if (keepsDownloadedR) {
+      if (promptVersion || pickerPrefs?.runtime_path) {
+        logDebug('Using the downloaded R, which matches the Bioconductor release in dependencies.json');
+      }
+    } else if (pickerPrefs && pickerPrefs.runtime_path) {
+      // The user's saved runtime preference
       if (fs.existsSync(pickerPrefs.runtime_path)) {
         rscript = pickerPrefs.runtime_path;
         this.emit('status', { phase: 'runtime_found', message: `Using saved R: ${rscript}` });
@@ -354,9 +375,9 @@ class NativeRBackend extends EventEmitter {
         const selectedPath = await this.waitForPrompt(['runtime-selected'], (resolve) => {
           this.once('runtime-selected', (data) => {
             // Save preference
-            const currentPrefs = pickerChecker.readPreferences(appSlugPicker) || {};
+            const currentPrefs = checker.readPreferences(appSlugPicker) || {};
             currentPrefs.runtime_path = data.runtimePath;
-            pickerChecker.savePreferences(appSlugPicker, currentPrefs);
+            checker.savePreferences(appSlugPicker, currentPrefs);
             resolve(data.runtimePath);
           });
         });
@@ -396,9 +417,7 @@ class NativeRBackend extends EventEmitter {
       logDebug(`Could not determine R version for the minimum-version check: ${err.message}`);
     }
 
-    // Check and install dependencies (skip for bundled -- packages are baked in at build time)
-    const checker = require('./dependency-checker');
-    const manifest = checker.readManifest(appPath);
+    // Check and install dependencies (skip for bundled: the build installed them)
     const isBundled = fs.existsSync(path.join(appBasePath, 'runtime', 'R'));
 
     if (!isBundled && manifest && manifest.packages && manifest.packages.length > 0) {
@@ -408,12 +427,22 @@ class NativeRBackend extends EventEmitter {
       const prefs = checker.readPreferences(appSlug);
       let libPath = checker.resolveLibPath(appSlug, config, prefs);
 
-      // An earlier start may still be installing into this library, as when
-      // the user went back to the launcher during an install and opened an
-      // app that shares the library. Wait for that install to end, so the
-      // check below sees what it installed.
-      await checker.waitForInstall(rscript, libPath);
+      // Another install may be running into this library: an earlier start's,
+      // as when the user went back to the launcher during an install and
+      // opened an app that shares the library, or another app's. Wait for it
+      // to end, so the check below sees what it installed, and say so.
+      const reportWaiting = () => {
+        if (superseded()) return;
+        this.emit('status', {
+          phase: 'checking_packages',
+          message: 'Waiting for another install into this library to finish...'
+        });
+      };
+      const waited = await checker.waitForInstall(rscript, libPath, {
+        isCancelled: superseded, onWait: reportWaiting
+      });
       throwIfSuperseded();
+      if (waited) this.emit('status', { phase: 'checking_packages', message: 'Checking R packages...' });
 
       // Pass the user lib path directly.  The bundled-R branch (isBundled) is
       // handled above by skipping this block entirely; when !isBundled the
@@ -431,7 +460,6 @@ class NativeRBackend extends EventEmitter {
       // the library, which a later launch keeps to (see pickBiocRelease()),
       // so one library does not mix releases.
       const installPlan = async (lib) => {
-        const bioc = require('./bioconductor');
         const repos = checker.asList(manifest.repos);
         let release = null;
         let installed = null;
@@ -458,7 +486,7 @@ class NativeRBackend extends EventEmitter {
       };
 
       // A stopped start installs no more packages and reports nothing more.
-      const installOptions = { isCancelled: superseded };
+      const installOptions = { isCancelled: superseded, onWait: reportWaiting };
       const reportProgress = (pkg, idx, total) => {
         if (superseded()) return;
         this.emit('status', { phase: 'installing_packages', message: `Installing ${pkg}...`, detail: { index: idx, total } });
@@ -469,11 +497,22 @@ class NativeRBackend extends EventEmitter {
         const systemDeps = checker.checkSystemDeps(manifest);
 
         if (promptBeforeInstall && !prefs) {
+          // An install from a Bioconductor release also installs BiocVersion
+          // (see installPlan()), so the prompt counts it. The library the
+          // user picks may already have it, and then it is not installed.
+          const usesBioc = Boolean(manifest.bioconductor?.per_user) ||
+            checker.asList(manifest.repos).some((url) => bioc.biocRepoRelease(url));
+          const listed = usesBioc && !missing.includes('BiocVersion')
+            ? ['BiocVersion', ...missing]
+            : missing;
+          const count = listed.length === 1
+            ? '1 package needs'
+            : `${listed.length} packages need`;
           // Emit confirmation request and wait for user action via IPC
           this.emit('status', {
             phase: 'awaiting_install_confirmation',
-            message: `${missing.length} packages need to be installed`,
-            detail: { missing, all: manifest.packages, system_deps: systemDeps }
+            message: `${count} to be installed`,
+            detail: { missing: listed, all: manifest.packages, system_deps: systemDeps }
           });
 
           await this.waitForPrompt(['install-packages', 'skip-install'], (resolveInstall, rejectInstall) => {

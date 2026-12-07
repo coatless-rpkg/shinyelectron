@@ -1,10 +1,11 @@
 // Dependency checker -- checks and installs missing R/Python packages at launch
 const childProcess = require('child_process');
 const { execFileSync } = childProcess;
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { checkManifestSchema } = require('./utils');
+const { checkManifestSchema, logDebug } = require('./utils');
 
 /**
  * Read the dependencies manifest from the app directory.
@@ -94,7 +95,6 @@ async function checkMissingPy(packages, python, requirements) {
   // like opencv-python→cv2 and scikit-learn→sklearn, which importlib can't).
   // Markers are read with the packaging library, which pip carries a copy of;
   // a Python without either checks every name, as before.
-  const crypto = require('crypto');
   const tmpFile = path.join(os.tmpdir(), `shinyelectron-check-${crypto.randomBytes(8).toString('hex')}.py`);
   const pyScript = `import json, re, subprocess, sys
 pkgs = ${JSON.stringify(packages)}
@@ -292,10 +292,28 @@ function rInstallCode(pkg, repos, libPath) {
 
 // How long R may take to install one package and everything it needs.
 const INSTALL_TIMEOUT_MS = 30 * 60 * 1000;
+// The most output R may write while installing one package; Node stops R
+// when it writes more.
+const INSTALL_MAX_OUTPUT_MB = 64;
 
 // The installs into each library, by libraryKey(): the promise that settles
 // when the last one queued ends. See installR().
 const libraryInstalls = new Map();
+
+// The lock an install holds while it installs into a library; see installR().
+const LOCK_FILE = '.shinyelectron-install.lock';
+// How often a wait for another install looks at its lock.
+const LOCK_POLL_MS = 1000;
+// A lock not written for longer than one package may take is left over,
+// whatever process ids it holds: the system may have given one of them to a
+// new process.
+const LOCK_LEFT_OVER_MS = INSTALL_TIMEOUT_MS + 60 * 1000;
+// How long a lock that cannot be read yet counts as being written.
+const LOCK_WRITE_MS = 10 * 1000;
+
+const STOPPED = { success: false, cancelled: true, error: 'The package install was stopped.' };
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The key under which installR() queues the installs into one library.
@@ -308,15 +326,154 @@ function libraryKey(rscript, libPath) {
 }
 
 /**
- * Wait until no install runs into a library, including the installs queued
- * behind the one running.
+ * The lock file of the installs into a library. It is in the library itself;
+ * for R's default library, whose folder only R knows, it is in the user's
+ * shinyelectron folder, named after the Rscript.
  * @param {string} rscript - Path to Rscript.
  * @param {string|null} libPath - Target library path (null = R default).
- * @returns {Promise<void>} Resolves right away when none runs.
+ * @returns {string} Path to the lock file.
  */
-async function waitForInstall(rscript, libPath) {
+function installLockPath(rscript, libPath) {
+  if (libPath) return path.join(path.resolve(libPath), LOCK_FILE);
+  const id = crypto.createHash('sha256').update(String(rscript)).digest('hex').slice(0, 16);
+  return path.join(os.homedir(), '.shinyelectron', 'install-locks', `${id}.lock`);
+}
+
+/**
+ * Whether a process is running.
+ * @param {number} pid - Process id.
+ * @returns {boolean}
+ */
+function processRunning(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // The process exists but belongs to another user.
+    return err.code === 'EPERM';
+  }
+}
+
+/**
+ * Read a lock and decide whether the install that holds it is still running:
+ * the app process that wrote it is running, other than this one, or the R
+ * process installing a package is. This process only looks at a lock when it
+ * is not installing into that library itself, so a lock with its own process
+ * id was left by an earlier process that had the same id.
+ * @param {string} lockPath - Path to the lock file.
+ * @returns {{held: boolean, text: ?string}} The lock's text, or null when
+ *   there is no lock.
+ */
+function readLock(lockPath) {
+  let modified;
+  let text;
+  try {
+    modified = fs.statSync(lockPath).mtimeMs;
+    text = fs.readFileSync(lockPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return { held: false, text: null };
+    throw err;
+  }
+  const age = Date.now() - modified;
+  if (age > LOCK_LEFT_OVER_MS) return { held: false, text };
+  let info;
+  try {
+    info = JSON.parse(text);
+  } catch {
+    return { held: age < LOCK_WRITE_MS, text };
+  }
+  const held = (info.pid !== process.pid && processRunning(info.pid)) || processRunning(info.rPid);
+  return { held, text };
+}
+
+/**
+ * Take the lock of a library, waiting while another install holds it. A lock
+ * whose install has ended is removed.
+ * @param {string} lockPath - Path to the lock file.
+ * @param {object} options
+ * @param {function} options.isCancelled - Returns true once the wait should end.
+ * @param {function} [options.onWait] - Called once if it has to wait.
+ * @param {number} options.pollMs - How often to look at the lock.
+ * @returns {Promise<boolean>} False when the wait was cancelled.
+ */
+async function takeInstallLock(lockPath, { isCancelled, onWait, pollMs }) {
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  let told = false;
+  for (;;) {
+    try {
+      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, rPid: null }), { flag: 'wx' });
+      return true;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+    const { held, text } = readLock(lockPath);
+    if (!held) {
+      // Remove it only if it is still the lock that was read, not a new one
+      // another process has just taken.
+      if (text !== null && readText(lockPath) === text) {
+        logDebug(`Removing a left-over install lock: ${lockPath}`);
+        fs.rmSync(lockPath, { force: true });
+      }
+      continue;
+    }
+    if (isCancelled()) return false;
+    if (!told && onWait) {
+      told = true;
+      onWait();
+    }
+    await delay(pollMs);
+  }
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Remove the lock of a library if this process holds it.
+ * @param {string} lockPath - Path to the lock file.
+ */
+function releaseInstallLock(lockPath) {
+  try {
+    if (JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid) {
+      fs.rmSync(lockPath, { force: true });
+    }
+  } catch { /* no lock, or not ours */ }
+}
+
+/**
+ * Wait until no install runs into a library: none from this app process,
+ * including the installs queued behind the one running, and none from another
+ * app process, as seen by the library's lock (see installR()).
+ * @param {string} rscript - Path to Rscript.
+ * @param {string|null} libPath - Target library path (null = R default).
+ * @param {object} [options]
+ * @param {function} [options.isCancelled] - Returns true once the wait
+ *   should end.
+ * @param {function} [options.onWait] - Called once if it has to wait.
+ * @param {number} [options.pollMs] - How often to look at the lock.
+ * @returns {Promise<boolean>} Whether it had to wait; resolves right away
+ *   when no install runs.
+ */
+async function waitForInstall(rscript, libPath, { isCancelled = () => false, onWait, pollMs = LOCK_POLL_MS } = {}) {
   const key = libraryKey(rscript, libPath);
-  while (libraryInstalls.has(key)) await libraryInstalls.get(key);
+  const lockPath = installLockPath(rscript, libPath);
+  let waited = false;
+  for (;;) {
+    if (isCancelled()) return waited;
+    const queued = libraryInstalls.get(key);
+    if (!queued && !readLock(lockPath).held) return waited;
+    if (!waited) {
+      waited = true;
+      if (onWait) onWait();
+    }
+    await (queued ? Promise.race([queued, delay(pollMs)]) : delay(pollMs));
+  }
 }
 
 /**
@@ -324,8 +481,15 @@ async function waitForInstall(rscript, libPath) {
  *
  * Installs into one library run one after the other, never at once: two R
  * processes writing to one library fail to lock it or leave packages half
- * installed. An install that is stopped ends after the package being
- * installed, since R stopped in the middle leaves a lock folder behind.
+ * installed. Within this app process a queue keeps them apart. Between app
+ * processes a lock file does (installLockPath()): it holds the id of this
+ * process and of the R process installing a package, and it is removed when
+ * the install ends, whether it succeeded or not. An install that finds the
+ * lock of another install that is still running waits for it. When the app
+ * quits during an install, R finishes the package it is installing, so the
+ * lock stays until that R process has ended. An install that is stopped ends
+ * after the package being installed, since R stopped in the middle leaves a
+ * lock folder behind.
  * @param {string[]} packages - Packages to install.
  * @param {string[]} repos - CRAN-like repository URLs.
  * @param {string} rscript - Path to Rscript.
@@ -333,14 +497,21 @@ async function waitForInstall(rscript, libPath) {
  * @param {function} onProgress - Callback: (packageName, index, total) => void
  * @param {object} [options]
  * @param {function} [options.isCancelled] - Returns true once the install
- *   should stop; asked before each package.
+ *   should stop; asked before each package and while waiting for another
+ *   install.
+ * @param {function} [options.onWait] - Called once if it waits for another
+ *   install.
+ * @param {number} [options.pollMs] - How often a wait looks at the lock.
  * @returns {Promise<{success: boolean, cancelled?: boolean, error?: string}>}
+ *   Never rejects: an error becomes { success: false, error }.
  */
-function installR(packages, repos, rscript, libPath, onProgress, { isCancelled = () => false } = {}) {
+function installR(packages, repos, rscript, libPath, onProgress,
+  { isCancelled = () => false, onWait, pollMs = LOCK_POLL_MS } = {}) {
   const key = libraryKey(rscript, libPath);
   const run = (libraryInstalls.get(key) || Promise.resolve())
-    .then(() => installEach(packages, repos, rscript, libPath, onProgress, isCancelled));
-  const ended = run.then(() => {}, () => {});
+    .then(() => installLocked(packages, repos, rscript, libPath, onProgress, { isCancelled, onWait, pollMs }))
+    .catch((err) => ({ success: false, error: `Failed to install R packages: ${err.message}` }));
+  const ended = run.then(() => {});
   libraryInstalls.set(key, ended);
   ended.then(() => {
     if (libraryInstalls.get(key) === ended) libraryInstalls.delete(key);
@@ -348,58 +519,65 @@ function installR(packages, repos, rscript, libPath, onProgress, { isCancelled =
   return run;
 }
 
-// The install itself; see installR().
-function installEach(packages, repos, rscript, libPath, onProgress, isCancelled) {
+// The install under the library's lock; see installR().
+async function installLocked(packages, repos, rscript, libPath, onProgress, { isCancelled, onWait, pollMs }) {
+  if (libPath) fs.mkdirSync(libPath, { recursive: true });
+  const lockPath = installLockPath(rscript, libPath);
+  if (!(await takeInstallLock(lockPath, { isCancelled, onWait, pollMs }))) return STOPPED;
+  try {
+    // Name the R process in the lock, so another app process waits for it
+    // even if this one quits.
+    const started = (rPid) => {
+      try {
+        fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, rPid }));
+      } catch (err) {
+        console.warn(`Could not update the install lock ${lockPath}: ${err.message}`);
+      }
+    };
+    return await installEach(packages, repos, rscript, libPath, onProgress, isCancelled, started);
+  } finally {
+    releaseInstallLock(lockPath);
+  }
+}
+
+// The packages one by one; see installR().
+async function installEach(packages, repos, rscript, libPath, onProgress, isCancelled, started) {
+  const total = packages.length;
+  for (let i = 0; i < total; i++) {
+    if (isCancelled()) return STOPPED;
+    const pkg = packages[i];
+    if (onProgress) onProgress(pkg, i, total);
+    const { err, stdout, stderr } = await runInstall(rscript, rInstallCode(pkg, repos, libPath), started);
+    if (err) return { success: false, error: installFailure(pkg, err, stdout, stderr) };
+  }
+  return { success: true };
+}
+
+// Run R's install code, asynchronously so the main process stays free while
+// R installs, and tell `started` the id of the R process.
+function runInstall(rscript, rCode, started) {
   return new Promise((resolve) => {
-    // Create lib directory if needed
-    if (libPath) {
-      fs.mkdirSync(libPath, { recursive: true });
-    }
-
-    let completed = 0;
-    const total = packages.length;
-
-    function installNext() {
-      if (completed >= total) {
-        resolve({ success: true });
-        return;
-      }
-      if (isCancelled()) {
-        resolve({ success: false, cancelled: true, error: 'The package install was stopped.' });
-        return;
-      }
-
-      const pkg = packages[completed];
-      if (onProgress) onProgress(pkg, completed, total);
-
-      const rCode = rInstallCode(pkg, repos, libPath);
-
-      // Asynchronous, so the main process stays free while R installs.
-      childProcess.execFile(rscript, ['-e', rCode], {
-        timeout: INSTALL_TIMEOUT_MS,
-        maxBuffer: 64 * 1024 * 1024,
-        encoding: 'utf8'
-      }, (err, stdout, stderr) => {
-        if (err) {
-          const said = lastLines(`${stderr || ''}\n${stdout || ''}`, 15);
-          // Node stops R when the time runs out, and when R writes more
-          // than maxBuffer.
-          const timedOut = err.killed && err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
-          resolve({
-            success: false,
-            error: timedOut
-              ? `The install of ${pkg} did not finish within ${INSTALL_TIMEOUT_MS / 60000} minutes.${said ? `\n${said}` : ''}`
-              : `Failed to install ${pkg}:\n${said || err.message}`
-          });
-          return;
-        }
-        completed++;
-        installNext();
-      });
-    }
-
-    installNext();
+    const child = childProcess.execFile(rscript, ['-e', rCode], {
+      timeout: INSTALL_TIMEOUT_MS,
+      maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
+      encoding: 'utf8'
+    }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+    if (child && child.pid) started(child.pid);
   });
+}
+
+// The error for a package R did not install, with R's last lines.
+function installFailure(pkg, err, stdout, stderr) {
+  const said = lastLines(`${stderr || ''}\n${stdout || ''}`, 15);
+  const tail = said ? `\n${said}` : '';
+  // Node stops R when it writes more than maxBuffer, and when the time runs out.
+  if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+    return `R wrote more than ${INSTALL_MAX_OUTPUT_MB} MB of output while installing ${pkg}, so the install was stopped.${tail}`;
+  }
+  if (err.killed) {
+    return `The install of ${pkg} did not finish within ${INSTALL_TIMEOUT_MS / 60000} minutes.${tail}`;
+  }
+  return `Failed to install ${pkg}:\n${said || err.message}`;
 }
 
 /**
@@ -581,6 +759,7 @@ module.exports = {
   checkMissingPy,
   installR,
   waitForInstall,
+  installLockPath,
   rInstallCode,
   lastLines,
   installPy,

@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   requirementsFor, pipInstallArgs, asList, checkMissingPy,
-  rInstallCode, lastLines, installR, waitForInstall
+  rInstallCode, lastLines, installR, waitForInstall, installLockPath
 } = require('../../inst/electron/backends/dependency-checker');
 
 test('requirementsFor: the specs of the missing packages, markers and all', () => {
@@ -474,12 +474,23 @@ test('rInstallCode writes R code that parses', needsR, () => {
       { stdio: 'ignore' });
   }
 });
+
 test("lastLines keeps the end of R's output", () => {
   assert.strictEqual(lastLines('a\nb\n\nc\nd\n', 2), 'c\nd');
   assert.strictEqual(lastLines('', 3), '');
 });
 
-test("installR reports R's last lines when an install fails", { skip: process.platform === 'win32' }, async () => {
+// The installs into R's default library keep their lock in the user's
+// shinyelectron folder: the home folder is a temporary one for the test.
+function tempHome(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-home-'));
+  t.mock.method(os, 'homedir', () => home);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  return home;
+}
+
+test("installR reports R's last lines when an install fails", { skip: process.platform === 'win32' }, async (t) => {
+  tempHome(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-'));
   try {
     const script = path.join(dir, 'fake-rscript');
@@ -495,17 +506,19 @@ test("installR reports R's last lines when an install fails", { skip: process.pl
 
 // Stand in for Rscript in installR(): each install call is recorded, and
 // waits until the test finishes it, or finishes on its own once `auto` is set.
+// The R process it stands for has the process id `pid`, when set.
 function stubInstalls(t) {
-  const stub = { calls: [], auto: false };
+  tempHome(t);
+  const stub = { calls: [], auto: false, pid: undefined };
   t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
     const call = {
       pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
       options,
-      finish: (err = null) => callback(err, '', err ? 'R said no' : '')
+      finish: (err = null, stderr = err ? 'R said no' : '') => callback(err, '', stderr)
     };
     stub.calls.push(call);
     if (stub.auto) setImmediate(() => call.finish());
-    return {};
+    return { pid: stub.pid };
   });
   return stub;
 }
@@ -614,4 +627,183 @@ test('installR says when a package did not finish installing within 30 minutes',
   assert.strictEqual(result.success, false);
   assert.match(result.error, /^The install of DESeq2 did not finish within 30 minutes\./);
   assert.strictEqual(stub.calls.length, 1);
+});
+
+test('installR says in plain words when R writes more output than it can hold', async (t) => {
+  const stub = stubInstalls(t);
+  const done = installR(['DESeq2'], repos, 'Rscript', null, null);
+  await until(() => stub.calls.length === 1);
+
+  // execFile stops R when its output passes maxBuffer.
+  const err = Object.assign(new Error('stdout maxBuffer length exceeded'),
+    { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', killed: true, signal: 'SIGTERM' });
+  stub.calls[0].finish(err, 'last line from R');
+  const result = await done;
+
+  assert.strictEqual(result.success, false);
+  assert.match(result.error,
+    /^R wrote more than 64 MB of output while installing DESeq2, so the install was stopped\.\nlast line from R$/);
+});
+
+test('installR fails, and frees the library, when reporting progress throws', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-throw-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const progress = (pkg) => {
+    if (pkg === 'b') throw new Error('the window is gone');
+  };
+  const done = installR(['a', 'b'], repos, 'Rscript', lib, progress);
+  await until(() => stub.calls.length === 1);
+
+  stub.calls[0].finish();
+  const result = await done;
+
+  assert.strictEqual(result.success, false);
+  assert.match(result.error, /the window is gone/);
+  assert.strictEqual(stub.calls.length, 1);
+  // The next install into the library does not wait for the failed one.
+  await waitForInstall('Rscript', lib);
+  assert.ok(!fs.existsSync(installLockPath('Rscript', lib)));
+});
+
+test('installR holds a lock in the library while it installs, naming the R process, and removes it when the install ends', async (t) => {
+  const stub = stubInstalls(t);
+  stub.pid = 424242;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lock-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = installLockPath('Rscript', lib);
+  assert.strictEqual(path.dirname(lock), path.resolve(lib));
+
+  const done = installR(['a'], repos, 'Rscript', lib, null);
+  await until(() => stub.calls.length === 1);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(lock, 'utf8')), { pid: process.pid, rPid: 424242 });
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(lock));
+
+  // A failed install removes it too.
+  const failed = installR(['b'], repos, 'Rscript', lib, null);
+  await until(() => stub.calls.length === 2);
+  assert.ok(fs.existsSync(lock));
+  stub.calls[1].finish(new Error('Command failed'));
+  assert.strictEqual((await failed).success, false);
+  assert.ok(!fs.existsSync(lock));
+});
+
+test("installR keeps the lock for R's default library in the user's shinyelectron folder", async (t) => {
+  const stub = stubInstalls(t);
+  const lock = installLockPath('/opt/R/bin/Rscript', null);
+  assert.strictEqual(path.dirname(lock), path.join(os.homedir(), '.shinyelectron', 'install-locks'));
+  assert.notStrictEqual(lock, installLockPath('/usr/bin/Rscript', null));
+
+  const done = installR(['a'], repos, '/opt/R/bin/Rscript', null, null);
+  await until(() => stub.calls.length === 1);
+  assert.ok(fs.existsSync(lock));
+  stub.calls[0].finish();
+  await done;
+  assert.ok(!fs.existsSync(lock));
+});
+
+// A lock as another app process writes it, `pid` being that process.
+function writeLock(lib, info, { ageMs = 0 } = {}) {
+  const lock = installLockPath('Rscript', lib);
+  fs.writeFileSync(lock, JSON.stringify(info));
+  if (ageMs) {
+    const then = new Date(Date.now() - ageMs);
+    fs.utimesSync(lock, then, then);
+  }
+  return lock;
+}
+
+// The id of a process that has ended.
+function endedPid() {
+  return spawnSync(process.execPath, ['-e', '']).pid;
+}
+
+test('installR waits while another app process installs into the library, and says so', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-other-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // The process that started this test is alive and is not this one.
+  const lock = writeLock(lib, { pid: process.ppid, rPid: null });
+  let waits = 0;
+
+  const done = installR(['a'], repos, 'Rscript', lib, null, { onWait: () => waits++, pollMs: 10 });
+  await settle();
+  await settle();
+  assert.strictEqual(stub.calls.length, 0);
+  assert.strictEqual(waits, 1);
+
+  // The other install ends and removes its lock.
+  fs.rmSync(lock);
+  await until(() => stub.calls.length === 1);
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.strictEqual(waits, 1);
+});
+
+test('installR waits while an R process another app process left behind still installs', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-orphan-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // The app process quit; the R process it started is still installing.
+  const lock = writeLock(lib, { pid: endedPid(), rPid: process.ppid });
+
+  const done = installR(['a'], repos, 'Rscript', lib, null, { pollMs: 10 });
+  await settle();
+  await settle();
+  assert.strictEqual(stub.calls.length, 0);
+
+  fs.rmSync(lock);
+  await until(() => stub.calls.length === 1);
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+});
+
+test('installR removes a lock whose processes have ended, or that is older than an install may take', async (t) => {
+  const stub = stubInstalls(t);
+  stub.auto = true;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-stale-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+
+  writeLock(lib, { pid: endedPid(), rPid: endedPid() });
+  assert.deepStrictEqual(await installR(['a'], repos, 'Rscript', lib, null, { pollMs: 10 }), { success: true });
+
+  // A process id can be given to a new process, so a lock that has not
+  // changed for longer than one package may take is left over too.
+  writeLock(lib, { pid: process.ppid, rPid: process.ppid }, { ageMs: 32 * 60 * 1000 });
+  assert.deepStrictEqual(await installR(['b'], repos, 'Rscript', lib, null, { pollMs: 10 }), { success: true });
+
+  // So is one left by this process's id, as after a restart that got the same id.
+  writeLock(lib, { pid: process.pid, rPid: endedPid() });
+  assert.deepStrictEqual(await installR(['c'], repos, 'Rscript', lib, null, { pollMs: 10 }), { success: true });
+
+  assert.deepStrictEqual(stub.calls.map((c) => c.pkg), ['a', 'b', 'c']);
+  assert.ok(!fs.existsSync(installLockPath('Rscript', lib)));
+});
+
+test("waitForInstall waits for another app process's install, says so once, and stops when cancelled", async (t) => {
+  tempHome(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-waitlock-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  assert.strictEqual(await waitForInstall('Rscript', lib, { pollMs: 10 }), false);
+
+  const lock = writeLock(lib, { pid: process.ppid, rPid: null });
+  let waits = 0;
+  let ended = false;
+  const wait = waitForInstall('Rscript', lib, { onWait: () => waits++, pollMs: 10 })
+    .then((waited) => { ended = true; return waited; });
+  await settle();
+  await settle();
+  assert.strictEqual(ended, false);
+  fs.rmSync(lock);
+  assert.strictEqual(await wait, true);
+  assert.strictEqual(waits, 1);
+
+  writeLock(lib, { pid: process.ppid, rPid: null });
+  let stopped = false;
+  const cancelled = waitForInstall('Rscript', lib, { isCancelled: () => stopped, pollMs: 10 });
+  await settle();
+  stopped = true;
+  assert.strictEqual(await cancelled, true);
 });
