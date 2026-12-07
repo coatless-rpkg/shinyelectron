@@ -159,6 +159,21 @@ function lastLines(text, n) {
 }
 
 /**
+ * A string as an R string literal, with backslashes, double quotes and line
+ * breaks escaped, so the value reaches R intact and cannot end the literal.
+ * @param {string} value - The string.
+ * @returns {string} R code for the string.
+ */
+function rString(value) {
+  const escaped = String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r');
+  return `"${escaped}"`;
+}
+
+/**
  * The R code that installs one package and everything it needs to run, and
  * fails unless the package loads, it is in the target library, and every
  * package it needs is installed. It installs what the package needs to run
@@ -169,29 +184,42 @@ function lastLines(text, n) {
  * ready-made builds would otherwise be missed with nothing load-testing it.
  * The set includes every installed package whose version, in the first
  * library that has it (the one R loads), does not meet a version requirement
- * that a package in the set states in the repository index. The package
- * itself is installed last: install.packages() orders source packages only by
- * the dependencies it sees between them, and the package may reach a
- * source-only package only through a ready-made build. The closing load
- * check reports any remaining gap in R's own words.
+ * that a package in the set states in the repository index. Base packages
+ * come with R and are never installed; the closing load check reports one
+ * that is too old. When a package is missing at the end, the code names it
+ * before it fails, and the load check reports any other gap in R's own words.
  *
  * In an R that installs ready-made builds (.Platform$pkgType is not
  * "source", as on macOS and Windows), it takes a ready-made build when there
  * is one and the source otherwise, since some repositories (Bioconductor
- * annotation and experiment data) only offer source. The ready-made builds
- * are installed first, in a call of their own: a portable R on macOS fixes
- * their references to R's shared library only once install.packages()
- * returns, and a source package's load test loads its dependencies. An R
- * that only builds from source (Linux, Homebrew's R) stops on type = "both",
- * so there everything is installed with R's default type.
+ * annotation and experiment data) only offer source. A package without
+ * compiled code whose source is newer than its ready-made build is installed
+ * from source, as type = "both" would, rather than as the older build. The
+ * ready-made builds are installed first, in a call of their own: a portable R
+ * on macOS fixes their references to R's shared library only once
+ * install.packages() returns, and a source package's load test loads its
+ * dependencies. An R that only builds from source (Linux, Homebrew's R) stops
+ * on type = "both", so there everything is installed with R's default type.
+ *
+ * The packages installed from source go one per call, each after every
+ * package it reaches through any path, the package itself last. In one call
+ * install.packages() orders them only by the dependencies it sees between
+ * them, and a package may reach a source-only one only through a ready-made
+ * build, so it could be installed, and load-tested, first. A package reaches
+ * every package that each package it reaches does, so it reaches more of them
+ * than any of those, and ordering by that count gives the order.
  *
  * With a target library, the code first adds it to R_LIBS_SITE, keeping R's
  * own site libraries. R CMD INSTALL builds and load-tests a source package in
  * R processes of its own, and a portable R's Rprofile.site resets the library
  * path of each to its own library plus the site libraries, dropping the
  * R_LIBS that names the target library. Without this, a source package whose
- * dependencies are in the target library fails its load test. Without a
- * target library, R installs into its default library, which it keeps.
+ * dependencies are in the target library fails its load test. Those processes
+ * then read the user profile, so the code points R_PROFILE_USER at a profile
+ * of its own: it runs the profile R would have read, then puts the target
+ * library first, so a newer copy there of a package that comes with R (such
+ * as Matrix) is the one the load test loads, as the app will. Without a
+ * target library, R installs into its default library, which it keeps first.
  * @param {string} pkg - Package name.
  * @param {string[]} repos - Repository URLs.
  * @param {string|null} libPath - Target library path (null = R default).
@@ -201,28 +229,36 @@ function rInstallCode(pkg, repos, libPath) {
   // Sanitize before interpolating into R code
   const safePkg = pkg.replace(/[^a-zA-Z0-9._-]/g, '');
   const p = `"${safePkg}"`;
-  const repoStr = asList(repos).map(r => `"${r.replace(/"/g, '')}"`).join(', ');
-  const lib = libPath ? libPath.replace(/\\/g, '/').replace(/"/g, '\\"') : null;
-  const libArg = lib ? `, lib = "${lib}"` : '';
-  const checkLib = lib ? `lib.loc = "${lib}"` : '';
+  const repoStr = asList(repos).map(rString).join(', ');
+  const lib = libPath ? rString(libPath.replace(/\\/g, '/')) : null;
+  const libArg = lib ? `, lib = ${lib}` : '';
+  const checkLib = lib ? `lib.loc = ${lib}` : '';
   const install = (pkgs, type) =>
     `install.packages(${pkgs}, repos = r${type ? `, type = "${type}"` : ''}, quiet = TRUE, ` +
     `dependencies = FALSE${libArg})`;
   return [
     ...(lib
-      ? [`Sys.setenv(R_LIBS_SITE = paste(unique(c("${lib}", .Library.site)), collapse = .Platform$path.sep))`]
+      ? [
+          `Sys.setenv(R_LIBS_SITE = paste(unique(c(${lib}, .Library.site)), collapse = .Platform$path.sep))`,
+          'prof <- tempfile("shinyelectron-profile-", fileext = ".R")',
+          'writeLines(c("local({", ' +
+            'paste0("  f <- ", deparse(Sys.getenv("R_PROFILE_USER"))), ' +
+            '"  if (!nzchar(f)) f <- if (file.exists(\'.Rprofile\')) \'.Rprofile\' else \'~/.Rprofile\'", ' +
+            '"  if (file.exists(f)) source(f)", "})", ' +
+            `paste0(".libPaths(c(", deparse(${lib}), ", .libPaths()))")), prof)`,
+          'Sys.setenv(R_PROFILE_USER = prof)'
+        ]
       : []),
     `r <- c(${repoStr})`,
-    `libs <- ${lib ? `c("${lib}", .libPaths())` : '.libPaths()'}`,
+    `libs <- ${lib ? `c(${lib}, .libPaths())` : '.libPaths()'}`,
     'have <- function() rownames(installed.packages(lib.loc = libs))',
+    'w <- c("Depends", "Imports", "LinkingTo")',
     'src <- available.packages(repos = r, type = "source")',
-    `need <- unique(c(${p}, tools::package_dependencies(${p}, db = src, ` +
-      'which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE)[[1L]]))',
+    `need <- unique(c(${p}, tools::package_dependencies(${p}, db = src, which = w, recursive = TRUE)[[1L]]))`,
     // Installed packages that are older than a package in the set requires.
     'inst <- installed.packages(lib.loc = libs)',
     'inst <- inst[!duplicated(inst[, "Package"]), , drop = FALSE]',
-    'specs <- trimws(unlist(strsplit(src[intersect(need, rownames(src)), ' +
-      'c("Depends", "Imports", "LinkingTo")], ",")))',
+    'specs <- trimws(unlist(strsplit(src[intersect(need, rownames(src)), w], ",")))',
     'specs <- specs[!is.na(specs) & grepl("(", specs, fixed = TRUE)]',
     'old <- unlist(lapply(specs, function(s) { ' +
       'at <- regexpr("(", s, fixed = TRUE); name <- trimws(substr(s, 1, at - 1)); ' +
@@ -232,18 +268,25 @@ function rInstallCode(pkg, repos, libPath) {
       'v <- inst[match(name, inst[, "Package"]), "Version"]; ' +
       'if (is.na(v) || length(op) != 1 || length(ver) != 1 || ' +
       'do.call(op, list(package_version(v), package_version(ver)))) NULL else name }))',
-    `todo <- c(setdiff(union(setdiff(need, have()), old), ${p}), ${p})`,
+    'base <- inst[inst[, "Priority"] %in% "base", "Package"]',
+    `todo <- setdiff(c(setdiff(union(setdiff(need, have()), old), ${p}), ${p}), base)`,
+    'todo <- todo[order(lengths(tools::package_dependencies(todo, db = src, which = w, recursive = TRUE)[todo]))]',
     'if (.Platform$pkgType != "source") { ' +
       'options(install.packages.compile.from.source = "never"); ' +
-      'ready <- intersect(todo, rownames(available.packages(repos = r, type = "binary"))); ' +
+      'bin <- available.packages(repos = r, type = "binary"); ' +
+      'ready <- intersect(todo, rownames(bin)); ' +
+      'both <- intersect(ready, rownames(src)); ' +
+      'newer <- package_version(src[both, "Version"], strict = FALSE) > ' +
+      'package_version(bin[both, "Version"], strict = FALSE); ' +
+      'ready <- setdiff(ready, both[(src[both, "NeedsCompilation"] %in% "no" & newer) %in% TRUE]); ' +
       `if (length(ready) > 0) ${install('ready', 'binary')}; ` +
-      'rest <- setdiff(todo, ready); ' +
-      `if (length(rest) > 0) ${install('rest', 'both')} ` +
-      `} else ${install('todo')}`,
+      `for (q in setdiff(todo, ready)) ${install('q', 'both')} ` +
+      `} else for (q in todo) ${install('q')}`,
     `ok <- tryCatch({ loadNamespace(${p}, lib.loc = libs); TRUE }, ` +
       'error = function(e) { message("Error: ", conditionMessage(e)); FALSE })',
-    `if (!ok || !(${p} %in% rownames(installed.packages(${checkLib}))) || ` +
-      'length(setdiff(need, have())) > 0) quit(status = 1)'
+    `gone <- setdiff(need, have()); if (!(${p} %in% rownames(installed.packages(${checkLib})))) gone <- union(${p}, gone)`,
+    'if (length(gone) > 0) message("Packages that did not install: ", paste(gone, collapse = ", "))',
+    'if (!ok || length(gone) > 0) quit(status = 1)'
   ].join('; ');
 }
 
