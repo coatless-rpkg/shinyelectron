@@ -404,8 +404,9 @@ function processRunning(pid) {
  * process may run on without the app, so its ids count until the lock is
  * left over. This process only looks at a lock when it is not installing into
  * that library itself, so a lock with its own process id was left by an
- * earlier process that had the same id. A lock that cannot be read counts as
- * no lock.
+ * earlier process that had the same id. A read can fail for a moment, as
+ * while another process writes the lock, so a lock that cannot be read counts
+ * as held while it is fresh and as no lock after that.
  * @param {string} lockPath - Path to the lock file.
  * @param {string} pidPath - Path to the file with R's own process id.
  * @returns {{held: boolean, text: ?string, unreadable?: boolean}} The lock's
@@ -419,6 +420,10 @@ function readLock(lockPath, pidPath) {
     text = fs.readFileSync(lockPath, 'utf8');
   } catch (err) {
     if (err.code === 'ENOENT') return { held: false, text: null };
+    if (modified !== undefined && Date.now() - modified < LOCK_FRESH_MS) {
+      logDebug(`Could not read the install lock ${lockPath} (${err.code || err.message}); it is fresh, so it counts as held`);
+      return { held: true, text: null };
+    }
     logDebug(`Could not read the install lock ${lockPath} (${err.code || err.message}); counting it as no lock`);
     return { held: false, text: null, unreadable: true };
   }
@@ -489,6 +494,15 @@ function readText(file) {
     return fs.readFileSync(file, 'utf8');
   } catch {
     return null;
+  }
+}
+
+// Whether a lock names this process.
+function ownsLock(lockPath) {
+  try {
+    return JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid;
+  } catch {
+    return false;
   }
 }
 
@@ -590,14 +604,27 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
   const lockPath = installLockPath(rscript, libPath);
   const pidPath = installPidPath(rscript, libPath);
   const folder = libPath ? path.resolve(libPath) : path.dirname(lockPath);
+  removeLeftOverCode();
   try {
     if (libPath) fs.mkdirSync(libPath, { recursive: true });
     if (!(await takeInstallLock(lockPath, pidPath, { isCancelled, onWait, pollMs }))) return STOPPED;
   } catch (err) {
     return { success: false, error: folderFailure(packages, folder, err) };
   }
+  // A process that was stopped for longer than the time limit, as by a
+  // computer that slept, can find that another process took its lock as left
+  // over. From then on it leaves that lock alone.
+  let lost = false;
+  const stillOurs = () => {
+    if (!lost && !ownsLock(lockPath)) {
+      lost = true;
+      console.warn(`Lost the install lock ${lockPath} to another install; leaving it alone`);
+    }
+    return !lost;
+  };
   // Show other app processes that this one still runs (see readLock()).
   const touch = setInterval(() => {
+    if (!stillOurs()) return;
     try {
       const now = new Date();
       fs.utimesSync(lockPath, now, now);
@@ -610,6 +637,7 @@ async function installLocked(packages, repos, rscript, libPath, onProgress, { is
     // Name the R process in the lock, so another app process waits for it
     // even if this one quits.
     const started = (rPid) => {
+      if (!stillOurs()) return;
       try {
         fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, rPid }));
       } catch (err) {
@@ -646,14 +674,49 @@ async function installEach(packages, repos, rscript, libPath, onProgress, isCanc
   return { success: true };
 }
 
+// The install code files runInstall() writes, named after the app process.
+const CODE_FILE = /^shinyelectron-install-(?:(\d+)-)?[0-9a-f]+\.R$/;
+// A code file older than this was left by an install that has ended, unless
+// the app process named in it still runs.
+const CODE_LEFT_OVER_MS = 60 * 60 * 1000;
+
+// Remove the install code files that earlier runs left in the temporary
+// folder, as when the app quit during an install. A file stays while the app
+// process named in it runs, since one of its installs may still use it. Any
+// error only costs a log line.
+function removeLeftOverCode() {
+  let names;
+  try {
+    names = fs.readdirSync(os.tmpdir());
+  } catch (err) {
+    logDebug(`Could not look for left-over install code: ${err.message}`);
+    return;
+  }
+  for (const name of names) {
+    const match = name.match(CODE_FILE);
+    if (!match) continue;
+    const file = path.join(os.tmpdir(), name);
+    try {
+      if (match[1] && processRunning(Number(match[1]))) continue;
+      if (Date.now() - fs.statSync(file).mtimeMs < CODE_LEFT_OVER_MS) continue;
+      fs.rmSync(file, { force: true });
+    } catch (err) {
+      logDebug(`Could not remove left-over install code ${file}: ${err.message}`);
+    }
+  }
+}
+
 // Run R's install code, asynchronously so the main process stays free while
 // R installs, and tell `started` the id of the R process. R reads the code
 // from a file of its own, removed when R ends: R's front end on macOS and
 // Linux passes code given with -e through echo, which turns each pair of
 // backslashes into one, so a quoted Windows address or path would not reach
-// R as written.
+// R as written. A file R still has open stays: on Windows, Node stops
+// Rscript.exe at the time limit while Rterm.exe runs on, and Windows refuses
+// to remove the file. A later install removes it (removeLeftOverCode()).
 function runInstall(rscript, rCode, started) {
-  const file = path.join(os.tmpdir(), `shinyelectron-install-${crypto.randomBytes(8).toString('hex')}.R`);
+  const id = crypto.randomBytes(8).toString('hex');
+  const file = path.join(os.tmpdir(), `shinyelectron-install-${process.pid}-${id}.R`);
   fs.writeFileSync(file, `${rCode}\n`, { flag: 'wx', mode: 0o600 });
   return new Promise((resolve) => {
     const child = childProcess.execFile(rscript, [file], {
@@ -661,7 +724,11 @@ function runInstall(rscript, rCode, started) {
       maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
       encoding: 'utf8'
     }, (err, stdout, stderr) => {
-      fs.rmSync(file, { force: true });
+      try {
+        fs.rmSync(file, { force: true });
+      } catch (rmErr) {
+        logDebug(`Could not remove the install code ${file}: ${rmErr.message}`);
+      }
       resolve({ err, stdout, stderr });
     });
     if (child && child.pid) started(child.pid);

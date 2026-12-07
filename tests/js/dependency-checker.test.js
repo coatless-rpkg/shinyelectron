@@ -962,7 +962,7 @@ test('installR names the packages and the folder when it cannot write to the lib
   assert.strictEqual(stub.calls.length, 0);
 });
 
-test('an install lock that cannot be read counts as no lock', { skip: !canChmod }, async (t) => {
+test('an install lock that cannot be read counts as held while it is fresh, and as no lock after a minute', { skip: !canChmod }, async (t) => {
   const stub = stubInstalls(t);
   stub.auto = true;
   const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-unreadable-'));
@@ -970,6 +970,18 @@ test('an install lock that cannot be read counts as no lock', { skip: !canChmod 
   const lock = writeLock(lib, { pid: process.ppid, rPid: null });
   fs.chmodSync(lock, 0o000);
 
+  // A read can fail for a moment while another process writes the lock, so
+  // a fresh lock that cannot be read is still held.
+  let stopped = false;
+  const wait = waitForInstall('Rscript', lib, { isCancelled: () => stopped, pollMs: 10 });
+  await settle();
+  stopped = true;
+  assert.strictEqual(await wait, true);
+  assert.ok(fs.existsSync(lock));
+
+  // Not touched for two minutes, it counts as no lock, and an install takes it.
+  const then = new Date(Date.now() - 2 * 60 * 1000);
+  fs.utimesSync(lock, then, then);
   assert.strictEqual(await waitForInstall('Rscript', lib, { pollMs: 10 }), false);
   assert.deepStrictEqual(await installR(['a'], repos, 'Rscript', lib, null, { pollMs: 10 }), { success: true });
   assert.ok(!fs.existsSync(lock));
@@ -991,4 +1003,107 @@ test('installR gives R its code in a file, and removes the file when R ends', as
   call.finish();
   assert.deepStrictEqual(await done, { success: true });
   assert.ok(!fs.existsSync(call.file));
+});
+
+test('installR ends the install when its code file cannot be removed, as when R still has it open', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-busy-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // On Windows, Node stops Rscript.exe at the time limit while Rterm.exe
+  // runs on with the code file open, and Windows refuses to remove it.
+  const rmSync = fs.rmSync;
+  const kept = [];
+  t.mock.method(fs, 'rmSync', (file, ...rest) => {
+    if (/shinyelectron-install-[^/\\]*\.R$/.test(String(file))) {
+      kept.push(file);
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: 'EBUSY' });
+    }
+    return rmSync.call(fs, file, ...rest);
+  });
+  t.after(() => kept.forEach((file) => rmSync.call(fs, file, { force: true })));
+
+  const done = installR(['a'], repos, 'Rscript', lib, null);
+  await until(() => stub.calls.length === 1);
+  stub.calls[0].finish(Object.assign(new Error('Command failed'), { killed: true }));
+  const result = await done;
+  assert.strictEqual(result.success, false);
+  assert.match(result.error, /^The install of a did not finish within 30 minutes/);
+  assert.strictEqual(kept.length, 1);
+  assert.ok(!fs.existsSync(installLockPath('Rscript', lib)));
+});
+
+test('installR leaves alone a lock another process took after this one lost it', async (t) => {
+  const stub = stubInstalls(t);
+  stub.pid = 424242;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lost-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = installLockPath('Rscript', lib);
+  const warn = t.mock.method(console, 'warn', () => {});
+
+  const done = installR(['a', 'b'], repos, 'Rscript', lib, null, { touchMs: 20 });
+  await until(() => stub.calls.length === 1);
+  // The computer slept past the time limit: another process removed the
+  // lock as left over and took it.
+  const other = JSON.stringify({ pid: process.ppid, rPid: null });
+  fs.writeFileSync(lock, other);
+  const then = new Date(Date.now() - 5 * 60 * 1000);
+  fs.utimesSync(lock, then, then);
+  await settle();
+  await settle();
+  // This process neither touches it,
+  assert.ok(Date.now() - fs.statSync(lock).mtimeMs > 60 * 1000);
+  // nor names its next R process in it,
+  stub.calls[0].finish();
+  await until(() => stub.calls.length === 2);
+  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
+  // nor removes it when its install ends.
+  stub.calls[1].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
+  // It says once that it lost the lock.
+  const said = warn.mock.calls.map((c) => c.arguments.join(' '));
+  assert.strictEqual(said.filter((m) => /Lost the install lock/.test(m)).length, 1, said.join('\n'));
+});
+
+test('installR removes install code files earlier runs left, once an hour old and not in use', async (t) => {
+  const stub = stubInstalls(t);
+  stub.auto = true;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-leftover-lib-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-leftover-'));
+  t.after(() => {
+    fs.rmSync(lib, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  t.mock.method(os, 'tmpdir', () => tmp);
+  const make = (name, ageMs) => {
+    const file = path.join(tmp, name);
+    fs.writeFileSync(file, '');
+    const then = new Date(Date.now() - ageMs);
+    fs.utimesSync(file, then, then);
+    return file;
+  };
+  const hour = 60 * 60 * 1000;
+  const ended = endedPid();
+  // Each name holds the id of the app process that wrote it.
+  const left = make(`shinyelectron-install-${ended}-0123456789abcdef.R`, 2 * hour);
+  const unnamed = make('shinyelectron-install-0123456789abcdef.R', 2 * hour);
+  const inUse = make(`shinyelectron-install-${process.ppid}-0123456789abcdef.R`, 2 * hour);
+  const recent = make(`shinyelectron-install-${ended}-fedcba9876543210.R`, 10 * 60 * 1000);
+  const other = make('notes.R', 2 * hour);
+
+  assert.deepStrictEqual(await installR(['a'], repos, 'Rscript', lib, null), { success: true });
+  assert.ok(!fs.existsSync(left));
+  assert.ok(!fs.existsSync(unnamed));
+  assert.ok(fs.existsSync(inUse));
+  assert.ok(fs.existsSync(recent));
+  assert.ok(fs.existsSync(other));
+  // The install's own file names this process, and is gone once R ends.
+  assert.match(path.basename(stub.calls[0].file), new RegExp(`^shinyelectron-install-${process.pid}-[0-9a-f]+\\.R$`));
+  assert.deepStrictEqual(fs.readdirSync(tmp).sort(), [path.basename(inUse), path.basename(recent), 'notes.R'].sort());
+
+  // A temporary folder that cannot be read does not stop the install.
+  t.mock.method(fs, 'readdirSync', () => {
+    throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  });
+  assert.deepStrictEqual(await installR(['b'], repos, 'Rscript', lib, null), { success: true });
 });
