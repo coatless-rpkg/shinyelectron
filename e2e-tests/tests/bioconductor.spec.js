@@ -24,7 +24,7 @@ const MINUTE = 60 * 1000;
 // of its hooks: a beforeAll hook has the project's timeout of one minute,
 // so the hook that builds the app sets its own, HOOK_EXTRA minutes more than
 // the build's.
-// The groups' limits add up to 197 minutes; the Bioconductor job's
+// The groups' limits add up to 217 minutes; the Bioconductor job's
 // timeout-minutes in .github/workflows/e2e.yaml leaves room for them all and
 // for its setup, so a step that runs too long stops at its own limit.
 const TEST_EXTRA = 3;
@@ -83,8 +83,10 @@ function readDependencyFile(electronDir) {
 // (R_LIBS_USER): the app installs what that R does not hold in its own
 // library, Biostrings included, from Bioconductor, and installs nothing
 // into the user library of the computer running the tests.
+// The bundled build gets more than the 30 minutes a bundled build gives its
+// package installs, so a slow install stops with the build's own message.
 const strategies = [
-  { strategy: 'bundled', build: 15, firstLaunch: 10, ownLibrary: false },
+  { strategy: 'bundled', build: 35, firstLaunch: 10, ownLibrary: false },
   { strategy: 'auto-download', build: 10, firstLaunch: 15, ownLibrary: false },
   { strategy: 'system', build: 10, firstLaunch: 15, ownLibrary: true },
 ];

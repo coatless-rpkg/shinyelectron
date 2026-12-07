@@ -88,13 +88,15 @@ jobs:
   # heatmap and the WGCNA app under system. Each build or first launch
   # installs Bioconductor packages from the network, so this spec takes about
   # as long as all the specs above together, and has a job of its own. Its
-  # time limits for the builds and first launches add up to 197 minutes
+  # time limits for the builds and first launches add up to 217 minutes
   # (see bioconductor.spec.js), and the setup takes about 10, so a step that
   # runs too long stops at its own limit, with a report, before the job's.
+  # The rest is for a slow setup, the hooks and the upload of the report: a
+  # job that reaches its own limit is cancelled, and uploads nothing.
   bioconductor:
     runs-on: windows-latest
     name: Bioconductor apps (windows-latest)
-    timeout-minutes: 210
+    timeout-minutes: 240
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
