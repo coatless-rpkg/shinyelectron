@@ -1,8 +1,11 @@
 // Drives the real native-r.js, native-py.js, container.js and utils.js under
 // plain Node (no Electron) against fake Rscript, python3 and docker
 // executables (fake-runtime.js).
-// Usage: node backend-lifecycle.js <backends-dir> <results.json> [name-regex]
-// Writes a JSON array of { name, ok, ms, message } and exits 0.
+// Usage: node backend-lifecycle.js <backends-dir> <results.jsonl> [name-regex]
+// Appends one JSON line to the results file as each scenario starts,
+// { event: "start", name }, and one as it ends, { event: "end", name, ok, ms,
+// message }, so a run that is stopped still tells which scenarios ended and
+// which were running. Each scenario fails after SCENARIO_LIMIT. Exits 0.
 'use strict';
 
 const fs = require('fs');
@@ -176,6 +179,12 @@ const SUPERSEDED = 'START_SUPERSEDED';
 // starts slowly and a backend's synchronous calls hold up every lane.
 const NEVER = 10 * 60 * 1000;
 const PATIENCE = 60 * 1000;
+// The longest a scenario may take: longer than any one wait of a scenario,
+// and more than twice the longest a scenario has taken on a busy machine (41
+// seconds).
+// test-backend-lifecycle.R allows a run SCENARIO_LIMIT for each scenario of
+// the longest lane; keep the two in step.
+const SCENARIO_LIMIT = 90 * 1000;
 
 async function startRunning(be, handle, extra) {
   const app = makeApp({ mode: 'serve', ...extra });
@@ -1364,19 +1373,23 @@ test('probe', 'stopAll stops a backend whose status listener throws', async () =
     if (!lanes.has(t.lane)) lanes.set(t.lane, []);
     lanes.get(t.lane).push(t);
   }
-  const results = [];
+  const report = (event) => fs.appendFileSync(resultsFile, JSON.stringify(event) + '\n');
+  fs.writeFileSync(resultsFile, '');
   await Promise.all([...lanes.values()].map(async (lane) => {
     for (const t of lane) {
+      report({ event: 'start', name: t.name });
       const t0 = Date.now();
+      let res;
       try {
-        await t.fn();
-        results.push({ name: t.name, ok: true, ms: Date.now() - t0 });
-      } catch (err) {
-        results.push({ name: t.name, ok: false, ms: Date.now() - t0, message: String(err && err.stack || err) });
+        res = await within(t.fn(), SCENARIO_LIMIT, `the scenario, for ${SCENARIO_LIMIT / 1000} seconds`);
+      } catch (error) {
+        res = { ok: false, error };
       }
+      const end = { event: 'end', name: t.name, ok: res.ok, ms: Date.now() - t0 };
+      if (!res.ok) end.message = String(res.error && res.error.stack || res.error);
+      report(end);
     }
   }));
-  fs.writeFileSync(resultsFile, JSON.stringify(results, null, 1));
   reader.close();
   try {
     await within(Promise.all(created.map((be) => be.stop())), 5000, 'backends to stop');
