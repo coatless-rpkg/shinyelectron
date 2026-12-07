@@ -64,6 +64,22 @@ resolve_suite_dependencies <- function(appdir, app_type, config, verbose = TRUE,
   deps
 }
 
+# One dependency set for apps of a suite that share one install: the
+# packages, requirements, repositories and index addresses of all of `sets`,
+# each once, in order, and the language of the first. `sets` are dependency
+# files, or dependencies as resolve_app_dependencies() returns them. A set
+# without requirements gives its packages as its requirements.
+merge_dependency_sets <- function(sets) {
+  union_of <- function(field) unique(unlist(lapply(sets, function(s) s[[field]])))
+  list(
+    language = if (length(sets) > 0) sets[[1]]$language,
+    packages = union_of("packages"),
+    requirements = unique(unlist(lapply(sets, function(s) s$requirements %||% s$packages))),
+    repos = union_of("repos"),
+    index_urls = union_of("index_urls")
+  )
+}
+
 #' Export multi-app Shiny suite as Electron application
 #'
 #' `export()` settles the suite's slug before it calls this function. When
@@ -202,13 +218,11 @@ export_multi_app <- function(appdir, destdir, config,
 
     apps_manifest <- list()
 
-    # Accumulate the per-language UNION of DIRECT package sets. embed_*_runtime
-    # resolves the recursive tree internally, so the union of direct sets is the
-    # right input (R: each app's detected deps; Python: the shared suite list).
-    r_union_packages <- character(0)
-    r_union_repos <- NULL
-    py_union_packages <- character(0)
-    py_union_index_urls <- NULL
+    # The DIRECT dependency sets of the bundled apps of each language, which
+    # are merged after the loop. embed_*_runtime resolves the recursive tree
+    # internally, so the union of direct sets is the right input (R: each
+    # app's detected deps; Python: the shared suite list).
+    bundled <- list(r = list(), py = list())
 
     for (app_entry in config$apps) {
       app_id <- app_entry$id
@@ -249,13 +263,8 @@ export_multi_app <- function(appdir, destdir, config,
           writeLines(manifest, fs::path(app_dest, "dependencies.json"))
 
           if (this_strategy == "bundled") {
-            if (grepl("^r-", this_type)) {
-              r_union_packages <- c(r_union_packages, unlist(dep_info$packages))
-              r_union_repos <- unique(c(r_union_repos, unlist(dep_info$repos)))
-            } else {
-              py_union_packages <- c(py_union_packages, unlist(dep_info$requirements %||% dep_info$packages))
-              if (is.null(py_union_index_urls)) py_union_index_urls <- dep_info$index_urls
-            }
+            lang <- if (grepl("^r-", this_type)) "r" else "py"
+            bundled[[lang]] <- c(bundled[[lang]], list(dep_info))
           }
         }
       }
@@ -284,6 +293,8 @@ export_multi_app <- function(appdir, destdir, config,
     }
 
     result$apps <- apps_manifest
+    r_deps <- merge_dependency_sets(bundled$r)
+    py_deps <- merge_dependency_sets(bundled$py)
 
     # Write the apps manifest into the staging root so it is emitted even when
     # build = FALSE (tests and tooling can read the serve descriptors without a
@@ -324,10 +335,10 @@ export_multi_app <- function(appdir, destdir, config,
         config = config,
         overwrite = TRUE,
         verbose = verbose,
-        r_packages = sort(unique(r_union_packages)),
-        r_repos = r_union_repos,
-        py_packages = sort(unique(py_union_packages)),
-        py_index_urls = py_union_index_urls
+        r_packages = sort(unique(as.character(r_deps$packages))),
+        r_repos = r_deps$repos,
+        py_packages = sort(unique(as.character(py_deps$requirements))),
+        py_index_urls = py_deps$index_urls
       ))
 
       result$electron_app <- built_app_dir
@@ -564,20 +575,18 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
   }
   app_type <- if (language == "r") "r-shiny" else "py-shiny"
 
-  # An app without a dependency file has no packages to install, so the app
-  # ids are kept beside the files that were read.
+  # An app without a dependency file has no packages to install. The files
+  # read are named by app id.
   manifests <- list()
-  manifest_ids <- character(0)
   for (i in chosen) {
     id <- config$apps[[i]]$id
     path <- fs::path(output_dir, "src", "apps", id, "dependencies.json")
     if (fs::file_exists(path)) {
-      manifests <- c(manifests, list(jsonlite::fromJSON(path, simplifyVector = FALSE)))
-      manifest_ids <- c(manifest_ids, id)
+      manifests[id] <- list(jsonlite::fromJSON(path, simplifyVector = FALSE))
     }
   }
 
-  if (language == "python") warn_conflicting_requirements(manifests, manifest_ids)
+  if (language == "python") warn_conflicting_requirements(manifests)
   if (verbose && length(manifests) == 0) {
     cli::cli_alert_info(
       "No container app in this suite has a dependency file, so the image installs no app packages."
@@ -589,8 +598,9 @@ copy_suite_dockerfile <- function(output_dir, config, app_types, app_strategies,
 }
 
 # Warn when container apps list one Python package with different specs. The
-# image still passes every spec to pip. `ids` names the app of each manifest.
-warn_conflicting_requirements <- function(manifests, ids) {
+# image still passes every spec to pip. `manifests` is named by app id.
+warn_conflicting_requirements <- function(manifests) {
+  ids <- names(manifests)
   seen <- data.frame(app = character(), name = character(), spec = character())
   for (i in seq_along(manifests)) {
     specs <- as.character(unlist(manifests[[i]]$requirements %||% manifests[[i]]$packages))

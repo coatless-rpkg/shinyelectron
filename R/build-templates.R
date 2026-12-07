@@ -247,19 +247,15 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
   }
   if (length(manifests) == 0) return(invisible(NULL))
 
-  deps <- manifests[[1]]
-  union_field <- function(field) unique(unlist(lapply(manifests, function(m) m[[field]])))
-  pkgs <- union_field("packages")
-  deps$repos <- union_field("repos")
-  deps$index_urls <- union_field("index_urls")
-  deps$requirements <- unique(unlist(lapply(manifests, function(m) m$requirements %||% m$packages)))
+  merged <- merge_dependency_sets(manifests)
+  pkgs <- merged$packages
   if (length(pkgs) == 0) return(invisible(NULL))
 
   dockerfile_path <- fs::path(dockerfile_dest, "Dockerfile")
   dockerfile_lines <- readLines(dockerfile_path)
 
-  if (deps$language == "r") {
-    repos <- unlist(deps$repos)
+  if (merged$language == "r") {
+    repos <- unlist(merged$repos)
     bioc_releases <- stats::na.omit(bioc_repo_release(repos))
 
     # Gather system deps: Posit sysreqs API + the config escape hatch. The
@@ -314,7 +310,7 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     )
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific R packages", r_line)
 
-  } else if (deps$language == "python") {
+  } else if (merged$language == "python") {
     # No system-requirements auto-detection for Python; honour the config escape hatch
     sys <- unique(c(character(0), config$dependencies$system_packages))
 
@@ -332,7 +328,8 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
 
     # Quote each argument, since a spec's environment marker holds spaces
     # and quotes.
-    pip_args <- c(pip_index_args(deps$index_urls), unlist(deps$requirements %||% deps$packages))
+    pip_args <- c(pip_index_args(merged$index_urls),
+                  unlist(merged$requirements %||% manifests[[1]]$packages))
     pip_line <- paste0("RUN pip install --no-cache-dir ",
                        paste(shQuote(pip_args, type = "sh"), collapse = " "))
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific Python packages", pip_line)
