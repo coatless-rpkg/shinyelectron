@@ -154,6 +154,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   needs <- r_package_needs(direct, db)
   missing <- setdiff(c(direct, names(needs)), db[, "Package"])
   table_unread <- FALSE
+  map <- NULL
   no_release <- NULL
   searched <- NULL
 
@@ -234,7 +235,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     )
     sources <- lapply(missing, r_package_source, lib.loc = lib.loc)
     advice <- unlist(lapply(seq_len(n), function(i) {
-      r_package_advice(missing[[i]], sources[[i]], strategy, searched)
+      r_package_advice(missing[[i]], sources[[i]], strategy, searched, repos, map)
     }), use.names = TRUE)
     lines <- cli_lines(c(
       "{cli::qty(n)}{?A package/Packages} the app needs through other packages {?is/are} not on {.field dependencies.r.repos}:",
@@ -255,7 +256,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     rep("x", n)
   )
   advice <- unlist(lapply(seq_len(n), function(i) {
-    r_package_advice(missing[[i]], sources[[i]], strategy, searched)
+    r_package_advice(missing[[i]], sources[[i]], strategy, searched, repos, map)
   }), use.names = TRUE)
   # A need of a local package is not something the app uses directly.
   from_app <- intersect(missing, packages)
@@ -296,14 +297,28 @@ cli_lines <- function(bullets, verbatim = NULL, .envir = parent.frame()) {
 # r_package_source()) to the configured `repos`, or `NULL` when none did.
 r_repos_snippet <- function(repos, sources) {
   urls <- unlist(lapply(sources, function(s) if (s$kind == "repository") s$url))
+  # An address with a trailing slash is the same repository as without.
+  urls <- urls[!repo_listed(urls, repos)]
   if (length(urls) == 0) return(NULL)
-  c("dependencies:", "  r:", "    repos:", paste0("      - ", unique(c(repos, urls))))
+  all <- c(repos, urls)
+  all <- all[!duplicated(trim_slashes(all))]
+  c("dependencies:", "  r:", "    repos:", paste0("      - ", all))
+}
+
+trim_slashes <- function(x) sub("/+$", "", x)
+
+# Whether each of `urls` is among `repos`, not counting trailing slashes.
+repo_listed <- function(urls, repos) {
+  trim_slashes(urls) %in% trim_slashes(repos)
 }
 
 # What to do about `package`, which was not found, given `source` from
 # r_package_source(), the runtime `strategy` and `searched`, the Bioconductor
-# release the check looked on, or `NULL`. Returns a cli bullet named "i".
-r_package_advice <- function(package, source, strategy, searched = NULL) {
+# release the check looked on, or `NULL`, `repos`, the configured
+# repositories, and `map`, the Bioconductor release table. Returns a cli
+# bullet named "i".
+r_package_advice <- function(package, source, strategy, searched = NULL,
+                             repos = character(0), map = NULL) {
   esc <- function(x) gsub("([{}])", "\\1\\1", x)
   local_fix <- if (identical(strategy, "bundled")) {
     "list its source under {.field dependencies.r.local_packages}"
@@ -313,14 +328,31 @@ r_package_advice <- function(package, source, strategy, searched = NULL) {
   pkg <- paste0("{.pkg ", esc(package), "}")
 
   text <- switch(source$kind,
-    repository = paste0(
-      pkg, " is installed here from ", esc(source$url), ". Add that address to {.field dependencies.r.repos}, as in the lines below."
-    ),
+    repository = if (repo_listed(source$url, repos)) {
+      paste0(
+        pkg, " is installed here from ", esc(source$url), ", which is already in {.field dependencies.r.repos}, but the export did not find the package there. Check that the repository has it."
+      )
+    } else {
+      paste0(
+        pkg, " is installed here from ", esc(source$url), ". Add that address to {.field dependencies.r.repos}, as in the lines below."
+      )
+    },
     bioconductor = if (is.null(searched)) {
       paste0(pkg, " is installed here from Bioconductor, which the export did not search. Add a Bioconductor repository to {.field dependencies.r.repos}, or ", local_fix, ".")
     } else {
-      paste0(pkg, " is installed here from ", esc(source$release), ", but the export searched Bioconductor ", searched$release,
-             ", the release for R ", searched$r_version, ", and did not find it. Update it here, or set {.field dependencies.r.version} to an R version whose Bioconductor release has it.")
+      installed <- sub("^Bioconductor\\s*", "", source$release)
+      installed_r <- if (grepl("^[0-9]+\\.[0-9]+$", installed)) bioc_release_r_version(installed, map)
+      can_pin <- !is.null(installed_r) && installed != searched$release &&
+        identical(installed_r, searched$r_version)
+      paste0(
+        pkg, " is installed here from ", esc(source$release), ", but it is not in Bioconductor ", searched$release,
+        ", the release for R ", searched$r_version, ". ",
+        if (can_pin) paste0(
+          "Bioconductor ", installed, " also goes with R ", searched$r_version,
+          ". If it still has the package, pin it with {.field dependencies.r.bioconductor}: {.val ", installed, "}. Otherwise, "
+        ) else "To use it anyway, ",
+        local_fix, "."
+      )
     },
     github = , gitlab = , bitbucket = {
       path <- sub("^https://[^/]+/", "", source$url)
@@ -492,7 +524,14 @@ r_package_source <- function(package, lib.loc = NULL) {
   hosts <- c(github = "GitHub", gitlab = "GitLab", bitbucket = "Bitbucket")
   if (type %in% names(hosts) && !is.null(desc$RemoteUsername) && !is.null(desc$RemoteRepo)) {
     path <- paste0(desc$RemoteUsername, "/", desc$RemoteRepo)
-    return(from(type, paste0("https://", tolower(hosts[[type]]), ".", if (type == "bitbucket") "org" else "com", "/", path),
+    # RemoteHost names the server, as "gitlab.example.com" or, for a
+    # server's programming interface, "api.bitbucket.org/2.0".
+    host <- sub("/.*$", "", sub("^https?://", "", desc$RemoteHost %||% ""))
+    host <- sub("^api\\.", "", host)
+    if (!nzchar(host)) {
+      host <- paste0(tolower(hosts[[type]]), ".", if (type == "bitbucket") "org" else "com")
+    }
+    return(from(type, paste0("https://", host, "/", path),
                 sprintf("installed here from %s (%s)", hosts[[type]], path)))
   }
   if (type == "local") return(local)

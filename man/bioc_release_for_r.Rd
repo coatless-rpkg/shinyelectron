@@ -13,8 +13,9 @@ bioc_release_for_r(r_version, map = bioc_version_map_safe())
 }
 \value{
 A list with \code{release} and \code{status}, or \code{NULL} when \code{map} is \code{NULL}.
-Aborts with class \code{shinyelectron_bioc_no_release} when the table has no
-row for the R version.
+Aborts with class \code{shinyelectron_bioc_bad_r_version} when \code{r_version} has
+no minor number, and with class \code{shinyelectron_bioc_no_release} when the
+table has no row for the R version.
 }
 \description{
 Uses the release row for the R version, else the newest out-of-date row,
