@@ -400,6 +400,31 @@ test_that("export rejects a one-app apps: suite with a clear error", {
   expect_match(conditionMessage(err), "2 apps", fixed = TRUE)
 })
 
+test_that("export() names a suite entry without an id in readable words", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+  yaml::write_yaml(list(
+    build = list(type = "r-shiny", runtime_strategy = "system"),
+    apps = list(
+      list(id = "one", name = "One", path = "./apps/one"),
+      list(name = "Two", path = "./apps/two")
+    )
+  ), file.path(appdir, "_shinyelectron.yml"))
+
+  destdir <- file.path(withr::local_tempdir(), "out")
+  err <- expect_error(
+    export(appdir = appdir, destdir = destdir, build = FALSE, verbose = FALSE)
+  )
+  expect_match(conditionMessage(err), "entry 2 is missing required id", fixed = TRUE)
+  expect_match(conditionMessage(err), "apps: [{ id: 'dashboard', name: 'Dashboard'",
+               fixed = TRUE)
+})
+
 test_that("build_multi_app embeds the R runtime once with the unioned package set", {
   skip_if_not_installed("mockery")
 

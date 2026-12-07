@@ -633,8 +633,9 @@ check_suite_config <- function(config, verbose) {
 #' Checks each app whose `apps` entry gives a `path`, in its own folder with
 #' its own type and runtime strategy: its structure, the runtime and tooling
 #' it needs, and its dependencies, which are resolved as [export()] resolves
-#' them for a suite. The bundled Python apps must not pin one package to
-#' different versions.
+#' them for a suite. An entry without an `id` gets no dependency check, since
+#' that needs the id; [check_suite_config()] reports the missing id. The
+#' bundled Python apps must not pin one package to different versions.
 #'
 #' @param appdir Character. The suite root.
 #' @param suite_type Character. The suite's default app type.
@@ -662,7 +663,8 @@ check_suite_apps <- function(appdir, suite_type, config, verbose) {
     entry <- config$apps[[i]]
     # check_suite_config() reports an entry without a path.
     if (!is.list(entry) || !is.character(entry$path) || !nzchar(entry$path)) next
-    id <- if (is.character(entry$id) && nzchar(entry$id)) entry$id else paste("entry", i)
+    has_id <- is.character(entry$id) && length(entry$id) == 1 && nzchar(entry$id)
+    id <- if (has_id) entry$id else paste("entry", i)
     path <- resolve_config_path(entry$path, appdir)
     app_type <- resolve_app_type(entry, config)
     runtime_strategy <- resolve_app_strategy(entry, config)
@@ -677,21 +679,25 @@ check_suite_apps <- function(appdir, suite_type, config, verbose) {
       if (verbose) cli::cli_alert_danger("App directory does not exist: {.path {path}}")
       parts <- list(list(errors = paste0("App directory does not exist: ", path)))
     } else {
-      # The dependencies are resolved for this app alone, as export()
-      # resolves them within the suite.
-      one <- config
-      one$apps <- list(entry)
       parts <- list(
         check_app_structure(path, app_type, verbose),
-        check_app_runtime(app_type, runtime_strategy, config, verbose),
-        check_app_dependencies(
+        check_app_runtime(app_type, runtime_strategy, config, verbose)
+      )
+      # The dependencies are resolved for this app alone, as export()
+      # resolves them within the suite, which needs the app's id.
+      # check_suite_config() reports an entry without one.
+      deps <- NULL
+      if (has_id) {
+        one <- config
+        one$apps <- list(entry)
+        parts[[3]] <- check_app_dependencies(
           path, app_type, runtime_strategy, config, verbose,
           resolve = function() {
             resolve_suite_dependencies(appdir, suite_type, one, verbose = FALSE)[[1]]
           }
         )
-      )
-      deps <- parts[[3]]$deps
+        deps <- parts[[3]]$deps
+      }
       if (grepl("^py-", app_type) && identical(runtime_strategy, "bundled") &&
           !is.null(deps)) {
         bundled_py[[entry$name %||% id]] <- deps$requirements %||% deps$packages

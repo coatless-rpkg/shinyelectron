@@ -470,6 +470,40 @@ test_that("app_check reports the suite config problems that export() stops on", 
   }
 })
 
+test_that("app_check reports a suite entry without an id, name or path in readable words", {
+  cases <- list(
+    id = c(suite_yml[1:5], "  - name: Explorer", suite_yml[8:10]),
+    name = c(suite_yml[1:6], suite_yml[8:10]),
+    path = c(suite_yml[1:7], suite_yml[9:10])
+  )
+  for (field in names(cases)) {
+    root <- local_suite_check(cases[[field]])
+    local_mocked_bindings(resolve_app_dependencies = function(...) NULL)
+    res <- app_check(root, verbose = FALSE)
+    expect_false(res$pass, info = field)
+    expect_true(any(grepl(paste("is missing required", field), res$errors, fixed = TRUE)),
+                info = field)
+    expect_true(any(grepl("apps: [{ id: 'dashboard', name: 'Dashboard'", res$errors, fixed = TRUE)),
+                info = field)
+    expect_false(any(grepl("Could not parse", c(res$errors, res$warnings), fixed = TRUE)),
+                 info = field)
+  }
+})
+
+test_that("app_check skips the dependency check of a suite entry without an id", {
+  root <- local_suite_check(c(suite_yml[1:5], "  - name: Explorer", suite_yml[8:10]))
+  resolve <- mockery::mock(list(language = "r", packages = "shiny"), cycle = TRUE)
+  local_mocked_bindings(resolve_app_dependencies = resolve)
+
+  res <- app_check(root, verbose = FALSE)
+
+  # The entry is still checked, under its place in the list, but only the
+  # app with an id has its dependencies read.
+  expect_named(res$apps, c("dashboard", "entry 2"))
+  expect_length(mockery::mock_args(resolve), 1)
+  expect_false(any(grepl("length 1", c(res$errors, res$warnings), fixed = TRUE)))
+})
+
 test_that("app_check gives a suite's apps the runtime_strategy argument as their default", {
   yml <- c("apps:",
            "  - id: dashboard", "    name: Dashboard", "    path: apps/dashboard",

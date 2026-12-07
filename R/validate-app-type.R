@@ -188,8 +188,9 @@ check_suite_size <- function(config) {
 #' @param apps List. The `apps` entries of a suite configuration.
 #' @keywords internal
 validate_suite_entries <- function(apps) {
-  # Check for required fields
-  example_hint <- "Example: {.code apps: [{ id: 'dashboard', name: 'Dashboard', path: './src/dashboard' }]}"
+  # Check for required fields. The braces of the example are doubled so cli
+  # prints them rather than reading them as an expression.
+  example_hint <- "Example: {.code apps: [{{ id: 'dashboard', name: 'Dashboard', path: './src/dashboard' }}]}"
   for (i in seq_along(apps)) {
     app <- apps[[i]]
     if (is.null(app$id) || !nzchar(app$id)) {

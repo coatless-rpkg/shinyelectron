@@ -25,7 +25,8 @@ id.
 Checks each app whose \code{apps} entry gives a \code{path}, in its own folder with
 its own type and runtime strategy: its structure, the runtime and tooling
 it needs, and its dependencies, which are resolved as \code{\link[=export]{export()}} resolves
-them for a suite. The bundled Python apps must not pin one package to
-different versions.
+them for a suite. An entry without an \code{id} gets no dependency check, since
+that needs the id; \code{\link[=check_suite_config]{check_suite_config()}} reports the missing id. The
+bundled Python apps must not pin one package to different versions.
 }
 \keyword{internal}
