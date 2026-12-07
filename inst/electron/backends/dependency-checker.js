@@ -181,9 +181,14 @@ function rString(value) {
  * is one and the source otherwise, since some repositories (Bioconductor
  * annotation and experiment data) only offer source. A package without
  * compiled code whose source is newer than its ready-made build is installed
- * from source, as type = "both" would, rather than as the older build. The
- * ready-made builds are installed first, in a call of their own: a portable R
- * on macOS fixes their references to R's shared library only once
+ * from source rather than as the older build. The packages without compiled
+ * code that are installed from source go with type = "source": on macOS,
+ * type = "both" installs the older ready-made build when every package of
+ * the call has one. A package with compiled code and no ready-made build goes
+ * with type = "both", which with install.packages.compile.from.source set to
+ * "never" leaves it out rather than compiling it, and the closing check names
+ * it. The ready-made builds are installed first, in a call of their own: a
+ * portable R on macOS fixes their references to R's shared library only once
  * install.packages() returns, and a source package's load test loads its
  * dependencies. An R that only builds from source (Linux, Homebrew's R) stops
  * on type = "both", so there everything is installed with R's default type.
@@ -301,8 +306,9 @@ function rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing }
       'newer <- package_version(src[both, "Version"], strict = FALSE) > ' +
       'package_version(bin[both, "Version"], strict = FALSE); ' +
       'ready <- setdiff(ready, both[(src[both, "NeedsCompilation"] %in% "no" & newer) %in% TRUE]); ' +
+      'pure <- rownames(src)[src[, "NeedsCompilation"] %in% "no"]; ' +
       `if (length(ready) > 0) ${install('ready', 'binary')}; ` +
-      `for (q in setdiff(todo, ready)) ${install('q', 'both')} ` +
+      `for (q in setdiff(todo, ready)) if (q %in% pure) ${install('q', 'source')} else ${install('q', 'both')} ` +
       `} else for (q in todo) ${install('q')}`,
     ...(indexDir ? [copyIndexes('tempdir()', rString(indexDir), 'TRUE')] : []),
     `ok <- tryCatch({ loadNamespace(${p}, lib.loc = libs); TRUE }, ` +

@@ -783,13 +783,18 @@ r_lit <- function(x) encodeString(x, quote = "'")
 # "source", as on macOS and Windows), it takes a ready-made build when there
 # is one and the source otherwise (Bioconductor annotation and experiment
 # data repositories only offer source). A package without compiled code
-# whose source is newer than its ready-made build installs from source, as
-# type = "both" would, rather than as the older build. The ready-made builds
-# are installed first, in a call of their own: on macOS the portable R fixes
-# their references to R's shared library only once install.packages()
-# returns, and a source package's load test loads its dependencies. An R
-# that only builds from source (Linux) stops on type = "both", so there
-# everything is installed with R's default type.
+# whose source is newer than its ready-made build installs from source rather
+# than as the older build. The packages without compiled code that install
+# from source go with type = "source": on macOS, type = "both" installs the
+# older ready-made build when every package of the call has one. A package
+# with compiled code and no ready-made build goes with type = "both", which
+# with install.packages.compile.from.source set to "never" leaves it out
+# rather than compiling it, and the check after the install names it. The
+# ready-made builds are installed first, in a call of their own: on macOS the
+# portable R fixes their references to R's shared library only once
+# install.packages() returns, and a source package's load test loads its
+# dependencies. An R that only builds from source (Linux) stops on
+# type = "both", so there everything is installed with R's default type.
 #
 # The developer's profile is not read (see embed_r_runtime()), so the
 # download settings of the calling R, which that profile may have set, are
@@ -829,8 +834,10 @@ bundled_r_install_code <- function(pkgs, repos, lib) {
     "newer <- package_version(src[both, 'Version'], strict = FALSE) > ",
     "package_version(bin[both, 'Version'], strict = FALSE); ",
     "ready <- setdiff(ready, both[(src[both, 'NeedsCompilation'] %in% 'no' & newer) %in% TRUE]); ",
+    "pure <- rownames(src)[src[, 'NeedsCompilation'] %in% 'no']; ",
     "if (length(ready) > 0) ", install_call("ready", "binary"), "; ",
-    "for (p in setdiff(pkgs, ready)) ", install_call("p", "both"),
+    "for (p in setdiff(pkgs, ready)) if (p %in% pure) ", install_call("p", "source"),
+    " else ", install_call("p", "both"),
     " } else for (p in pkgs) ", install_call("p")
   )
 }

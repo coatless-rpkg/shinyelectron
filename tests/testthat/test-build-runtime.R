@@ -484,12 +484,12 @@ test_that("embed_r_runtime installs each source package after everything it reac
   installs <- function(calls) grep("^(options|libPaths) ", calls, value = TRUE, invert = TRUE)
   code <- bundled_install_code("topS", closure)
   calls <- run_bundled_install_code(code, source, binary)
-  expect_equal(installs(calls), c("binary readyB", "both srcOnlyD", "both srcOnlyC", "both topS"))
+  expect_equal(installs(calls), c("binary readyB", "source srcOnlyD", "source srcOnlyC", "source topS"))
 
   # The shape without srcOnlyD.
   short <- list(topS = c("readyB", "srcOnlyC"), readyB = "srcOnlyC", srcOnlyC = character(0))
   calls <- run_bundled_install_code(bundled_install_code("topS", short), source[names(short)], binary)
-  expect_equal(installs(calls), c("binary readyB", "both srcOnlyC", "both topS"))
+  expect_equal(installs(calls), c("binary readyB", "source srcOnlyC", "source topS"))
 
   # An R that only builds from source takes the same order.
   calls <- run_bundled_install_code(code, source, list(), pkg_type = "source")
@@ -505,7 +505,77 @@ test_that("embed_r_runtime installs a newer source of a package without compiled
   calls <- run_bundled_install_code(bundled_install_code("topN", closure), source, binary)
   # Only pureP builds without a compiler, so only pureP goes to the source step.
   expect_equal(grep("^(options|libPaths) ", calls, value = TRUE, invert = TRUE),
-               c("binary compC,topN", "both pureP"))
+               c("binary compC,topN", "source pureP"))
+})
+
+test_that("embed_r_runtime leaves a package with compiled code and no ready-made build to type = 'both'", {
+  skip_if_not_installed("mockery")
+  # With install.packages.compile.from.source set to "never", type = "both"
+  # leaves such a package out rather than compiling it.
+  closure <- list(topZ = c("compS", "pureS"), compS = character(0), pureS = character(0))
+  source <- list(topZ = pkg_entry(), compS = pkg_entry(compiled = TRUE), pureS = pkg_entry())
+  calls <- run_bundled_install_code(bundled_install_code("topZ", closure), source,
+                                    list(topZ = pkg_entry()))
+  expect_equal(grep("^(options|libPaths) ", calls, value = TRUE, invert = TRUE),
+               c("binary topZ", "both compS", "source pureS"))
+})
+
+# A repository in a temporary folder whose package pureP, without compiled
+# code, has a ready-made build of 1.0 for this R and a source of 1.1. Returns
+# its file:// address.
+local_newer_source_repo <- function(env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  make <- function(version) {
+    pkg <- file.path(dir, paste0("build-", version), "pureP")
+    dir.create(file.path(pkg, "R"), recursive = TRUE)
+    writeLines(c("Package: pureP", paste("Version:", version), "Title: A Test Package",
+                 "Description: A package for tests.", "Author: Test",
+                 "Maintainer: Test <test@example.org>", "License: MIT", "NeedsCompilation: no"),
+               file.path(pkg, "DESCRIPTION"))
+    writeLines("export(pureP)", file.path(pkg, "NAMESPACE"))
+    writeLines(sprintf("pureP <- function() \"%s\"", version), file.path(pkg, "R", "pureP.R"))
+    pkg
+  }
+  src <- file.path(dir, "repo", "src", "contrib")
+  bin <- file.path(dir, "repo", substring(utils::contrib.url("", "binary"), 2))
+  dir.create(src, recursive = TRUE)
+  dir.create(bin, recursive = TRUE)
+  withr::with_dir(dirname(make("1.1")), utils::tar(
+    file.path(src, "pureP_1.1.tar.gz"), "pureP", compression = "gzip", tar = "internal"
+  ))
+  tools::write_PACKAGES(src, type = "source")
+  lib <- file.path(dir, "build-lib")
+  dir.create(lib)
+  utils::install.packages(make("1.0"), lib = lib, repos = NULL, type = "source", quiet = TRUE)
+  withr::with_dir(lib, {
+    if (startsWith(.Platform$pkgType, "mac.binary")) {
+      utils::tar(file.path(bin, "pureP_1.0.tgz"), "pureP", compression = "gzip", tar = "internal")
+      tools::write_PACKAGES(bin, type = "mac.binary")
+    } else {
+      made <- suppressWarnings(utils::zip(file.path(bin, "pureP_1.0.zip"), "pureP"))
+      skip_if(made != 0, "cannot make a ready-made build here")
+      tools::write_PACKAGES(bin, type = "win.binary")
+    }
+  })
+  path <- normalizePath(file.path(dir, "repo"), winslash = "/")
+  paste0("file://", if (startsWith(path, "/")) "" else "/", path)
+}
+
+test_that("the bundled install code installs the newer source of a package without compiled code in a real R", {
+  skip_on_cran()
+  skip_if(.Platform$pkgType == "source", "this R installs only from source")
+  repo <- local_newer_source_repo()
+  lib <- withr::local_tempdir()
+  code_file <- withr::local_tempfile(fileext = ".R")
+  writeLines(bundled_r_install_code("pureP", repo, lib), code_file)
+
+  result <- processx::run(file.path(R.home("bin"), "Rscript"), code_file,
+                          env = local_r_env(lib), error_on_status = FALSE)
+
+  output <- paste(result$stderr, result$stdout)
+  expect_equal(result$status, 0, info = output)
+  expect_equal(unname(read.dcf(file.path(lib, "pureP", "DESCRIPTION"), "Version")[1, 1]), "1.1",
+               info = output)
 })
 
 test_that("embed_r_runtime keeps an R that installs ready-made builds from compiling, and leaves one that builds from source as it is", {
@@ -523,7 +593,7 @@ test_that("embed_r_runtime keeps an R that installs ready-made builds from compi
   for (calls in list(ready_made, from_source)) {
     expect_match(calls[[1]], "^options timeout")
     lib_at <- grep("^libPaths ", calls)
-    installs_at <- grep("^(binary|both|default) ", calls)
+    installs_at <- grep("^(binary|source|both|default) ", calls)
     expect_length(lib_at, 1)
     expect_match(calls[[lib_at]], "runtime/R/library$")
     expect_gt(length(installs_at), 0)

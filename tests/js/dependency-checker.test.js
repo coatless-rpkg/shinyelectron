@@ -154,6 +154,8 @@ const needsR = { skip: hasR ? false : 'needs R' };
 // - sourcechain: as sourcefirst, and srcOnlyC imports srcOnlyD (source only).
 // - newer: topN imports pureP and compC. Both have a ready-made build of 1.0
 //   and a source of 1.1; pureP has no compiled code, compC has.
+// - compiledsource: topZ (a ready-made build) imports compS and pureS (both
+//   source only); compS has compiled code, pureS has not.
 // - basereq: topB imports methods (>= 99.0), newer than the R's own.
 // Other environment variables: FAKE_LOG records each install.packages() call
 // as "<type> <packages>", FAKE_PKG_TYPE replaces .Platform$pkgType,
@@ -196,6 +198,11 @@ if (nzchar(Sys.getenv("FAKE_PROFILE_FAILS")) && nzchar(Sys.getenv("FAKE_CHILD"))
     bversions = c(topN = "1.0", pureP = "1.0", compC = "1.0"),
     compiled = c("topN", "compC"),
     binary = c("topN", "pureP", "compC"), installed = character(0)),
+  compiledsource = list(
+    imports = c(topZ = "compS, pureS", compS = NA, pureS = NA),
+    versions = c(topZ = "1.0", compS = "1.0", pureS = "1.0"),
+    compiled = "compS",
+    binary = "topZ", installed = character(0)),
   basereq = list(
     imports = c(topB = "methods (>= 99.0)"),
     versions = c(topB = "1.0"),
@@ -314,7 +321,7 @@ test('rInstallCode installs every missing package it needs, ready-made builds fi
     // A portable R on macOS fixes the ready-made builds only once
     // install.packages() returns, so they come first, in a call of their own.
     // The source-only package reached through them is installed too.
-    assert.deepStrictEqual(run.calls, ['binary readyB,topA', 'both srcOnlyC'], run.output);
+    assert.deepStrictEqual(run.calls, ['binary readyB,topA', 'source srcOnlyC'], run.output);
     assert.strictEqual(run.status, 0, run.output);
   });
 });
@@ -360,7 +367,7 @@ test('rInstallCode updates an installed dependency that is older than a package 
     fs.mkdirSync(lib);
     const ready = runWithFakeR(dir, rInstallCode('topX', repos, lib),
       { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: READY });
-    assert.deepStrictEqual(ready.calls, ['binary topX', 'both oldDep'], ready.output);
+    assert.deepStrictEqual(ready.calls, ['binary topX', 'source oldDep'], ready.output);
     assert.strictEqual(ready.status, 0, ready.output);
     const source = runWithFakeR(dir, rInstallCode('topX', repos, lib),
       { FAKE_WORLD: 'outdated', FAKE_PKG_TYPE: 'source' });
@@ -417,7 +424,7 @@ test('rInstallCode installs the package after the source packages it reaches thr
     // and topS reaches srcOnlyC only through readyB.
     const run = runWithFakeR(dir, rInstallCode('topS', repos, lib),
       { FAKE_WORLD: 'sourcefirst', FAKE_PKG_TYPE: READY });
-    assert.deepStrictEqual(run.calls, ['binary readyB', 'both srcOnlyC', 'both topS'], run.output);
+    assert.deepStrictEqual(run.calls, ['binary readyB', 'source srcOnlyC', 'source topS'], run.output);
     assert.strictEqual(run.status, 0, run.output);
   });
 });
@@ -432,7 +439,7 @@ test('rInstallCode installs each source package after everything it reaches, thr
     const run = runWithFakeR(dir, rInstallCode('topS', repos, lib),
       { FAKE_WORLD: 'sourcechain', FAKE_PKG_TYPE: READY });
     assert.deepStrictEqual(run.calls,
-      ['binary readyB', 'both srcOnlyD', 'both srcOnlyC', 'both topS'], run.output);
+      ['binary readyB', 'source srcOnlyD', 'source srcOnlyC', 'source topS'], run.output);
     assert.strictEqual(run.status, 0, run.output);
   });
 });
@@ -445,8 +452,82 @@ test('rInstallCode installs a newer source of a package without compiled code in
     // pureP builds without a compiler, so only pureP goes to the source step.
     const run = runWithFakeR(dir, rInstallCode('topN', repos, lib),
       { FAKE_WORLD: 'newer', FAKE_PKG_TYPE: READY });
-    assert.deepStrictEqual(run.calls, ['binary compC,topN', 'both pureP'], run.output);
+    assert.deepStrictEqual(run.calls, ['binary compC,topN', 'source pureP'], run.output);
     assert.strictEqual(run.status, 0, run.output);
+  });
+});
+
+test('rInstallCode leaves a package with compiled code and no ready-made build to type = "both"', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    // With install.packages.compile.from.source set to "never", type = "both"
+    // leaves such a package out rather than compiling it.
+    const run = runWithFakeR(dir, rInstallCode('topZ', repos, lib),
+      { FAKE_WORLD: 'compiledsource', FAKE_PKG_TYPE: READY });
+    assert.deepStrictEqual(run.calls, ['binary topZ', 'both compS', 'source pureS'], run.output);
+    assert.strictEqual(run.status, 0, run.output);
+  });
+});
+
+// The R code that makes, in the folder it is given, a repository whose
+// package pureP, without compiled code, has a ready-made build of 1.0 and a
+// source of 1.1, for this R. It stops with status 3 in an R that installs
+// only from source, and with status 4 when it cannot make the ready-made
+// build, as on Windows without a zip program.
+const NEWER_SOURCE_REPO = String.raw`
+dir <- commandArgs(TRUE)[1]
+if (.Platform$pkgType == "source") quit(status = 3)
+make <- function(version) {
+  pkg <- file.path(dir, paste0("build-", version), "pureP")
+  dir.create(file.path(pkg, "R"), recursive = TRUE)
+  writeLines(c("Package: pureP", paste("Version:", version), "Title: A Test Package",
+               "Description: A package for tests.", "Author: Test",
+               "Maintainer: Test <test@example.org>", "License: MIT", "NeedsCompilation: no"),
+             file.path(pkg, "DESCRIPTION"))
+  writeLines("export(pureP)", file.path(pkg, "NAMESPACE"))
+  writeLines(sprintf("pureP <- function() \"%s\"", version), file.path(pkg, "R", "pureP.R"))
+  pkg
+}
+src <- file.path(dir, "repo", "src", "contrib")
+bin <- file.path(dir, "repo", substring(contrib.url("", "binary"), 2))
+dir.create(src, recursive = TRUE)
+dir.create(bin, recursive = TRUE)
+setwd(dirname(make("1.1")))
+utils::tar(file.path(src, "pureP_1.1.tar.gz"), "pureP", compression = "gzip", tar = "internal")
+tools::write_PACKAGES(src, type = "source")
+lib <- file.path(dir, "build-lib")
+dir.create(lib)
+install.packages(make("1.0"), lib = lib, repos = NULL, type = "source", quiet = TRUE)
+setwd(lib)
+made <- if (startsWith(.Platform$pkgType, "mac.binary")) {
+  utils::tar(file.path(bin, "pureP_1.0.tgz"), "pureP", compression = "gzip", tar = "internal") == 0 &&
+    tools::write_PACKAGES(bin, type = "mac.binary") > 0
+} else {
+  suppressWarnings(utils::zip(file.path(bin, "pureP_1.0.zip"), "pureP")) == 0 &&
+    tools::write_PACKAGES(bin, type = "win.binary") > 0
+}
+if (!isTRUE(made)) quit(status = 4)
+`;
+
+test('rInstallCode installs the newer source of a package without compiled code in a real R', needsR, (t) => {
+  withTempDir((dir) => {
+    const made = spawnSync('Rscript', ['-e', NEWER_SOURCE_REPO, dir], { encoding: 'utf8' });
+    if (made.status === 3) return t.skip('this R installs only from source');
+    if (made.status === 4) return t.skip('cannot make a ready-made build here');
+    assert.strictEqual(made.status, 0, `${made.stderr}${made.stdout}`);
+    const repo = path.join(dir, 'repo').replace(/\\/g, '/');
+    const url = `file://${repo.startsWith('/') ? '' : '/'}${repo}`;
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const file = path.join(dir, 'install.R');
+    fs.writeFileSync(file, rInstallCode('pureP', [url], lib));
+
+    const run = spawnSync('Rscript', [file], { encoding: 'utf8' });
+
+    assert.strictEqual(run.status, 0, `${run.stderr}${run.stdout}`);
+    const description = fs.readFileSync(path.join(lib, 'pureP', 'DESCRIPTION'), 'utf8');
+    assert.match(description, /^Version: 1\.1$/m, `${run.stderr}${run.stdout}`);
   });
 });
 
