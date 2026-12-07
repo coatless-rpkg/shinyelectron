@@ -665,9 +665,11 @@ test('container', 'Container: an engine that never says the host port fails the 
 
 test('container', 'Container: a container that stops just before the startup timeout is reported as stopped', async () => {
   const be = newBackend(Container);
-  // It stops half a second before the timeout, and its log stream stays open
-  // past the timeout, so the timeout comes while the stop is being reported.
-  const app = makeApp({ mode: 'exit', code: 3, delay: 2450, lastChunk: 5000 });
+  // It stops two seconds before the timeout, and its log stream stays open
+  // for five seconds after, which the report waits for, so the timeout comes
+  // while the stop is being reported.
+  be.logEndWaitMs = 10000;
+  const app = makeApp({ mode: 'exit', code: 3, delay: 1000, lastChunk: 5000 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 3000 }) }),
     20000, 'start()'

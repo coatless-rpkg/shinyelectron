@@ -136,6 +136,9 @@ class ContainerBackend extends EventEmitter {
     // How long the engine may take to say which host port it gave the
     // container before the start fails.
     this.portTimeoutMs = 30000;
+    // How long a report of a stopped container waits for the log stream to
+    // deliver the container's last lines.
+    this.logEndWaitMs = 1000;
   }
 
   /**
@@ -705,10 +708,10 @@ class ContainerBackend extends EventEmitter {
       const current = () => (!settled && !superseded()) ||
         (containerId !== null && this.servingContainerId === containerId);
 
-      // Run `fn` once the log stream has delivered its last lines, for a
-      // second at most. The stream ends when the container stops. Its
-      // 'close', not its exit, marks the end: output can still arrive after
-      // the process has exited.
+      // Run `fn` once the log stream has delivered its last lines, waiting
+      // this.logEndWaitMs at most. The stream ends when the container stops.
+      // Its 'close', not its exit, marks the end: output can still arrive
+      // after the process has exited.
       const whenLogEnds = (fn) => {
         if (!logProc || logClosed) {
           fn();
@@ -721,7 +724,7 @@ class ContainerBackend extends EventEmitter {
           clearTimeout(timer);
           fn();
         };
-        const timer = setTimeout(finish, 1000);
+        const timer = setTimeout(finish, this.logEndWaitMs);
         logProc.once('close', finish);
       };
       // What the container printed, leaving out what the engine said about a
