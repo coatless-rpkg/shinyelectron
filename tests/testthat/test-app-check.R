@@ -617,6 +617,34 @@ test_that("app_check looks up the newest R for the first target platform, as exp
   expect_equal(asked, list(other, other))
 })
 
+test_that("app_check looks up the newest R for this machine when the target platform is not valid", {
+  skip_if_not_installed("renv")
+  skip_if_not_installed("mockery")
+  newest <- mockery::mock("4.6.2", cycle = TRUE)
+  local_mocked_bindings(
+    r_portable_latest_version = newest,
+    check_r_packages_on_repos = function(packages, repos, strategy, ..., r_version = NULL) {
+      r_version()
+      list(repos = unlist(repos), bioconductor = NULL, missing = character(0))
+    }
+  )
+
+  appdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+             file.path(appdir, "app.R"))
+  local_no_electron_lookup()
+  res <- app_check(appdir, runtime_strategy = "bundled", platform = "solaris", verbose = FALSE)
+  expect_false(res$pass)
+
+  root <- local_suite_check(sub("runtime_strategy: system", "runtime_strategy: bundled",
+                                suite_yml, fixed = TRUE))
+  app_check(root, platform = "solaris", verbose = FALSE)
+
+  # NULL asks for this machine's platform.
+  asked <- lapply(mockery::mock_args(newest), `[[`, 1)
+  expect_equal(asked, list(NULL, NULL))
+})
+
 # A package source folder for MyPkg, a local package, under `parent`.
 write_my_pkg <- function(parent) {
   dir.create(file.path(parent, "MyPkg"), recursive = TRUE)

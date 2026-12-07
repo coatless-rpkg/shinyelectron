@@ -166,7 +166,8 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   # Targets as export() resolves them: the platform argument, else
   # build.platforms, else this machine, and build.architectures, else this
   # machine's architecture. An invalid platform argument is reported with the
-  # target checks below, and the other checks use it as given.
+  # target checks below, and the other checks use it as given, except for the
+  # newest R.
   resolved <- catch_conditions(resolve_build_targets(platform, NULL, config))
   targets_err <- resolved$error
   targets <- resolved$value %||% list(
@@ -175,6 +176,12 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
     from_config = character(0)
   )
   platform <- targets$platform
+  # The dependency checks look up the newest R for the first target platform,
+  # as export() does. When that platform is not valid, which the target
+  # checks report, they look it up for this machine.
+  r_platform <- if (isTRUE(platform[1] %in% SHINYELECTRON_DEFAULTS$valid_platforms)) {
+    platform[1]
+  }
   sign <- sign %||% isTRUE(config$signing$sign)
 
   if (verbose) {
@@ -246,7 +253,7 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
     for (found in list(
       check_app_runtime(app_type, runtime_strategy, config, verbose),
       check_app_dependencies(appdir, app_type, runtime_strategy, config, verbose,
-                             platform = platform[1])
+                             platform = r_platform)
     )) {
       errors <- c(errors, found$errors)
       warnings <- c(warnings, found$warnings)
@@ -372,7 +379,7 @@ app_check <- function(appdir = ".", app_type = NULL, runtime_strategy = NULL,
   # --- Check: Each app of a suite ---
   if (suite) {
     checked_apps <- check_suite_apps(appdir, app_type, config, verbose,
-                                     platform = platform[1])
+                                     platform = r_platform)
     errors <- c(errors, checked_apps$errors)
     warnings <- c(warnings, checked_apps$warnings)
     info <- c(info, checked_apps$info)
