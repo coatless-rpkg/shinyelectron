@@ -199,6 +199,17 @@ test_that("a crashed window shows the error screen", {
   expect_match(lifecycle, "case 'window_crashed':", fixed = TRUE)
 })
 
+test_that("the error screen shows the line breaks of its message and wraps long lines", {
+  # Messages such as R's last lines and a failed image build run over
+  # several lines.
+  page <- paste(readLines(system.file("electron", "shared", "lifecycle.html",
+                                      package = "shinyelectron")), collapse = "\n")
+  rule <- regmatches(page, regexpr("\\.error-message \\{[^}]*\\}", page))
+  expect_length(rule, 1)
+  expect_match(rule, "white-space: pre-wrap;", fixed = TRUE)
+  expect_match(rule, "overflow-wrap: anywhere;", fixed = TRUE)
+})
+
 test_that("a suite goes back to the launcher through one function", {
   skip_on_cran()
   for (template in c("default", "minimal")) {

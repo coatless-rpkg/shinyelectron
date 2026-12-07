@@ -146,6 +146,9 @@
   answered, such as `pull access denied`, instead of only the command that
   failed.
 
+* The error screen now shows each line of a message on its own line, such as
+  the last lines of a container's log, instead of running them together.
+
 * A `container` app's image now fails to build when a package does not
   install, naming the package, instead of the app failing to start from it.
 

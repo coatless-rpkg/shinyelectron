@@ -60,7 +60,10 @@
     }
     .error-title { font-size: 16px; font-weight: 600; color: #991b1b; margin-bottom: 8px;
       user-select: text; -webkit-user-select: text; -webkit-app-region: no-drag; }
+    /* A message can run over several lines, such as R's last lines: keep its
+       line breaks, and break a long word, such as a path, to fit. */
     .error-message { font-size: 13px; color: #7f1d1d; margin-bottom: 16px;
+      white-space: pre-wrap; overflow-wrap: anywhere;
       user-select: text; -webkit-user-select: text; -webkit-app-region: no-drag; }
     .error-logs {
       text-align: left; background: #fee2e2; padding: 12px;
