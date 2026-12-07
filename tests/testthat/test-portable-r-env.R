@@ -47,9 +47,13 @@ test_that("embed_r_runtime installs packages from an empty directory without the
     R_ENVIRON_USER = "/home/me/.Renviron", R_PROFILE_USER = "/home/me/.Rprofile",
     SHINYELECTRON_TEST_VAR = "kept"
   )
-  # A longer download time limit, as a developer's profile may set for large
-  # Bioconductor data packages.
-  withr::local_options(timeout = 900)
+  # Download settings a developer's profile may set: a longer time limit for
+  # large Bioconductor data packages, and the download method and its extra
+  # arguments for a proxy.
+  withr::local_options(
+    timeout = 900, download.file.method = "curl",
+    download.file.extra = "--proxy 'http://proxy.example:3128' -H \"X-It: a\\b\""
+  )
 
   mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(out, "cached-r"))
   mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
@@ -72,7 +76,7 @@ test_that("embed_r_runtime installs packages from an empty directory without the
       wd_files = if (!is.null(wd)) list.files(wd, all.files = TRUE, no.. = TRUE),
       wd_is_project = !is.null(wd) && identical(normalizePath(wd), normalizePath(project)),
       profile = if (file.exists(profile)) readLines(profile),
-      code = args[[2]]
+      code = install_code_from(args)
     )
     fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
     list(status = 0, stdout = "", stderr = "")
@@ -100,9 +104,14 @@ test_that("embed_r_runtime installs packages from an empty directory without the
   lib <- as.character(fs::path_abs(fs::path(out, "runtime", "R", "library")))
   expect_equal(seen$profile, sprintf(".libPaths(c(%s, .libPaths()))", encodeString(lib, quote = "'")))
   expect_equal(seen$env[["SHINYELECTRON_TEST_VAR"]], "kept")
-  # The calling R's download time limit, which its profile may have set,
-  # still applies.
-  expect_match(seen$code, "options(timeout = 900)", fixed = TRUE)
+  # The calling R's download settings, which its profile may have set, still
+  # apply.
+  first <- parse(text = seen$code)[[1]]
+  expect_identical(first[[1]], as.name("options"))
+  expect_equal(lapply(as.list(first)[-1], eval), list(
+    timeout = 900, download.file.method = "curl",
+    download.file.extra = "--proxy 'http://proxy.example:3128' -H \"X-It: a\\b\""
+  ))
 })
 
 test_that("embed_r_runtime installs into the bundled library when the output folder is a relative path", {
@@ -127,7 +136,7 @@ test_that("embed_r_runtime installs into the bundled library when the output fol
   mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ..., wd = NULL, env = NULL) {
-    code <- args[[2]]
+    code <- install_code_from(args)
     lib <- regmatches(code, regexec("lib = '([^']+)'", code))[[1]][2]
     lib_paths <- regmatches(code, regexec("\\.libPaths\\('([^']+)'\\)", code))[[1]][2]
     # The install runs in `wd`, so that is where the library has to be found from.

@@ -209,18 +209,28 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       # Keyed on the build HOST pkgType (detect_current_platform()), not the
       # target `platform` argument; they coincide for any successful build.
       # The developer's profile is not read (see below), so the download
-      # time limit of the calling R, which that profile may have raised for
-      # large packages, is passed on.
-      timeout_str <- sprintf("options(timeout = %s); ", format(max(getOption("timeout", 60), 60)))
+      # settings of the calling R, which that profile may have set, are passed
+      # on: the time limit, raised for large packages, and the download
+      # method and its extra arguments, as for a proxy.
+      download_opts <- Filter(Negate(is.null), list(
+        timeout = max(getOption("timeout", 60), 60),
+        download.file.method = getOption("download.file.method"),
+        download.file.extra = getOption("download.file.extra")
+      ))
+      download_str <- sprintf("options(%s); ", paste(
+        names(download_opts),
+        vapply(download_opts, function(x) paste(deparse(x), collapse = " "), character(1)),
+        sep = " = ", collapse = ", "
+      ))
       if (identical(detect_current_platform(), "linux")) {
         r_code <- paste0(
-          timeout_str,
+          download_str,
           sprintf(".libPaths(%s); ", lib_str),
           sprintf("for (p in c(%s)) ", pkg_str), install_call("p")
         )
       } else {
         r_code <- paste0(
-          timeout_str,
+          download_str,
           "options(install.packages.compile.from.source = 'never'); ",
           sprintf(".libPaths(%s); ", lib_str),
           sprintf("pkgs <- c(%s); ", pkg_str),
@@ -249,12 +259,19 @@ embed_r_runtime <- function(output_dir, packages, repos, version,
       # environ file, and its environment is passed on. The whole tree, which
       # for Bioconductor packages built from source can take a long time,
       # must install within one time limit.
+      # R reads the code from a file of its own: R's front end on macOS and
+      # Linux passes code given with -e through echo, which turns each pair
+      # of backslashes into one, so a quoted address or path holding one
+      # would not reach R as written.
       install_wd <- tempfile("shinyelectron-r-install-")
       dir.create(install_wd)
       on.exit(unlink(install_wd, recursive = TRUE), add = TRUE)
+      code_file <- tempfile("shinyelectron-install-", fileext = ".R")
+      writeLines(r_code, code_file, useBytes = TRUE)
+      on.exit(unlink(code_file), add = TRUE)
       install_timeout <- 1800
       result <- processx::run(
-        bundled_rscript, c("-e", r_code),
+        bundled_rscript, code_file,
         wd = install_wd,
         env = local_r_env(lib_unix),
         error_on_status = FALSE,

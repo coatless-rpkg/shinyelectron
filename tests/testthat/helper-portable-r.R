@@ -18,3 +18,9 @@ cached_portable_r <- function(platform, arch) {
   }
   NULL
 }
+
+# The R code embed_r_runtime() gives the portable R, read from the file it
+# names, while a stub of processx::run() runs: the file is removed afterwards.
+install_code_from <- function(args) {
+  paste(readLines(args[[length(args)]], warn = FALSE), collapse = "\n")
+}

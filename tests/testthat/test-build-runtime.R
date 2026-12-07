@@ -35,7 +35,7 @@ test_that("embed_r_runtime resolves the recursive closure minus pre_installed an
 
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
-    run_rec(command = command, args = args)
+    run_rec(command = command, args = args, code = install_code_from(args))
     lib <- fs::path(out, "runtime", "R", "library")
     for (p in c("shiny", "htmltools")) fs::dir_create(fs::path(lib, p))
     list(status = 0, stdout = "", stderr = "")
@@ -59,7 +59,7 @@ test_that("embed_r_runtime resolves the recursive closure minus pre_installed an
   expect_equal(mockery::mock_args(copy_rec)[[1]]$dst, fs::path(out, "runtime", "R"))
 
   # The install ran against the SIBLING runtime/R/library path.
-  r_code <- mockery::mock_args(run_rec)[[1]]$args[[2]]
+  r_code <- mockery::mock_args(run_rec)[[1]]$code
   expect_match(r_code, "runtime/R/library", fixed = TRUE)
 
   # Resolved set == recursive closure {shiny,htmltools,rlang} minus pre_installed {rlang}.
@@ -170,7 +170,7 @@ test_that("embed_r_runtime gives R a library path that holds a quote intact", {
                 function(packages, db, which, recursive) list(shiny = character(0)))
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
-    run_rec(args = args)
+    run_rec(args = args, code = install_code_from(args))
     fs::dir_create(fs::path(lib, "shiny"))
     list(status = 0, stdout = "", stderr = "")
   })
@@ -183,7 +183,7 @@ test_that("embed_r_runtime gives R a library path that holds a quote intact", {
       repos = c(CRAN = "https://cloud.r-project.org"),
       version = "4.4.1", platform = "mac", arch = "arm64", verbose = FALSE
     )
-    r_code <- mockery::mock_args(run_rec)[[length(mockery::mock_args(run_rec))]]$args[[2]]
+    r_code <- mockery::mock_args(run_rec)[[length(mockery::mock_args(run_rec))]]$code
     tokens <- utils::getParseData(parse(text = r_code, keep.source = TRUE))
     strings <- vapply(tokens$text[tokens$token == "STR_CONST"],
                       function(x) eval(parse(text = x)[[1]]), character(1), USE.NAMES = FALSE)
@@ -229,7 +229,7 @@ test_that("embed_r_runtime counts the bundled R's own packages as installed", {
   mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
-    run_rec(args = args)
+    run_rec(args = args, code = install_code_from(args))
     # Only the repository packages arrive in the bundled library.
     for (p in c("shiny", "htmltools")) {
       fs::dir_create(fs::path(out, "runtime", "R", "library", p), recurse = TRUE)
@@ -243,7 +243,7 @@ test_that("embed_r_runtime counts the bundled R's own packages as installed", {
     version = "4.6.2", platform = "mac", arch = "arm64", verbose = FALSE
   ))
 
-  r_code <- mockery::mock_args(run_rec)[[1]]$args[[2]]
+  r_code <- mockery::mock_args(run_rec)[[1]]$code
   expect_match(r_code, "'shiny'", fixed = TRUE)
   expect_match(r_code, "'htmltools'", fixed = TRUE)
   # install.packages() refuses base packages, so they are not asked for.
@@ -325,7 +325,7 @@ test_that("embed_r_runtime installs local packages after the repository packages
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
     steps_rec("repository")
-    run_rec(args = args)
+    run_rec(args = args, code = install_code_from(args))
     lib <- fs::path(out, "runtime", "R", "library")
     for (p in c("shiny", "jsonlite")) fs::dir_create(fs::path(lib, p), recurse = TRUE)
     list(status = 0, stdout = "", stderr = "")
@@ -355,7 +355,7 @@ test_that("embed_r_runtime installs local packages after the repository packages
 
   # The local package's declared import comes from the repository; the local
   # package itself never does.
-  r_code <- mockery::mock_args(run_rec)[[1]]$args[[2]]
+  r_code <- mockery::mock_args(run_rec)[[1]]$code
   resolved_for <- mockery::mock_args(deps_rec)[[1]]$packages
   expect_match(r_code, "'jsonlite'", fixed = TRUE)
   expect_match(r_code, "'shiny'", fixed = TRUE)
@@ -391,7 +391,7 @@ test_that("embed_r_runtime falls back to the default repository when repos is NU
   mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
   run_rec <- mockery::mock()
   mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
-    run_rec(args = args)
+    run_rec(args = args, code = install_code_from(args))
     fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
     list(status = 0, stdout = "", stderr = "")
   })
@@ -402,7 +402,7 @@ test_that("embed_r_runtime falls back to the default repository when repos is NU
   )
 
   expect_equal(mockery::mock_args(avail_rec)[[1]]$repos, "https://cloud.r-project.org")
-  r_code <- mockery::mock_args(run_rec)[[1]]$args[[2]]
+  r_code <- mockery::mock_args(run_rec)[[1]]$code
   expect_match(r_code, "repos = c('https://cloud.r-project.org')", fixed = TRUE)
 })
 
@@ -428,7 +428,7 @@ bundled_install_code <- function(packages, closure, host = "mac",
     },
     detect_current_platform = function() host,
     `processx::run` = function(command, args, ...) {
-      run_rec(args = args)
+      run_rec(args = args, code = install_code_from(args))
       for (p in names(closure)) fs::dir_create(fs::path(lib, p), recurse = TRUE)
       list(status = 0, stdout = "", stderr = "")
     }
@@ -438,7 +438,7 @@ bundled_install_code <- function(packages, closure, host = "mac",
     output_dir = out, packages = packages, repos = repos,
     version = "4.6.2", platform = "mac", arch = "arm64", verbose = FALSE
   )
-  mockery::mock_args(run_rec)[[1]]$args[[2]]
+  mockery::mock_args(run_rec)[[1]]$code
 }
 
 # Run bundled install code in an environment where the repository indexes
@@ -504,6 +504,40 @@ test_that("embed_r_runtime installs a newer source of a package without compiled
   calls <- run_bundled_install_code(bundled_install_code("topN", closure), source, binary)
   # Only pureP builds without a compiler, so only pureP goes to the source step.
   expect_equal(calls, c("binary compC,topN", "both pureP"))
+})
+
+test_that("embed_r_runtime gives the portable R its install code in a file, removed afterwards", {
+  skip_if_not_installed("mockery")
+  # R's front end on macOS and Linux passes code given with -e through echo,
+  # which turns each pair of backslashes into one.
+  out <- withr::local_tempdir()
+  run_rec <- mockery::mock()
+  mockery::stub(embed_r_runtime, "install_r_portable", function(...) fs::path(out, "cached-r"))
+  mockery::stub(embed_r_runtime, "copy_dir_contents", function(src, dst) {
+    fs::dir_create(fs::path(dst, "bin"), recurse = TRUE)
+    writeLines("#!/bin/sh", fs::path(dst, "bin", "Rscript"))
+    invisible(dst)
+  })
+  mockery::stub(embed_r_runtime, "r_executable",
+                function(...) fs::path(out, "runtime", "R", "bin", "Rscript"))
+  mockery::stub(embed_r_runtime, "utils::available.packages",
+                function(repos) matrix(nrow = 0, ncol = 0))
+  mockery::stub(embed_r_runtime, "tools::package_dependencies", function(...) list())
+  mockery::stub(embed_r_runtime, "detect_current_platform", function() "mac")
+  mockery::stub(embed_r_runtime, "processx::run", function(command, args, ...) {
+    run_rec(args = args, exists = file.exists(args[[length(args)]]))
+    fs::dir_create(fs::path(out, "runtime", "R", "library", "shiny"), recurse = TRUE)
+    list(status = 0, stdout = "", stderr = "")
+  })
+
+  embed_r_runtime(
+    output_dir = out, packages = "shiny", repos = "file:///C:\\repo\\",
+    version = "4.6.1", platform = "mac", arch = "arm64", verbose = FALSE
+  )
+  seen <- mockery::mock_args(run_rec)[[1]]
+  expect_length(seen$args, 1)
+  expect_true(seen$exists)
+  expect_false(file.exists(seen$args[[1]]))
 })
 
 test_that("embed_r_runtime gives R repository addresses that hold backslashes intact", {
