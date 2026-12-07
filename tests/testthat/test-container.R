@@ -443,6 +443,25 @@ test_that("a package CRAN does not have, needed by a Bioconductor package, does 
                "libcurl4-openssl-dev")
 })
 
+test_that("a rejected lookup is asked again whatever download method reports it", {
+  local_fake_bioc(soft = "rtracklayer", fields = c(rtracklayer = "Imports: XML, GoneFromCRAN"))
+  service <- fake_sysreqs_service(
+    cran = list(curl = "libcurl4-openssl-dev", XML = "libxml2-dev"),
+    bioc = list(rtracklayer = character(0))
+  )
+  # download.file(method = "curl") or "wget" reports a rejection without
+  # R's libcurl wording "HTTP status was".
+  external <- function(url, destfile, ...) {
+    tryCatch(service$download(url, destfile, ...),
+             error = function(e) stop("'curl' call had nonzero exit status"))
+  }
+  mockery::stub(query_sysreqs, "utils::download.file", external)
+
+  expect_equal(query_sysreqs(c("curl", "rtracklayer"), bioc_release = "3.24"),
+               "libcurl4-openssl-dev")
+  expect_length(grep("/repos/cran/", service$asked(), fixed = TRUE), 2)
+})
+
 test_that("a Bioconductor package does not empty the dependency file's system libraries", {
   local_fake_bioc(soft = "Biostrings")
   service <- fake_sysreqs_service(

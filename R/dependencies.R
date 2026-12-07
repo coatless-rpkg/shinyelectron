@@ -31,12 +31,15 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
   if (length(pkgs) == 0) return(character(0))
 
   # What Package Manager's `source` gives for `names`: `packages`, the system
-  # packages, or NULL when the request fails, and `reached`, whether the
-  # service answered. It answers a name the source does not know with an HTTP
-  # error, which R reports as "HTTP status was ..."; any other failure, such
-  # as no network, means it was not reached.
+  # packages, or NULL when the request fails, and `offline`, whether it failed
+  # in a way that means the service could not be reached at all, such as a
+  # host name that does not resolve. Package Manager answers a name the
+  # source does not know with an HTTP error. How R words a failure depends
+  # on the download method, so only the wordings of a network failure that
+  # R's own methods use count as offline; any other failure may be a
+  # rejection.
   ask <- function(source, names, query = "") {
-    if (length(names) == 0) return(list(packages = character(0), reached = TRUE))
+    if (length(names) == 0) return(list(packages = character(0), offline = FALSE))
     url <- paste0(
       "https://packagemanager.posit.co/__api__/repos/", source, "/sysreqs",
       "?all=false&distribution=", distribution, "&release=", release, query,
@@ -57,19 +60,27 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
       }
     )
     if (!ok) {
-      return(list(packages = NULL, reached = any(grepl("HTTP status", said$messages, fixed = TRUE))))
+      return(list(packages = NULL, offline = any(grepl(offline_pattern, said$messages, ignore.case = TRUE))))
     }
     parsed <- tryCatch(
       jsonlite::fromJSON(tmp, simplifyVector = FALSE),
       error = function(e) NULL
     )
     reqs <- parsed$requirements
-    if (is.null(reqs)) return(list(packages = NULL, reached = TRUE))
+    if (is.null(reqs)) return(list(packages = NULL, offline = FALSE))
     list(
       packages = as.character(unlist(lapply(reqs, function(r) r$requirements$packages))),
-      reached = TRUE
+      offline = FALSE
     )
   }
+  # libcurl's words for a host that cannot be found or reached, and
+  # Windows' wininet's.
+  offline_pattern <- paste(
+    "resolve host", "resolve proxy", "couldn't connect", "failed to connect",
+    "timeout was reached", "timed out", "connection refused",
+    "server name or address could not be resolved", "cannot connect",
+    sep = "|"
+  )
 
   cran <- pkgs
   bioc <- character(0)
@@ -82,7 +93,7 @@ query_sysreqs <- function(pkgs, distribution = "ubuntu", release = "24.04",
   }
 
   from_cran <- ask("cran", c(cran, needed))
-  if (is.null(from_cran$packages) && from_cran$reached && length(needed) > 0) {
+  if (is.null(from_cran$packages) && !from_cran$offline && length(needed) > 0) {
     # A package that only Bioconductor packages need may have left CRAN.
     # When the service could not be reached at all, asking again would fail
     # the same way.
