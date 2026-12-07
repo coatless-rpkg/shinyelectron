@@ -425,14 +425,16 @@ check_py_pin_conflicts <- function(specs_by_app) {
 #' @param types,strategies Character vectors. Each app's type and runtime
 #'   strategy, in the order of `apps`.
 #' @return A list with the specs of each bundled Python app whose
-#'   dependencies are given, named by the app's name, or by its id when it
-#'   has none.
+#'   dependencies are given, named by the app's name, or by its id when its
+#'   name is not one piece of text, as in an entry [app_check()] reports.
 #' @keywords internal
 suite_py_pin_specs <- function(apps, deps, types, strategies) {
   keep <- grepl("^py-", types) & strategies %in% "bundled" &
     !vapply(deps, is.null, logical(1))
   specs <- lapply(deps[keep], function(d) d$requirements %||% d$packages)
-  names(specs) <- vapply(apps[keep], function(a) a$name %||% a$id, character(1))
+  names(specs) <- vapply(apps[keep], function(a) {
+    if (is.character(a$name) && length(a$name) == 1) a$name else a$id
+  }, character(1))
   specs
 }
 

@@ -454,6 +454,38 @@ test_that("export() names a suite entry without a name or a path in readable wor
   }
 })
 
+test_that("export() names a suite entry whose id or name is a number in readable words", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+
+  cases <- list(
+    id = c("  - id: 2024", "    name: Two", "    path: ./apps/two"),
+    name = c("  - id: two", "    name: 2024", "    path: ./apps/two")
+  )
+  for (field in names(cases)) {
+    writeLines(c(
+      "build:", "  type: r-shiny", "  runtime_strategy: system", "apps:",
+      "  - id: one", "    name: One", "    path: ./apps/one", cases[[field]]
+    ), file.path(appdir, "_shinyelectron.yml"))
+
+    destdir <- file.path(withr::local_tempdir(), "out")
+    err <- expect_error(
+      export(appdir = appdir, destdir = destdir, build = FALSE, verbose = FALSE)
+    )
+    msg <- gsub("\\s+", " ", conditionMessage(err))
+    expect_match(msg, paste("entry 2", if (field == "name") "(\"two\")"), fixed = TRUE,
+                 label = field)
+    expect_match(msg, paste(field, "that is not text"), fixed = TRUE, label = field)
+    expect_match(msg, paste0(field, ": '2024'"), fixed = TRUE, label = field)
+    expect_false(dir.exists(destdir))
+  }
+})
+
 test_that("build_multi_app embeds the R runtime once with the unioned package set", {
   skip_if_not_installed("mockery")
 

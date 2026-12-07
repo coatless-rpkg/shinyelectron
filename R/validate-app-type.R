@@ -206,8 +206,8 @@ check_suite_size <- function(config) {
 
 #' Check the entries of a suite's apps list
 #'
-#' Each entry needs an `id`, a `name` and a `path`, and no two entries may
-#' share an id.
+#' Each entry needs an `id`, a `name` and a `path`, the `id` and `name` each
+#' one piece of text, and no two entries may share an id.
 #'
 #' @param apps List. The `apps` entries of a suite configuration.
 #' @keywords internal
@@ -215,18 +215,35 @@ validate_suite_entries <- function(apps) {
   # Check for required fields. The braces of the example are doubled so cli
   # prints them rather than reading them as an expression.
   example_hint <- "Example: {.code apps: [{{ id: 'dashboard', name: 'Dashboard', path: './src/dashboard' }}]}"
+  # YAML reads an unquoted number, or true and false, as a value that is not
+  # text.
+  is_text <- function(x) is.character(x) && length(x) == 1 && !is.na(x)
   for (i in seq_along(apps)) {
     app <- apps[[i]]
-    if (is.null(app$id) || !nzchar(app$id)) {
+    if (is.null(app$id) || (is_text(app$id) && !nzchar(app$id))) {
       cli::cli_abort(c(
         "Multi-app config entry {i} is missing required {.field id}",
         "i" = "Each app must have: {.field id}, {.field name}, {.field path}",
         "i" = example_hint
       ))
     }
-    if (is.null(app$name) || !nzchar(app$name)) {
+    if (!is_text(app$id)) {
+      cli::cli_abort(c(
+        "Multi-app config entry {i} has an {.field id} that is not text",
+        "i" = "Put quotes around a number in the YAML, as in {.code id: '2024'}",
+        "i" = example_hint
+      ))
+    }
+    if (is.null(app$name) || (is_text(app$name) && !nzchar(app$name))) {
       cli::cli_abort(c(
         "Multi-app config entry {i} ({.val {app$id}}) is missing required {.field name}",
+        "i" = example_hint
+      ))
+    }
+    if (!is_text(app$name)) {
+      cli::cli_abort(c(
+        "Multi-app config entry {i} ({.val {app$id}}) has a {.field name} that is not text",
+        "i" = "Put quotes around a number in the YAML, as in {.code name: '2024'}",
         "i" = example_hint
       ))
     }

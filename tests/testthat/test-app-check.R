@@ -535,6 +535,30 @@ test_that("app_check reports a suite entry without an id, name or path in readab
   }
 })
 
+test_that("app_check reports a suite entry whose id or name is a number in readable words", {
+  # The explorer app is a bundled Python app, whose name the pin check reads.
+  bundled <- sub("runtime_strategy: container", "runtime_strategy: bundled", suite_yml,
+                 fixed = TRUE)
+  cases <- list(
+    id = sub("- id: explorer", "- id: 2024", bundled, fixed = TRUE),
+    name = sub("name: Explorer", "name: 2024", bundled, fixed = TRUE)
+  )
+  for (field in names(cases)) {
+    root <- local_suite_check(cases[[field]])
+    local_mocked_bindings(resolve_app_dependencies = function(...) {
+      list(language = "python", packages = "shiny", requirements = "shiny")
+    })
+    res <- app_check(root, verbose = FALSE)
+    errors <- gsub("\\s+", " ", res$errors)
+    expect_false(res$pass, info = field)
+    expect_true(any(grepl(paste(field, "that is not text"), errors, fixed = TRUE)),
+                info = field)
+    expect_true(any(grepl(paste0(field, ": '2024'"), errors, fixed = TRUE)), info = field)
+    # Nothing reports R's own message for a value of the wrong type.
+    expect_false(any(grepl("must be type", c(errors, res$warnings), fixed = TRUE)), info = field)
+  }
+})
+
 test_that("app_check skips the dependency check of a suite entry without an id", {
   root <- local_suite_check(c(suite_yml[1:5], "  - name: Explorer", suite_yml[8:10]))
   resolve <- mockery::mock(list(language = "r", packages = "shiny"), cycle = TRUE)

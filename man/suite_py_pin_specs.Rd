@@ -17,8 +17,8 @@ strategy, in the order of \code{apps}.}
 }
 \value{
 A list with the specs of each bundled Python app whose
-dependencies are given, named by the app's name, or by its id when it
-has none.
+dependencies are given, named by the app's name, or by its id when its
+name is not one piece of text, as in an entry \code{\link[=app_check]{app_check()}} reports.
 }
 \description{
 The bundled Python apps of a suite share one library, so

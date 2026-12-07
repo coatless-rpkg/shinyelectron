@@ -10,7 +10,7 @@ validate_suite_entries(apps)
 \item{apps}{List. The \code{apps} entries of a suite configuration.}
 }
 \description{
-Each entry needs an \code{id}, a \code{name} and a \code{path}, and no two entries may
-share an id.
+Each entry needs an \code{id}, a \code{name} and a \code{path}, the \code{id} and \code{name} each
+one piece of text, and no two entries may share an id.
 }
 \keyword{internal}
