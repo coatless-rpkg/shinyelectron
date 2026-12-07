@@ -194,12 +194,7 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     if (is.null(pick)) {
       table_unread <- TRUE
     } else if (inherits(pick, "shinyelectron_bioc_no_release")) {
-      no_release <- if (is.null(r_short)) {
-        "Bioconductor's release table has no current release"
-      } else {
-        paste0("Bioconductor has no release for R ", r_short)
-      }
-      no_release <- paste0(no_release, ", so the export did not look for {cli::qty(n)}{?it/them} there.")
+      no_release <- paste0(pick$headline, ", so the export did not look for {cli::qty(n)}{?it/them} there.")
     } else {
       searched <- pick
       urls <- unname(bioc_repo_urls(pick$release))
@@ -463,12 +458,14 @@ bioc_release_for_app <- function(map, r_short = NULL, pin = NULL) {
   pick <- if (is.null(r_short)) {
     current <- bioc_current_release(map)
     if (is.null(current)) {
+      headline <- "Bioconductor's release table has no current release"
       cli::cli_abort(
         c(
-          "Bioconductor's release table has no current release.",
+          "{headline}.",
           "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
         ),
-        class = "shinyelectron_bioc_no_release"
+        class = "shinyelectron_bioc_no_release",
+        headline = headline
       )
     }
     list(release = current, status = "release")

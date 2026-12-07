@@ -30,7 +30,8 @@ bioc_version_map_safe <- function() {
 #' @return A list with `release` and `status`, or `NULL` when `map` is `NULL`.
 #'   Aborts with class `shinyelectron_bioc_bad_r_version` when `r_version` has
 #'   no minor number, and with class `shinyelectron_bioc_no_release` when the
-#'   table has no row for the R version.
+#'   table has no row for the R version; that condition holds the first line
+#'   of its message, without the full stop, in `headline`.
 #' @keywords internal
 bioc_release_for_r <- function(r_version, map) {
   version <- as.character(r_version)
@@ -58,12 +59,16 @@ bioc_release_for_r <- function(r_version, map) {
     }
   }
   if (is.null(pick)) {
+    # The headline is kept as a field too, for the check that goes on
+    # without Bioconductor.
+    headline <- paste("Bioconductor has no release for R", short)
     cli::cli_abort(
       c(
-        "Bioconductor has no release for R {short}.",
+        "{headline}.",
         "i" = "Set {.field dependencies.r.version} to an R version that has a Bioconductor release, or remove the Bioconductor addresses from {.field dependencies.r.repos}."
       ),
-      class = "shinyelectron_bioc_no_release"
+      class = "shinyelectron_bioc_no_release",
+      headline = headline
     )
   }
   list(release = pick$bioc_version, status = pick$bioc_status)
