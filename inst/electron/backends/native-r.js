@@ -261,6 +261,45 @@ class NativeRBackend extends EventEmitter {
   }
 
   /**
+   * The packages the install prompt lists: the missing ones, and BiocVersion
+   * when an install from a Bioconductor release will add it (see installPlan()
+   * in start()), as read from the library the check used, which is the one
+   * the install uses unless the user picks another in the prompt. The prompt
+   * needs no network: the release comes from the dependency file's addresses,
+   * or for a system app from the release table saved at build time. When that
+   * cannot tell whether the library's BiocVersion is kept, BiocVersion is in
+   * `maybe` instead.
+   * @param {string} rscript - Path to Rscript.
+   * @param {string|null} libPath - The library the check used.
+   * @param {object} manifest - The dependency file.
+   * @param {string[]} missing - The missing packages.
+   * @param {string|null} rVersion - The R version.
+   * @returns {{listed: string[], maybe: string[]}}
+   */
+  promptList(rscript, libPath, manifest, missing, rVersion) {
+    const checker = require('./dependency-checker');
+    const bioc = require('./bioconductor');
+    const perUser = Boolean(manifest.bioconductor?.per_user);
+    const fromAddresses = checker.asList(manifest.repos).map(bioc.biocRepoRelease).find(Boolean) || null;
+    if ((!perUser && !fromAddresses) || missing.includes('BiocVersion')) {
+      return { listed: missing, maybe: [] };
+    }
+    // A library without BiocVersion gets one, whatever the release.
+    const installed = this.readBiocVersion(rscript, libPath);
+    if (!installed) return { listed: ['BiocVersion', ...missing], maybe: [] };
+    let release = fromAddresses;
+    if (perUser) {
+      const saved = manifest.bioconductor.releases || [];
+      const picked = saved.length > 0 ? bioc.pickBiocRelease(rVersion, saved, installed) : null;
+      if (!picked) return { listed: missing, maybe: ['BiocVersion'] };
+      release = picked.release;
+    }
+    return installed === release
+      ? { listed: missing, maybe: [] }
+      : { listed: ['BiocVersion', ...missing], maybe: [] };
+  }
+
+  /**
    * Start the native R Shiny server.
    * @param {object} options
    * @param {string} options.appPath - Path to the Shiny app directory.
@@ -497,22 +536,16 @@ class NativeRBackend extends EventEmitter {
         const systemDeps = checker.checkSystemDeps(manifest);
 
         if (promptBeforeInstall && !prefs) {
-          // An install from a Bioconductor release also installs BiocVersion
-          // (see installPlan()), so the prompt counts it. The library the
-          // user picks may already have it, and then it is not installed.
-          const usesBioc = Boolean(manifest.bioconductor?.per_user) ||
-            checker.asList(manifest.repos).some((url) => bioc.biocRepoRelease(url));
-          const listed = usesBioc && !missing.includes('BiocVersion')
-            ? ['BiocVersion', ...missing]
-            : missing;
+          const { listed, maybe } = this.promptList(rscript, libPath, manifest, missing, rVersion);
           const count = listed.length === 1
             ? '1 package needs'
             : `${listed.length} packages need`;
+          const also = maybe.length > 0 ? `, plus ${maybe.join(', ')} if the library does not have it` : '';
           // Emit confirmation request and wait for user action via IPC
           this.emit('status', {
             phase: 'awaiting_install_confirmation',
-            message: `${count} to be installed`,
-            detail: { missing: listed, all: manifest.packages, system_deps: systemDeps }
+            message: `${count} to be installed${also}`,
+            detail: { missing: listed, maybe, all: manifest.packages, system_deps: systemDeps }
           });
 
           await this.waitForPrompt(['install-packages', 'skip-install'], (resolveInstall, rejectInstall) => {

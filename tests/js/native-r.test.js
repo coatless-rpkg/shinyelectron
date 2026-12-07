@@ -46,10 +46,11 @@ function fakeStart(t, { manifest, missing, rVersion = '4.6.2', biocVersion = nul
     return rVersion;
   });
   t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    const code = fs.readFileSync(args[0], 'utf8');
     const install = {
       rscript: file,
-      pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
-      repos: (args[1].match(/r <- c\(([^)]*)\)/) || [])[1],
+      pkg: (code.match(/loadNamespace\("([^"]+)"/) || [])[1],
+      repos: (code.match(/r <- c\(([^)]*)\)/) || [])[1],
       done: false,
       finish: () => {
         if (install.done) return;
@@ -370,6 +371,68 @@ test('the install prompt counts one package as one', async (t) => {
   const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
   assert.strictEqual(prompt.message, '1 package needs to be installed');
   assert.deepStrictEqual(prompt.detail.missing, ['a']);
+  fake.backend.stop();
+  await assert.rejects(started, superseded);
+});
+
+// The prompt of a start that asks before installing, and the packages it
+// installs once the user agrees, into the library the check used.
+async function promptAndInstalls(t, fake) {
+  t.mock.method(checker, 'savePreferences', () => {});
+  const started = fake.start({ prompt_before_install: true });
+  await until(() => fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
+  const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
+  fake.auto = true;
+  fake.backend.emit('install-packages', { libPath: fake.lib });
+  await assert.rejects(started);
+  return { prompt, installs: fake.installs.map((i) => i.pkg) };
+}
+
+test('the install prompt leaves out the BiocVersion the library already has', async (t) => {
+  const manifest = {
+    language: 'r', packages: ['Biostrings'], repos: ['https://cloud.r-project.org', ...bioc324]
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']], biocVersion: '3.24' });
+  const { prompt, installs } = await promptAndInstalls(t, fake);
+  assert.strictEqual(prompt.message, '1 package needs to be installed');
+  assert.deepStrictEqual(prompt.detail.missing, ['Biostrings']);
+  assert.deepStrictEqual(installs, ['Biostrings']);
+});
+
+test('the install prompt of a system app reads the release from the saved table, with no network', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  // The library has a release that suits this R: it is kept.
+  const kept = fakeStart(t, { manifest: systemBiocApp, missing: [['Biostrings']], biocVersion: '3.23' });
+  const first = await promptAndInstalls(t, kept);
+  assert.strictEqual(first.prompt.message, '1 package needs to be installed');
+  assert.deepStrictEqual(first.prompt.detail.missing, ['Biostrings']);
+  assert.deepStrictEqual(first.installs, ['Biostrings']);
+
+  // The library has none: BiocVersion is installed, whatever the release.
+  t.mock.restoreAll();
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+  const none = fakeStart(t, { manifest: systemBiocApp, missing: [['Biostrings']] });
+  const second = await promptAndInstalls(t, none);
+  assert.strictEqual(second.prompt.message, '2 packages need to be installed');
+  assert.deepStrictEqual(second.prompt.detail.missing, ['BiocVersion', 'Biostrings']);
+  assert.deepStrictEqual(second.installs, ['BiocVersion', 'Biostrings']);
+});
+
+test('the install prompt says when it cannot tell whether BiocVersion is needed', async (t) => {
+  // No saved table, and the library has a release: only the network can tell
+  // whether it is kept.
+  const manifest = {
+    ...systemBiocApp, bioconductor: { per_user: true, releases: [] }
+  };
+  const fake = fakeStart(t, { manifest, missing: [['Biostrings']], biocVersion: '3.23' });
+  t.mock.method(checker, 'savePreferences', () => {});
+  const started = fake.start({ prompt_before_install: true });
+  await until(() => fake.statuses.some((s) => s.phase === 'awaiting_install_confirmation'));
+  const prompt = fake.statuses.find((s) => s.phase === 'awaiting_install_confirmation');
+  assert.strictEqual(prompt.message,
+    '1 package needs to be installed, plus BiocVersion if the library does not have it');
+  assert.deepStrictEqual(prompt.detail.missing, ['Biostrings']);
+  assert.deepStrictEqual(prompt.detail.maybe, ['BiocVersion']);
   fake.backend.stop();
   await assert.rejects(started, superseded);
 });

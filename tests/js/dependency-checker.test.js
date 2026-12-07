@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   requirementsFor, pipInstallArgs, asList, checkMissingPy,
-  rInstallCode, lastLines, installR, waitForInstall, installLockPath
+  rInstallCode, lastLines, installR, waitForInstall, installLockPath, installPidPath
 } = require('../../inst/electron/backends/dependency-checker');
 
 test('requirementsFor: the specs of the missing packages, markers and all', () => {
@@ -158,8 +158,9 @@ const needsR = { skip: hasR ? false : 'needs R' };
 // as "<type> <packages>", FAKE_PKG_TYPE replaces .Platform$pkgType,
 // FAKE_SKIP names a package that install.packages() leaves out, FAKE_SEEN
 // makes install.packages() start an R process, as R CMD INSTALL does, that
-// records its library path, and FAKE_PROFILE_RAN names a file each R that
-// reads this profile adds a line to.
+// records its library path, FAKE_PROFILE_RAN names a file each R that
+// reads this profile adds a line to, and FAKE_PROFILE_FAILS makes this
+// profile stop with an error in those R processes.
 // install.packages() orders the source packages of one call by the
 // dependencies among them, as R does, and load-tests each package it builds
 // from source, as R CMD INSTALL does: one that does not load is not
@@ -169,6 +170,7 @@ function fakeRProfile(dir) {
   const profile = path.join(dir, 'fake-r-profile.R');
   fs.writeFileSync(profile, String.raw`.libPaths(.Library)
 if (nzchar(Sys.getenv("FAKE_PROFILE_RAN"))) cat("ran\n", file = Sys.getenv("FAKE_PROFILE_RAN"), append = TRUE)
+if (nzchar(Sys.getenv("FAKE_PROFILE_FAILS")) && nzchar(Sys.getenv("FAKE_CHILD"))) stop("this profile is broken")
 .fake <- new.env()
 .fake$world <- list(
   chain = list(
@@ -243,6 +245,8 @@ install.packages <- function(pkgs, ..., type = "default") {
   }
   seen <- Sys.getenv("FAKE_SEEN")
   if (nzchar(seen)) {
+    Sys.setenv(FAKE_CHILD = "1")
+    on.exit(Sys.unsetenv("FAKE_CHILD"))
     system2(file.path(R.home("bin"), "Rscript"), c("-e", shQuote(sprintf(
       "writeLines(normalizePath(.libPaths(), winslash = '/'), '%s')", seen))))
   }
@@ -272,12 +276,15 @@ loadNamespace <- function(package, ...) {
   return profile;
 }
 
-// Run install code in R with the fake profile; returns the exit status, the
-// logged install.packages() calls and R's output.
+// Run install code in R with the fake profile, from a file as installR()
+// does; returns the exit status, the logged install.packages() calls and R's
+// output.
 function runWithFakeR(dir, code, env = {}) {
   const log = path.join(dir, 'install-calls.txt').replace(/\\/g, '/');
   fs.rmSync(log, { force: true });
-  const result = spawnSync('Rscript', ['-e', code], {
+  const file = path.join(dir, 'install-code.R');
+  fs.writeFileSync(file, code);
+  const result = spawnSync('Rscript', [file], {
     env: { ...process.env, R_PROFILE_USER: fakeRProfile(dir), FAKE_LOG: log, ...env },
     encoding: 'utf8'
   });
@@ -454,6 +461,36 @@ test("rInstallCode puts the target library first in R's install processes, after
   });
 });
 
+test("rInstallCode puts the target library first in R's install processes when the user's profile fails there", needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const seenFile = path.join(dir, 'seen.txt').replace(/\\/g, '/');
+    const run = runWithFakeR(dir, rInstallCode('topA', repos, lib),
+      { FAKE_SEEN: seenFile, FAKE_PROFILE_FAILS: '1' });
+    const expected = execFileSync('Rscript',
+      ['-e', 'cat(normalizePath(commandArgs(TRUE)[1], winslash = "/"))', lib],
+      { encoding: 'utf8' });
+    assert.ok(fs.existsSync(seenFile), `R's install process did not start: ${run.output}`);
+    const seen = fs.readFileSync(seenFile, 'utf8').split(/\r?\n/).filter(Boolean);
+    assert.strictEqual(seen[0], expected, `library path was: ${seen.join(', ')}`);
+    // The profile's error is still shown.
+    assert.match(run.output, /this profile is broken/);
+  });
+});
+
+test('rInstallCode records the id of the R process in the file it is given', needsR, () => {
+  withTempDir((dir) => {
+    const lib = path.join(dir, 'lib');
+    fs.mkdirSync(lib);
+    const pidFile = path.join(dir, "it's \\ here.r-pid");
+    const run = runWithFakeR(dir, rInstallCode('topA', repos, lib, { pidFile }));
+    assert.strictEqual(run.status, 0, run.output);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    assert.ok(Number.isInteger(pid) && pid > 0 && pid !== process.pid, String(pid));
+  });
+});
+
 test('rInstallCode keeps backslashes and quotes in repository addresses intact', needsR, () => {
   const addresses = ['file:///C:\\repo\\', 'https://example.org/a"b', 'https://x.example/"); system("echo pwned'];
   const code = rInstallCode('airway', addresses, 'C:\\Users\\me\\R lib\\');
@@ -511,8 +548,12 @@ function stubInstalls(t) {
   tempHome(t);
   const stub = { calls: [], auto: false, pid: undefined };
   t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    const code = fs.readFileSync(args[0], 'utf8');
     const call = {
-      pkg: (args[1].match(/loadNamespace\("([^"]+)"/) || [])[1],
+      pkg: (code.match(/loadNamespace\("([^"]+)"/) || [])[1],
+      code,
+      file: args[0],
+      args,
       options,
       finish: (err = null, stderr = err ? 'R said no' : '') => callback(err, '', stderr)
     };
@@ -806,4 +847,148 @@ test("waitForInstall waits for another app process's install, says so once, and 
   await settle();
   stopped = true;
   assert.strictEqual(await cancelled, true);
+});
+
+test('installR tells R where to record its process id, and removes that record when the install ends', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-rpid-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const pidFile = installPidPath('Rscript', lib);
+  assert.strictEqual(path.dirname(pidFile), path.resolve(lib));
+  // One left by an earlier install goes when the lock is taken.
+  fs.writeFileSync(pidFile, String(endedPid()));
+
+  const done = installR(['a'], repos, 'Rscript', lib, null);
+  await until(() => stub.calls.length === 1);
+  assert.ok(!fs.existsSync(pidFile));
+  assert.ok(stub.calls[0].code.includes(`writeLines(as.character(Sys.getpid()), ${JSON.stringify(pidFile)})`),
+    stub.calls[0].code);
+  // R records its id.
+  fs.writeFileSync(pidFile, '4242');
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(pidFile));
+});
+
+test('installR waits while the R process that recorded its id still installs, after Rscript has ended', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-rterm-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // On Windows, Rscript.exe runs R as a separate Rterm.exe, which keeps
+  // installing when the app quits and Rscript.exe is stopped: both ids in
+  // the lock have ended, and only the id R recorded is still running.
+  const lock = writeLock(lib, { pid: endedPid(), rPid: endedPid() });
+  fs.writeFileSync(installPidPath('Rscript', lib), `${process.ppid}\n`);
+
+  const done = installR(['a'], repos, 'Rscript', lib, null, { pollMs: 10 });
+  await settle();
+  await settle();
+  assert.strictEqual(stub.calls.length, 0);
+  assert.strictEqual(await waitForInstall('Rscript', lib, { isCancelled: () => true }), false);
+
+  // Rterm.exe ends; the lock is left over and is removed.
+  fs.writeFileSync(installPidPath('Rscript', lib), String(endedPid()));
+  await until(() => stub.calls.length === 1);
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('a lock not touched for a minute no longer counts its app process, and still counts its R process', async (t) => {
+  tempHome(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-fresh-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  // An app process touches its lock while it installs, so a lock not
+  // touched for two minutes names an app process that has ended; the
+  // running process with that id is another one.
+  writeLock(lib, { pid: process.ppid, rPid: null }, { ageMs: 2 * 60 * 1000 });
+  assert.strictEqual(await waitForInstall('Rscript', lib, { pollMs: 10 }), false);
+
+  // The R process it started keeps installing up to the install time limit.
+  writeLock(lib, { pid: endedPid(), rPid: process.ppid }, { ageMs: 20 * 60 * 1000 });
+  let stopped = false;
+  const wait = waitForInstall('Rscript', lib, { isCancelled: () => stopped, pollMs: 10 });
+  await settle();
+  stopped = true;
+  assert.strictEqual(await wait, true);
+
+  // A fresh lock counts its app process.
+  writeLock(lib, { pid: process.ppid, rPid: null }, { ageMs: 30 * 1000 });
+  stopped = false;
+  const fresh = waitForInstall('Rscript', lib, { isCancelled: () => stopped, pollMs: 10 });
+  await settle();
+  stopped = true;
+  assert.strictEqual(await fresh, true);
+});
+
+test('installR touches its lock while it installs, and stops when the install ends', async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-touch-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = installLockPath('Rscript', lib);
+  const age = () => Date.now() - fs.statSync(lock).mtimeMs;
+
+  const done = installR(['a'], repos, 'Rscript', lib, null, { touchMs: 20 });
+  await until(() => stub.calls.length === 1);
+  const then = new Date(Date.now() - 5 * 60 * 1000);
+  fs.utimesSync(lock, then, then);
+  assert.ok(age() > 60 * 1000);
+  await until(() => age() < 5000);
+
+  stub.calls[0].finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(lock));
+  await settle();
+  await settle();
+  assert.ok(!fs.existsSync(lock));
+});
+
+const canChmod = process.platform !== 'win32' && process.getuid?.() !== 0;
+
+test('installR names the packages and the folder when it cannot write to the library', { skip: !canChmod }, async (t) => {
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-readonly-'));
+  fs.chmodSync(lib, 0o555);
+  t.after(() => {
+    fs.chmodSync(lib, 0o755);
+    fs.rmSync(lib, { recursive: true, force: true });
+  });
+
+  const result = await installR(['a', 'b'], repos, 'Rscript', lib, null);
+  assert.deepStrictEqual(result, {
+    success: false,
+    error: `Could not install a, b: this app cannot write to the folder ${path.resolve(lib)}.`
+  });
+  assert.strictEqual(stub.calls.length, 0);
+});
+
+test('an install lock that cannot be read counts as no lock', { skip: !canChmod }, async (t) => {
+  const stub = stubInstalls(t);
+  stub.auto = true;
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-unreadable-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = writeLock(lib, { pid: process.ppid, rPid: null });
+  fs.chmodSync(lock, 0o000);
+
+  assert.strictEqual(await waitForInstall('Rscript', lib, { pollMs: 10 }), false);
+  assert.deepStrictEqual(await installR(['a'], repos, 'Rscript', lib, null, { pollMs: 10 }), { success: true });
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('installR gives R its code in a file, and removes the file when R ends', async (t) => {
+  // R's front end on macOS and Linux passes -e code through echo, which
+  // turns each pair of backslashes into one.
+  const stub = stubInstalls(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-file-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const addresses = ['file:///C:\\repo\\'];
+
+  const done = installR(['a'], addresses, 'Rscript', lib, null);
+  await until(() => stub.calls.length === 1);
+  const call = stub.calls[0];
+  assert.strictEqual(call.args.length, 1);
+  assert.ok(call.code.includes(rInstallCode('a', addresses, lib).slice(-200)), call.code);
+  call.finish();
+  assert.deepStrictEqual(await done, { success: true });
+  assert.ok(!fs.existsSync(call.file));
 });

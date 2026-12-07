@@ -359,8 +359,12 @@
                 div.textContent = '\u2022 ' + p;
                 depsList.appendChild(div);
               });
+              // A package the install adds only if the library lacks it is
+              // named but not counted.
+              var maybe = data.detail.maybe || [];
               document.getElementById('deps-message').textContent =
-                data.detail.missing.length + ' package(s) need to be installed:';
+                data.detail.missing.length + ' package(s) need to be installed' +
+                (maybe.length > 0 ? ', plus ' + maybe.join(', ') + ' if the library does not have it' : '') + ':';
             }
             if (data.detail && data.detail.system_deps && data.detail.system_deps.length > 0) {
               var warning = document.getElementById('deps-sysdeps-warning');
