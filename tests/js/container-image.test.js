@@ -247,6 +247,12 @@ test('a failed pull keeps what the registry said', async (t) => {
     /^The container image could not be pulled\.\n[\s\S]*pull access denied for me\/img:1/);
 });
 
+test('lastLines keeps the last 30 lines when given no count', () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+  assert.strictEqual(lastLines(lines.join('\n')), lines.slice(-30).join('\n'));
+  assert.strictEqual(lastLines(lines.join('\n'), 2), 'line 39\nline 40');
+});
+
 test('lastLines and screenMessage end a line at a carriage return too', () => {
   // A progress meter rewrites its line with a carriage return alone.
   const output = 'Downloading 10%\rDownloading 55%\rDownloading 100%\r\nInstalled\n';

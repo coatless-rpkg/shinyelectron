@@ -371,10 +371,10 @@ const LINE_END = /\r\n|\r|\n/;
 /**
  * The last lines of some output that are not blank.
  * @param {string} text - The output.
- * @param {number} count - How many lines.
+ * @param {number} [count=30] - How many lines.
  * @returns {string} The lines, joined.
  */
-function lastLines(text, count) {
+function lastLines(text, count = 30) {
   return String(text || '').split(LINE_END).filter((line) => line.trim()).slice(-count).join('\n');
 }
 
