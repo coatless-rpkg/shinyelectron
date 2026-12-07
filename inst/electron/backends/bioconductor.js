@@ -1,19 +1,8 @@
 // Picks the Bioconductor release that goes with the user's R. Mirrors the
 // build-time rule, without pkgcache, for apps that choose at first launch.
+const { compareVersions } = require('./utils');
+
 const CONFIG_URL = 'https://bioconductor.org/config.yaml';
-
-function versionParts(v) {
-  return String(v).split('.').map(Number);
-}
-
-function compareVersions(a, b) {
-  const [pa, pb] = [versionParts(a), versionParts(b)];
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
 
 function scalar(yamlText, key) {
   const m = yamlText.match(new RegExp(`^${key}:\\s*"?([\\d.]+)"?\\s*$`, 'm'));
