@@ -944,7 +944,7 @@ local_r_output_bullets <- function(text, heading, n = 25) {
   if (length(lines) == 0) {
     return(NULL)
   }
-  lines <- gsub("}", "}}", gsub("{", "{{", lines, fixed = TRUE), fixed = TRUE)
+  lines <- cli_escape(lines)
   c(c("x" = heading), stats::setNames(lines, rep(" ", length(lines))))
 }
 

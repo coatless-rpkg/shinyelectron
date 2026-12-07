@@ -305,6 +305,9 @@ cli_lines <- function(bullets, verbatim = NULL, .envir = parent.frame()) {
   paste(lines, collapse = "\n")
 }
 
+# `x` with each brace doubled, so cli prints it as written.
+cli_escape <- function(x) gsub("}", "}}", gsub("{", "{{", x, fixed = TRUE), fixed = TRUE)
+
 # The `_shinyelectron.yml` lines that add the repository addresses that the
 # installed copies of the packages came from (`sources`, from
 # r_package_source()) to the configured `repos`, or `NULL` when none did.
@@ -332,22 +335,21 @@ repo_listed <- function(urls, repos) {
 # bullet named "i".
 r_package_advice <- function(package, source, strategy, searched = NULL,
                              repos = character(0), map = NULL) {
-  esc <- function(x) gsub("([{}])", "\\1\\1", x)
   local_fix <- if (identical(strategy, "bundled")) {
     "list its source under {.field dependencies.r.local_packages}"
   } else {
     "build with the {.val bundled} strategy and list its source under {.field dependencies.r.local_packages}"
   }
-  pkg <- paste0("{.pkg ", esc(package), "}")
+  pkg <- paste0("{.pkg ", cli_escape(package), "}")
 
   text <- switch(source$kind,
     repository = if (repo_listed(source$url, repos)) {
       paste0(
-        pkg, " is installed here from ", esc(source$url), ", which is already in {.field dependencies.r.repos}, but the export did not find the package there. Check that the repository has it."
+        pkg, " is installed here from ", cli_escape(source$url), ", which is already in {.field dependencies.r.repos}, but the export did not find the package there. Check that the repository has it."
       )
     } else {
       paste0(
-        pkg, " is installed here from ", esc(source$url), ". Add that address to {.field dependencies.r.repos}, as in the lines below."
+        pkg, " is installed here from ", cli_escape(source$url), ". Add that address to {.field dependencies.r.repos}, as in the lines below."
       )
     },
     bioconductor = if (is.null(searched)) {
@@ -361,7 +363,7 @@ r_package_advice <- function(package, source, strategy, searched = NULL,
       can_pin <- !per_user && !is.null(installed_r) && installed != searched$release &&
         identical(installed_r, searched$r_version)
       paste0(
-        pkg, " is installed here from ", esc(source$release), ", but it is not in Bioconductor ", searched$release,
+        pkg, " is installed here from ", cli_escape(source$release), ", but it is not in Bioconductor ", searched$release,
         if (per_user) ", the current release. " else paste0(", the release for R ", searched$r_version, ". "),
         if (per_user) paste0(
           "Each user's R chooses the release, so it cannot be pinned. To use it anyway, install it another way, or build with a strategy that provides a fixed R and pin a release there. For example, "
@@ -377,8 +379,8 @@ r_package_advice <- function(package, source, strategy, searched = NULL,
       owner <- sub("/.*", "", path)
       host <- sub("^https?://([^/]+)/.*$", "\\1", source$url)
       public <- c(github = "github.com", gitlab = "gitlab.com", bitbucket = "bitbucket.org")
-      where <- if (!identical(host, public[[source$kind]])) paste0(" on ", esc(host)) else ""
-      paste0(pkg, " is installed here from ", esc(path), where, ". If ", esc(owner), " has an r-universe, add its address (https://", esc(owner),
+      where <- if (!identical(host, public[[source$kind]])) paste0(" on ", cli_escape(host)) else ""
+      paste0(pkg, " is installed here from ", cli_escape(path), where, ". If ", cli_escape(owner), " has an r-universe, add its address (https://", cli_escape(owner),
              ".r-universe.dev) to {.field dependencies.r.repos}. Otherwise ", local_fix, ".")
     },
     paste0("Add a repository that has ", pkg, " to {.field dependencies.r.repos}, such as an r-universe address, or ", local_fix, ".")

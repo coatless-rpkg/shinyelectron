@@ -142,8 +142,7 @@ is_bioc_repo_url <- function(url) {
 #' @return A logical vector.
 #' @keywords internal
 is_bioc_extra_repo_url <- function(url) {
-  tail <- sub(bioc_repo_pattern, "", url)
-  tail <- sub("/+$", "", tail)
+  tail <- trim_slashes(sub(bioc_repo_pattern, "", url))
   is_bioc_repo_url(url) & !tail %in% c("bioc", "data/annotation", "data/experiment")
 }
 
