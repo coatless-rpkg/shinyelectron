@@ -752,16 +752,31 @@ class ContainerBackend extends EventEmitter {
         return tail ? `Last lines of its log:\n${tail}` : 'It printed nothing that could be read.';
       };
 
-      // Settle a superseded start without reporting anything: remove the
-      // container it created, if any, clearing this.containerId only while
-      // it still names that container.
-      const abandon = () => {
+      // Stop watching the container, and remove the one this start created,
+      // if any, clearing this.containerId only while it still names it.
+      const discard = () => {
         stopWatching();
-        if (containerId) {
-          if (this.containerId === containerId) this.containerId = null;
-          this.removeContainer(containerId, engine, env);
-        }
+        if (!containerId) return;
+        if (this.containerId === containerId) this.containerId = null;
+        this.removeContainer(containerId, engine, env);
+      };
+      // Once stop() or a newer start() has superseded this start, settle it
+      // without reporting anything, and say so.
+      const abandoned = () => {
+        if (!superseded()) return false;
+        discard();
         settle(reject, startSupersededError());
+        return true;
+      };
+      // Whether nothing is left to do: the start has settled, its container
+      // is being reported as stopped, or it was superseded.
+      const ended = () => settled || stoppedEarly || abandoned();
+      // Fail the start: tear down what it created, then show the error
+      // screen with `message`, and `detail` for Show details.
+      const fail = (message, detail) => {
+        discard();
+        this.emit('status', { phase: 'error', message, ...(detail === undefined ? {} : { detail }) });
+        settle(reject, new Error(message));
       };
 
       // Fail the start of a container that stopped before its server was
@@ -771,35 +786,20 @@ class ContainerBackend extends EventEmitter {
       const failStopped = (exitCode) => {
         if (settled || stoppedEarly) return;
         stoppedEarly = true;
-        if (superseded()) {
-          abandon();
-          return;
-        }
+        if (abandoned()) return;
         whenLogEnds(() => {
-          if (settled) return;
-          if (superseded()) {
-            abandon();
-            return;
-          }
-          stopWatching();
+          if (settled || abandoned()) return;
           const logs = printedLog() || engineLog();
           if (logs) console.error(`Container logs:\n${logs}`);
-          if (this.containerId === containerId) this.containerId = null;
-          this.removeContainer(containerId, engine, env);
-          const stopErr = new Error(
+          fail(
             `The container stopped before the Shiny server was ready` +
             (exitCode === null ? '.' : ` (exit code ${exitCode}).`) + `\n\n` +
             `Container ID: ${containerId}\n` +
             `Image: ${image}\n\n` +
             lastLinesOf(logs) +
-            screenImageNote
+            screenImageNote,
+            { stderr: `${logs}${detailImageNote}`.trim() }
           );
-          this.emit('status', {
-            phase: 'error',
-            message: stopErr.message,
-            detail: { stderr: `${logs}${detailImageNote}`.trim() }
-          });
-          settle(reject, stopErr);
         });
       };
 
@@ -811,9 +811,7 @@ class ContainerBackend extends EventEmitter {
           if (this.servingContainerId !== containerId) return;
           this.servingContainerId = null;
           this.following = null;
-          if (this.containerId === containerId) this.containerId = null;
-          stopWatching();
-          this.removeContainer(containerId, engine, env);
+          discard();
           if (exitCode === 0) {
             logDebug(`Container ${containerId} exited with code 0`);
             return;
@@ -849,27 +847,20 @@ class ContainerBackend extends EventEmitter {
 
       proc.on('close', (code) => {
         if (code !== 0) {
-          if (superseded()) {
-            abandon();
-            return;
-          }
-          const err = new Error(
+          if (abandoned()) return;
+          fail(
             `Failed to start container (exit code ${code})\n` +
             `Engine: ${this.containerEngine}\n` +
             `Image: ${image}\n` +
             `Error: ${lastLines(stderr, SCREEN_LINES)}` +
-            screenImageNote
+            screenImageNote,
+            { stderr: `${stderr}${detailImageNote}` }
           );
-          this.emit('status', { phase: 'error', message: err.message, detail: { stderr: `${stderr}${detailImageNote}` } });
-          settle(reject, err);
           return;
         }
 
         containerId = stdout.trim().substring(0, 12);
-        if (superseded()) {
-          abandon();
-          return;
-        }
+        if (abandoned()) return;
         this.containerId = containerId;
         logDebug(`Container started: ${containerId}`);
 
@@ -953,11 +944,7 @@ class ContainerBackend extends EventEmitter {
           encoding: 'utf8', env, timeout: this.portTimeoutMs
         }, (err, portOut, portErr) => {
           // A container that stopped meanwhile is being reported already.
-          if (settled || stoppedEarly) return;
-          if (superseded()) {
-            abandon();
-            return;
-          }
+          if (ended()) return;
           const match = err ? null : String(portOut || '').trim().split('\n')[0].match(/:(\d+)\s*$/);
           const hostPort = match ? parseInt(match[1], 10) : null;
           if (!hostPort && saysNotFound(portErr)) {
@@ -968,11 +955,7 @@ class ContainerBackend extends EventEmitter {
           if (!hostPort) {
             // Remove the container, as the timeout path does, so a Retry does
             // not leave it running.
-            stopWatching();
-            if (this.containerId === containerId) this.containerId = null;
-            if (containerId) this.removeContainer(containerId, engine, env);
-            this.emit('status', { phase: 'error', message: 'Could not determine the container host port' });
-            settle(reject, new Error('Could not determine the container host port'));
+            fail('Could not determine the container host port');
             return;
           }
           logDebug(`Container ${containerId} mapped ${containerPort} -> host ${hostPort}`);
@@ -986,11 +969,7 @@ class ContainerBackend extends EventEmitter {
           })
             .then(() => {
               // A container that stopped as it answered is reported as stopped.
-              if (settled || stoppedEarly) return;
-              if (superseded()) {
-                abandon();
-                return;
-              }
+              if (ended()) return;
               logDebug(`Container server ready on http://localhost:${hostPort}`);
               // Keep following the container while it serves; stop() and the
               // next start() end that.
@@ -1002,12 +981,7 @@ class ContainerBackend extends EventEmitter {
             .catch(() => {
               // A container that stopped just before the timeout is being
               // reported as stopped.
-              if (settled || stoppedEarly) return;
-              if (superseded()) {
-                abandon();
-                return;
-              }
-              stopWatching();
+              if (ended()) return;
               // The container's logs, stderr included (Shiny logs there), for
               // the error screen's details. The engine keeps the whole log
               // while the container is there; once --rm has removed it, only
@@ -1018,9 +992,7 @@ class ContainerBackend extends EventEmitter {
               // Remove only the container this start created. stop() would
               // remove whichever container is current and emit shutdown
               // statuses that replace the error screen and its Retry button.
-              if (this.containerId === containerId) this.containerId = null;
-              if (containerId) this.removeContainer(containerId, engine, env);
-              const startErr = new Error(
+              fail(
                 `Container server failed to start within ${formatSeconds(startupTimeout)}.\n\n` +
                 (containerId ? `Container ID: ${containerId}\n` : '') +
                 `Image: ${image}\n\n` +
@@ -1028,26 +1000,16 @@ class ContainerBackend extends EventEmitter {
                 `- Container image does not contain required dependencies\n` +
                 `- App has errors that prevent it from starting\n` +
                 `- Port ${port} conflict inside the container` +
-                screenImageNote
+                screenImageNote,
+                { stderr: `${logs}${detailImageNote}`.trim() }
               );
-              this.emit('status', {
-                phase: 'error',
-                message: startErr.message,
-                detail: { stderr: `${logs}${detailImageNote}`.trim() }
-              });
-              settle(reject, startErr);
             });
         });
       });
 
       proc.on('error', (err) => {
-        if (superseded()) {
-          abandon();
-          return;
-        }
-        const runErr = new Error(`Failed to run ${engine}: ${err.message}`);
-        this.emit('status', { phase: 'error', message: runErr.message });
-        settle(reject, runErr);
+        if (abandoned()) return;
+        fail(`Failed to run ${engine}: ${err.message}`);
       });
     });
   }
