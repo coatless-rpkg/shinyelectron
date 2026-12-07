@@ -237,40 +237,36 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
     return(invisible(result))
   }
 
+  # Where the installed copies of `pkgs` came from, and what to do about each.
+  explain <- function(pkgs) {
+    sources <- lapply(pkgs, r_package_source, lib.loc = lib.loc)
+    advice <- unlist(lapply(seq_along(pkgs), function(i) {
+      r_package_advice(pkgs[[i]], sources[[i]], strategy, searched, repos, map)
+    }), use.names = TRUE)
+    list(sources = sources, advice = advice)
+  }
+
   missing_direct <- intersect(direct, missing)
   if (length(missing_direct) == 0) {
     # Builds of apps that never reach these packages work today, so a package
     # needed only through another one does not stop the export.
     needed_by <- needs[missing]
-    bullets <- stats::setNames(
-      sprintf("{.pkg {missing[[%1$d]]}}, needed by {.pkg {needed_by[[%1$d]]}}", seq_len(n)),
-      rep("x", n)
-    )
-    sources <- lapply(missing, r_package_source, lib.loc = lib.loc)
-    advice <- unlist(lapply(seq_len(n), function(i) {
-      r_package_advice(missing[[i]], sources[[i]], strategy, searched, repos, map)
-    }), use.names = TRUE)
+    explained <- explain(missing)
     lines <- cli_lines(c(
       "{cli::qty(n)}{?A package/Packages} the app needs through other packages {?is/are} not on {.field dependencies.r.repos}:",
-      bullets,
+      cli_items("{.pkg {missing[[%1$d]]}}, needed by {.pkg {needed_by[[%1$d]]}}", n, bullet = "x"),
       "i" = "The app may fail when it uses {cli::qty(n)}{?it/them}.",
       "i" = no_release,
-      advice
-    ), r_repos_snippet(repos, sources))
+      explained$advice
+    ), r_repos_snippet(repos, explained$sources))
     rlang::warn(lines, class = "shinyelectron_r_dependencies_unavailable")
     return(invisible(result))
   }
 
   missing <- missing_direct
   n <- length(missing)
-  sources <- lapply(missing, r_package_source, lib.loc = lib.loc)
-  bullets <- stats::setNames(
-    sprintf("{.pkg {missing[[%1$d]]}}: {sources[[%1$d]]$label}", seq_len(n)),
-    rep("x", n)
-  )
-  advice <- unlist(lapply(seq_len(n), function(i) {
-    r_package_advice(missing[[i]], sources[[i]], strategy, searched, repos, map)
-  }), use.names = TRUE)
+  explained <- explain(missing)
+  sources <- explained$sources
   # A need of a local package is not something the app uses directly.
   from_app <- intersect(missing, packages)
   header <- if (length(from_app) == 0) {
@@ -282,9 +278,9 @@ check_r_packages_on_repos <- function(packages, repos, strategy, lib.loc = NULL,
   }
   lines <- cli_lines(c(
     header,
-    bullets,
+    cli_items("{.pkg {missing[[%1$d]]}}: {sources[[%1$d]]$label}", n, bullet = "x"),
     "i" = no_release,
-    advice,
+    explained$advice,
     "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.r.packages}."
   ), r_repos_snippet(repos, sources))
   rlang::abort(lines, class = "shinyelectron_r_packages_unavailable")
