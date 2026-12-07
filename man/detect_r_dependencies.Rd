@@ -19,12 +19,11 @@ references. This catches \code{library()}, \code{require()},
 \code{pkg::func()}, \code{loadNamespace()}, and other patterns.
 }
 \details{
-renv skips the files that the \code{.gitignore} and \code{.renvignore} files of the
-enclosing git repository or project ignore, including those of the folders
-above the app. When one of those hides the app's whole folder, as a
-\code{.gitignore} holding \code{*} in a folder of scratch copies does, renv finds
-nothing. The app's folder is then read again on its own, with only the
-ignore files inside it, so such an app still gets its packages. Any other
-app gets what renv finds in the usual way.
+The app's folder is read as a project of its own: renv is given it as the
+root, so only the \code{.gitignore} and \code{.renvignore} files inside the folder
+apply. Otherwise renv would also apply those of an enclosing git
+repository or project, in the folders above the app, and miss the packages
+of any file they hide, or of the whole app when they hide its folder. The
+exported app holds every file in its folder, so each one counts.
 }
 \keyword{internal}

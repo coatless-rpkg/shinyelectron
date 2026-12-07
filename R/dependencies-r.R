@@ -14,13 +14,12 @@ BASE_R_PACKAGES <- c(
 #' references. This catches `library()`, `require()`,
 #' `pkg::func()`, `loadNamespace()`, and other patterns.
 #'
-#' renv skips the files that the `.gitignore` and `.renvignore` files of the
-#' enclosing git repository or project ignore, including those of the folders
-#' above the app. When one of those hides the app's whole folder, as a
-#' `.gitignore` holding `*` in a folder of scratch copies does, renv finds
-#' nothing. The app's folder is then read again on its own, with only the
-#' ignore files inside it, so such an app still gets its packages. Any other
-#' app gets what renv finds in the usual way.
+#' The app's folder is read as a project of its own: renv is given it as the
+#' root, so only the `.gitignore` and `.renvignore` files inside the folder
+#' apply. Otherwise renv would also apply those of an enclosing git
+#' repository or project, in the folders above the app, and miss the packages
+#' of any file they hide, or of the whole app when they hide its folder. The
+#' exported app holds every file in its folder, so each one counts.
 #'
 #' @param appdir Character string. Path to the app directory.
 #' @return Character vector of unique package names (sorted), excluding
@@ -36,14 +35,11 @@ detect_r_dependencies <- function(appdir) {
 
   deps_df <- tryCatch(
     {
-      found <- renv::dependencies(appdir, quiet = TRUE)
-      if (nrow(found) == 0) {
-        # With the app's folder as its root, renv reads no ignore file above
-        # it. The root must be written as renv writes the folder's path.
-        root <- normalizePath(appdir, winslash = "/", mustWork = TRUE)
-        found <- renv::dependencies(appdir, root = root, quiet = TRUE)
-      }
-      found
+      # With the app's folder as its root, renv reads no ignore file above
+      # it. The root is written as renv writes the folder's path, with
+      # forward slashes on Windows too, so it matches the paths renv lists.
+      root <- normalizePath(appdir, winslash = "/", mustWork = TRUE)
+      renv::dependencies(appdir, root = root, quiet = TRUE)
     },
     error = function(e) {
       cli::cli_warn(c(

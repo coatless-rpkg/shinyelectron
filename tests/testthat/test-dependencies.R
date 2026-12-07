@@ -145,16 +145,37 @@ test_that("detect_r_dependencies still applies the app's own ignore files in an 
   expect_equal(detect_r_dependencies(appdir), "shiny")
 })
 
-test_that("detect_r_dependencies finds the same packages as before for an app the repository does not ignore", {
+test_that("detect_r_dependencies reads the files of an app that the enclosing repository partly ignores", {
   skip_if_not_installed("renv")
-  # The repository ignores one file inside the app, not the app's folder.
-  appdir <- local_git_repo("apps/myapp", list("." = "notes.R"))
-  writeLines("library(shiny)", file.path(appdir, "app.R"))
-  writeLines("library(ggplot2)", file.path(appdir, "notes.R"))
+  # The repository ignores a folder or a file inside the app, not the app's
+  # folder. The exported app holds them all the same.
+  layouts <- list(
+    list(ignores = list("." = "R/"), hidden = file.path("R", "table.R")),
+    list(ignores = list("." = "apps/myapp/R"), hidden = file.path("R", "table.R")),
+    list(ignores = list("." = "notes.R"), hidden = "notes.R")
+  )
+  for (layout in layouts) {
+    appdir <- local_git_repo("apps/myapp", layout$ignores)
+    writeLines("library(shiny)", file.path(appdir, "app.R"))
+    dir.create(file.path(appdir, "R"))
+    writeLines("DT::datatable(iris)", file.path(appdir, layout$hidden))
 
-  expect_equal(detect_r_dependencies(appdir), "shiny")
-  expected <- sort(setdiff(unique(renv::dependencies(appdir, quiet = TRUE)$Package), BASE_R_PACKAGES))
+    expect_equal(detect_r_dependencies(appdir), c("DT", "shiny"),
+                 info = layout$ignores[[1]])
+  }
+})
+
+test_that("detect_r_dependencies finds the same packages as renv for an app outside any repository", {
+  skip_if_not_installed("renv")
+  appdir <- withr::local_tempdir()
+  writeLines(c("library(shiny)", "ggplot2::ggplot()"), file.path(appdir, "app.R"))
+  dir.create(file.path(appdir, "R"))
+  writeLines("DT::datatable(iris)", file.path(appdir, "R", "table.R"))
+
+  expected <- sort(setdiff(unique(renv::dependencies(appdir, quiet = TRUE)$Package),
+                           BASE_R_PACKAGES))
   expect_equal(detect_r_dependencies(appdir), expected)
+  expect_equal(detect_r_dependencies(appdir), c("DT", "ggplot2", "shiny"))
 })
 
 test_that("detect_r_dependencies errors gracefully when renv not installed", {

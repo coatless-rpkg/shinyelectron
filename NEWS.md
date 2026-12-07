@@ -30,9 +30,11 @@
   your copy came from, such as the `_shinyelectron.yml` lines that add its
   r-universe.
 
-* `export()` and `app_check()` now find the R packages of an app whose folder
-  the enclosing git repository ignores, as when a `.gitignore` there holds `*`.
-  Before, they found none and gave no warning.
+* `export()` and `app_check()` now read every R file in an app's folder for
+  its packages, whatever the `.gitignore` and `.renvignore` files of an
+  enclosing git repository hide. Before, they missed the packages of a hidden
+  file, and found none for an app in an ignored folder, with no warning. The
+  app's own ignore files still apply.
 
 * `app_check()` now checks a multi-app suite from its root: the `apps` list,
   then each app with its own type and runtime strategy, with a result for
