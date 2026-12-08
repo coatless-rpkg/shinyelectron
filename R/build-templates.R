@@ -52,7 +52,8 @@ process_templates <- function(output_dir, app_name, app_type,
   render_shared_templates(output_dir, template_vars, is_multi_app)
   copy_backend_modules(output_dir, backend_module, is_multi_app)
 
-  if (runtime_strategy == "container") {
+  # A suite's Dockerfile is built by build_multi_app(), from its container apps.
+  if (runtime_strategy == "container" && !is_multi_app) {
     copy_and_bake_dockerfiles(output_dir, app_type, config = config, verbose = verbose)
   }
 
@@ -158,10 +159,11 @@ copy_backend_modules <- function(output_dir, backend_module, is_multi_app) {
   # Always ship shared helpers: every backend imports from utils.js;
   # native backends use dependency-checker; auto-download uses runtime-downloader;
   # shell-guard holds the address rules the main process enforces;
-  # resource-usage reads the CPU and memory behind Help > Resource Usage
+  # resource-usage reads the CPU and memory behind Help > Resource Usage;
+  # bioconductor picks the release that goes with the user's R
   shared <- c(
     "utils.js", "dependency-checker.js", "runtime-downloader.js",
-    "shell-guard.js", "resource-usage.js"
+    "shell-guard.js", "resource-usage.js", "bioconductor.js"
   )
   for (f in shared) {
     src <- fs::path(backends_dir, f)
@@ -178,9 +180,12 @@ copy_backend_modules <- function(output_dir, backend_module, is_multi_app) {
 #' @param config List of configuration values from the config file, or NULL.
 #'   Used to resolve the runtime version that is written into the `ARG` default
 #'   line of the copied Dockerfile.
+#' @param manifests List of parsed dependency files to install, or `NULL` to
+#'   read the single app's `src/app/dependencies.json`.
 #' @param verbose Logical. Whether to show progress messages.
 #' @keywords internal
-copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbose = TRUE) {
+copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL,
+                                      manifests = NULL, verbose = TRUE) {
   dockerfile_name <- if (grepl("^r-", app_type)) "r-shiny" else "py-shiny"
   dockerfile_src <- system.file("dockerfiles", dockerfile_name, package = "shinyelectron")
 
@@ -209,7 +214,8 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
   }
   writeLines(df_lines, dockerfile_path)
 
-  bake_dockerfile_dependencies(output_dir, dockerfile_dest, config = config)
+  bake_dockerfile_dependencies(output_dir, dockerfile_dest, config = config,
+                               manifests = manifests)
 
   if (verbose) cli::cli_alert_success("Copied Dockerfile for container strategy")
 }
@@ -223,22 +229,42 @@ copy_and_bake_dockerfiles <- function(output_dir, app_type, config = NULL, verbo
 #'
 #' For R apps the base image is `rocker/r-ver`, which pre-wires P3M
 #' binaries; packages are therefore installed via `install.packages()`.
+#' Bioconductor packages install from Package Manager's Linux builds of
+#' their release (see [bioc_p3m_repo_url()]).
+#'
+#' A suite passes the dependency files of its container apps as `manifests`.
+#' The image installs the packages, repositories and index addresses of all of
+#' them, once each.
+#' @param manifests List of parsed dependency files, or `NULL` to read
+#'   `src/app/dependencies.json`.
 #' @keywords internal
-bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = NULL) {
-  dep_manifest <- fs::path(output_dir, "src", "app", "dependencies.json")
-  if (!fs::file_exists(dep_manifest)) return(invisible(NULL))
+bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = NULL,
+                                         manifests = NULL) {
+  if (is.null(manifests)) {
+    dep_manifest <- fs::path(output_dir, "src", "app", "dependencies.json")
+    if (!fs::file_exists(dep_manifest)) return(invisible(NULL))
+    manifests <- list(jsonlite::fromJSON(dep_manifest, simplifyVector = FALSE))
+  }
+  if (length(manifests) == 0) return(invisible(NULL))
 
-  deps <- jsonlite::fromJSON(dep_manifest, simplifyVector = FALSE)
-  pkgs <- unlist(deps$packages)
+  merged <- merge_dependency_sets(manifests)
+  pkgs <- merged$packages
   if (length(pkgs) == 0) return(invisible(NULL))
 
   dockerfile_path <- fs::path(dockerfile_dest, "Dockerfile")
   dockerfile_lines <- readLines(dockerfile_path)
 
-  if (deps$language == "r") {
-    # Gather system deps: Posit sysreqs API (ubuntu 24.04, matching the
-    # rocker/r-ver base) + the config escape hatch.
-    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", "24.04")
+  if (merged$language == "r") {
+    repos <- unlist(merged$repos)
+    bioc_releases <- stats::na.omit(bioc_repo_release(repos))
+
+    # Gather system deps: Posit sysreqs API + the config escape hatch. The
+    # service is asked for the package names of the Ubuntu release the image
+    # is built on: rocker/r-ver builds each R version on one, and the
+    # Dockerfile names the R version.
+    release <- rocker_ubuntu_release(dockerfile_r_version(dockerfile_lines))
+    sys <- query_sysreqs(c("shiny", pkgs), "ubuntu", release,
+                         bioc_release = if (length(bioc_releases) > 0) bioc_releases[[1]])
     sys <- unique(c(sys, config$dependencies$system_packages))
 
     if (length(sys) > 0) {
@@ -256,23 +282,35 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
     # rocker/r-ver + P3M binaries: install via install.packages(). CRAN
     # packages come from the image's own CRAN repository, which serves Linux
     # binaries; other configured repositories, such as an r-universe, are
-    # added to it.
+    # added to it. Bioconductor packages come from Package Manager's Linux
+    # builds of the release, for the image's Ubuntu release, which the RUN
+    # line reads from /etc/os-release.
     extra_repos <- grep("^https?://(cloud|cran)\\.r-project\\.org/?$",
-                        unlist(deps$repos), value = TRUE, invert = TRUE)
+                        repos, value = TRUE, invert = TRUE)
+    is_bioc <- is_bioc_repo_url(extra_repos)
+    extra_repos[is_bioc] <- bioc_p3m_repo_url(extra_repos[is_bioc])
     repos_arg <- if (length(extra_repos) > 0) {
       paste0(", repos = c(getOption('repos'), ",
              paste0("'", extra_repos, "'", collapse = ", "), ")")
     } else {
       ""
     }
+    # install.packages() only warns when a package does not install, and R
+    # still exits with status 0, so the build would make an image the app
+    # cannot start from, and every launch would reuse it. The code ends by
+    # quitting with status 1, naming the packages that are not installed,
+    # which fails the build.
+    pkg_vector <- paste0("c(", paste0("'", pkgs, "'", collapse = ", "), ")")
     r_line <- paste0(
-      "RUN R -e \"install.packages(c(",
-      paste0("'", pkgs, "'", collapse = ", "),
-      ")", repos_arg, ")\""
+      if (any(is_bioc)) "RUN . /etc/os-release && " else "RUN ",
+      "R -e \"install.packages(", pkg_vector, repos_arg, "); ",
+      "missing <- setdiff(", pkg_vector, ", rownames(installed.packages())); ",
+      "if (length(missing)) { message('Packages that did not install: ', ",
+      "paste(missing, collapse = ', ')); quit(save = 'no', status = 1) }\""
     )
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific R packages", r_line)
 
-  } else if (deps$language == "python") {
+  } else if (merged$language == "python") {
     # No system-requirements auto-detection for Python; honour the config escape hatch
     sys <- unique(c(character(0), config$dependencies$system_packages))
 
@@ -290,13 +328,53 @@ bake_dockerfile_dependencies <- function(output_dir, dockerfile_dest, config = N
 
     # Quote each argument, since a spec's environment marker holds spaces
     # and quotes.
-    pip_args <- c(pip_index_args(deps$index_urls), unlist(deps$requirements %||% deps$packages))
+    pip_args <- c(pip_index_args(merged$index_urls),
+                  unlist(merged$requirements %||% manifests[[1]]$packages))
     pip_line <- paste0("RUN pip install --no-cache-dir ",
                        paste(shQuote(pip_args, type = "sh"), collapse = " "))
     dockerfile_lines <- c(dockerfile_lines, "", "# App-specific Python packages", pip_line)
   }
 
   writeLines(dockerfile_lines, dockerfile_path)
+}
+
+#' R version of a Dockerfile's rocker/r-ver image
+#'
+#' @param lines Character vector. The Dockerfile's lines.
+#' @return Character. The version in `ARG R_VERSION=`, or else in the tag of
+#'   `FROM rocker/r-ver:`, or `NULL` when it names neither.
+#' @keywords internal
+dockerfile_r_version <- function(lines) {
+  for (pattern in c("^ARG R_VERSION=(\\S+)", "^FROM rocker/r-ver:([^$[:space:]]+)")) {
+    hit <- regmatches(lines, regexec(pattern, lines))
+    hit <- Filter(function(m) length(m) == 2, hit)
+    if (length(hit) > 0) return(hit[[1]][[2]])
+  }
+  NULL
+}
+
+#' Ubuntu release that rocker/r-ver builds an R version on
+#'
+#' rocker/r-ver builds each R version on the Ubuntu LTS release that was
+#' current when that R came out: 20.04 up to R 4.2.1, 22.04 from R 4.2.2,
+#' 24.04 from R 4.4.2 and 26.04 from R 4.6.2 (rocker-versioned2's
+#' `build/args/history.tsv`). A version with fewer parts, such as `"4.5"`,
+#' is a tag for the newest R of that series. `"latest"`, a version this table
+#' does not reach and one that cannot be read take the newest release here.
+#'
+#' @param r_version Character. The R version in the image's tag, or `NULL`.
+#' @return Character. The Ubuntu release, such as `"26.04"`.
+#' @keywords internal
+rocker_ubuntu_release <- function(r_version) {
+  firsts <- c("20.04" = "0.0.0", "22.04" = "4.2.2", "24.04" = "4.4.2", "26.04" = "4.6.2")
+  newest <- names(firsts)[[length(firsts)]]
+  parts <- strsplit(r_version %||% "", ".", fixed = TRUE)[[1]]
+  if (length(parts) == 0 || length(parts) > 3 || !all(grepl("^[0-9]+$", parts))) {
+    return(newest)
+  }
+  parts <- c(parts, rep("999", 3 - length(parts)))
+  version <- numeric_version(paste(parts, collapse = "."))
+  names(firsts)[[max(which(version >= numeric_version(firsts)))]]
 }
 
 #' Copy branding assets into the build

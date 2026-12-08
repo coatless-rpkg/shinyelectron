@@ -4,7 +4,13 @@
 \alias{resolve_suite_dependencies}
 \title{Resolve the dependencies of every app in a suite}
 \usage{
-resolve_suite_dependencies(appdir, app_type, config, verbose = TRUE)
+resolve_suite_dependencies(
+  appdir,
+  app_type,
+  config,
+  verbose = TRUE,
+  platform = NULL
+)
 }
 \arguments{
 \item{appdir}{Character. The suite root.}
@@ -14,6 +20,9 @@ resolve_suite_dependencies(appdir, app_type, config, verbose = TRUE)
 \item{config}{List. The suite configuration, with its paths resolved.}
 
 \item{verbose}{Logical. Whether to report the suite-level packages.}
+
+\item{platform}{Character or \code{NULL}. The first target platform, as for
+\code{\link[=resolve_app_dependencies]{resolve_app_dependencies()}}.}
 }
 \value{
 A list named by app id, each entry \code{NULL} or as

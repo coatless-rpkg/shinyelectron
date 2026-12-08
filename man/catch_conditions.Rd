@@ -17,7 +17,8 @@ the warnings given.
 }
 \description{
 Records every warning \code{expr} gives, in order, and lets it carry on, so
-\code{\link[=app_check]{app_check()}} can report each one. An error ends the evaluation; the
-warnings given before it are kept.
+\code{\link[=app_check]{app_check()}} can report each one, and \code{\link[=query_sysreqs]{query_sysreqs()}} can read the
+warnings of a download without showing them. An error ends the evaluation;
+the warnings given before it are kept.
 }
 \keyword{internal}

@@ -400,6 +400,92 @@ test_that("export rejects a one-app apps: suite with a clear error", {
   expect_match(conditionMessage(err), "2 apps", fixed = TRUE)
 })
 
+test_that("export() names a suite entry without an id in readable words", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+  yaml::write_yaml(list(
+    build = list(type = "r-shiny", runtime_strategy = "system"),
+    apps = list(
+      list(id = "one", name = "One", path = "./apps/one"),
+      list(name = "Two", path = "./apps/two")
+    )
+  ), file.path(appdir, "_shinyelectron.yml"))
+
+  destdir <- file.path(withr::local_tempdir(), "out")
+  err <- expect_error(
+    export(appdir = appdir, destdir = destdir, build = FALSE, verbose = FALSE)
+  )
+  expect_match(conditionMessage(err), "entry 2 is missing required id", fixed = TRUE)
+  expect_match(conditionMessage(err), "apps: [{ id: 'dashboard', name: 'Dashboard'",
+               fixed = TRUE)
+})
+
+test_that("export() names a suite entry without a name or a path in readable words", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+
+  for (field in c("name", "path")) {
+    second <- list(id = "two", name = "Two", path = "./apps/two")
+    second[[field]] <- NULL
+    yaml::write_yaml(list(
+      build = list(type = "r-shiny", runtime_strategy = "system"),
+      apps = list(list(id = "one", name = "One", path = "./apps/one"), second)
+    ), file.path(appdir, "_shinyelectron.yml"))
+
+    destdir <- file.path(withr::local_tempdir(), "out")
+    err <- expect_error(
+      export(appdir = appdir, destdir = destdir, build = FALSE, verbose = FALSE)
+    )
+    expect_match(conditionMessage(err),
+                 paste0("entry 2 (\"two\") is missing required ", field), fixed = TRUE)
+    expect_match(conditionMessage(err), "apps: [{ id: 'dashboard', name: 'Dashboard'",
+                 fixed = TRUE)
+    expect_false(dir.exists(destdir))
+  }
+})
+
+test_that("export() names a suite entry whose id or name is a number in readable words", {
+  local_no_electron_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("one", "two")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+
+  cases <- list(
+    id = c("  - id: 2024", "    name: Two", "    path: ./apps/two"),
+    name = c("  - id: two", "    name: 2024", "    path: ./apps/two")
+  )
+  for (field in names(cases)) {
+    writeLines(c(
+      "build:", "  type: r-shiny", "  runtime_strategy: system", "apps:",
+      "  - id: one", "    name: One", "    path: ./apps/one", cases[[field]]
+    ), file.path(appdir, "_shinyelectron.yml"))
+
+    destdir <- file.path(withr::local_tempdir(), "out")
+    err <- expect_error(
+      export(appdir = appdir, destdir = destdir, build = FALSE, verbose = FALSE)
+    )
+    msg <- gsub("\\s+", " ", conditionMessage(err))
+    expect_match(msg, paste("entry 2", if (field == "name") "(\"two\")"), fixed = TRUE,
+                 label = field)
+    expect_match(msg, paste(field, "that is not text"), fixed = TRUE, label = field)
+    expect_match(msg, paste0(field, ": '2024'"), fixed = TRUE, label = field)
+    expect_false(dir.exists(destdir))
+  }
+})
+
 test_that("build_multi_app embeds the R runtime once with the unioned package set", {
   skip_if_not_installed("mockery")
 
@@ -849,7 +935,7 @@ test_that("export_multi_app does not include container-app packages in bundled e
 
   local_mocked_bindings(
     # Controlled dependency resolution: bundled app gets pkgA, container gets pkgB.
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       if (identical(runtime_strategy, "bundled")) {
         list(language = "r", packages = c("pkgA"), repos = list())
       } else {
@@ -860,7 +946,8 @@ test_that("export_multi_app does not include container-app packages in bundled e
     generate_dependency_manifest = function(packages, language,
                                             repos = NULL, index_urls = NULL,
                                             local_packages = character(0),
-                                            requirements = NULL) {
+                                            requirements = NULL,
+                                            bioconductor = NULL) {
       '{"schema_version":"2","language":"r","packages":[]}'
     },
     # Capture what embed_r_runtime receives.
@@ -965,4 +1052,292 @@ test_that("build_multi_app points package.json at the icon it copies", {
   ico <- build_suite("suite.ico")
   expect_equal(ico$icons, list(win = "assets/icon.ico", mac = NULL, linux = NULL))
   expect_contains(ico$assets, "icon.ico")
+})
+
+test_that("a suite's bundled R apps install from every app's repositories", {
+  local_no_electron_lookup()
+  local_no_r_lookup()
+  appdir <- withr::local_tempdir()
+  for (id in c("first", "second")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)", file.path(appdir, "apps", id, "app.R"))
+  }
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    apps = list(
+      list(id = "first", name = "First", path = "./apps/first"),
+      list(id = "second", name = "Second", path = "./apps/second")
+    )
+  )
+  cran <- "https://cloud.r-project.org"
+  bioc <- c("https://bioc.example/soft", "https://bioc.example/ann")
+  embed <- mockery::mock(invisible(TRUE))
+
+  local_mocked_bindings(
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
+      second <- grepl("second", appdir)
+      list(language = "r", packages = "pkg",
+           repos = if (second) c(cran, bioc) else cran, bioconductor = NULL)
+    },
+    generate_dependency_manifest = function(...) '{"schema_version":"2"}',
+    embed_r_runtime = function(output_dir, packages, repos, ...) {
+      embed(repos = repos)
+      invisible(TRUE)
+    },
+    validate_node_npm = function(...) invisible(TRUE),
+    setup_electron_project = function(output_dir, ...) {
+      fs::dir_create(fs::path(output_dir, "src"), recurse = TRUE)
+      invisible(output_dir)
+    },
+    process_templates = function(...) invisible(TRUE),
+    install_npm_dependencies = function(...) invisible(TRUE),
+    build_for_platforms = function(...) invisible(TRUE),
+    validate_build_output = function(...) invisible(TRUE)
+  )
+
+  export_multi_app(appdir = appdir, destdir = withr::local_tempdir(), config = config,
+                   app_name = "Suite", platform = "mac", arch = "arm64",
+                   build = TRUE, overwrite = TRUE, verbose = FALSE)
+
+  expect_equal(mockery::mock_args(embed)[[1]]$repos, c(cran, bioc))
+})
+
+# --- Container image of a suite ---
+
+# Build a suite of R apps through build_multi_app(), with the templates real
+# and npm and the network stubbed. `deps` holds each app's resolved
+# dependencies by id; returns the build directory.
+build_suite_with_deps <- function(config, deps, env = parent.frame()) {
+  appdir <- withr::local_tempdir(.local_envir = env)
+  for (a in config$apps) {
+    dir.create(file.path(appdir, "apps", a$id), recursive = TRUE)
+    writeLines("library(shiny)", file.path(appdir, "apps", a$id, "app.R"))
+  }
+  dest <- withr::local_tempdir(.local_envir = env)
+  local_no_electron_lookup(env)
+  local_no_r_lookup(env)
+  local_no_repo_check(env)
+  testthat::local_mocked_bindings(
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
+      deps[[basename(appdir)]]
+    },
+    query_sysreqs = function(...) character(0),
+    embed_r_runtime = function(...) invisible(TRUE),
+    validate_node_npm = function(...) invisible(TRUE),
+    install_npm_dependencies = function(...) invisible(TRUE),
+    build_for_platforms = function(...) invisible(TRUE),
+    validate_build_output = function(...) invisible(TRUE),
+    .env = env
+  )
+  export_multi_app(appdir = appdir, destdir = dest, config = config,
+                   app_name = "Suite", platform = "mac", arch = "arm64",
+                   build = TRUE, overwrite = TRUE, verbose = FALSE)
+  dest
+}
+
+test_that("a suite's container image installs every container app's packages", {
+  bioc <- c("https://bioconductor.org/packages/3.24/bioc",
+            "https://bioconductor.org/packages/3.24/data/annotation")
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "container"),
+    apps = list(
+      list(id = "plots", name = "Plots", path = "./apps/plots"),
+      list(id = "seq", name = "Seq", path = "./apps/seq")
+    )
+  )
+  deps <- list(
+    plots = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org"),
+    seq = list(language = "r", packages = "Biostrings",
+               repos = c("https://cloud.r-project.org", bioc))
+  )
+  dest <- build_suite_with_deps(config, deps)
+
+  lines <- readLines(file.path(dest, "electron-app", "dockerfiles", "Dockerfile"))
+  install <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_length(install, 1)
+  expect_match(install, "'ggplot2', 'Biostrings'", fixed = TRUE)
+  expect_match(install, "^RUN . /etc/os-release && ")
+  expect_match(install, "packagemanager.posit.co/bioconductor/__linux__/${VERSION_CODENAME}/latest/packages/3.24/",
+               fixed = TRUE)
+})
+
+test_that("a suite whose default strategy is not container still copies the Dockerfile for its container app", {
+  config <- list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    apps = list(
+      list(id = "plots", name = "Plots", path = "./apps/plots"),
+      list(id = "seq", name = "Seq", path = "./apps/seq", runtime_strategy = "container")
+    )
+  )
+  deps <- list(
+    plots = list(language = "r", packages = "scales", repos = "https://cloud.r-project.org"),
+    seq = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org")
+  )
+  dest <- build_suite_with_deps(config, deps)
+
+  lines <- readLines(file.path(dest, "electron-app", "dockerfiles", "Dockerfile"))
+  install <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_match(install, "'ggplot2'", fixed = TRUE)
+  expect_no_match(install, "scales", fixed = TRUE)
+})
+
+# --- Suite Dockerfile: language choice, empty case, merged repositories ---
+
+# A build directory holding each app's dependencies.json, and the config
+# naming the apps. `deps` is a named list of parsed dependency files.
+suite_build_dir <- function(deps, env = parent.frame()) {
+  out <- withr::local_tempdir(.local_envir = env)
+  for (id in names(deps)) {
+    fs::dir_create(fs::path(out, "src", "apps", id), recurse = TRUE)
+    jsonlite::write_json(deps[[id]], fs::path(out, "src", "apps", id, "dependencies.json"),
+                         auto_unbox = TRUE)
+  }
+  out
+}
+
+suite_config <- function(ids) {
+  list(apps = lapply(ids, function(id) list(id = id)))
+}
+
+test_that("a suite with no container app writes no Dockerfile", {
+  local_no_r_lookup()
+  out <- suite_build_dir(list(a = list(language = "r", packages = "ggplot2")))
+  copy_suite_dockerfile(out, suite_config("a"), "r-shiny", "bundled", "r-shiny",
+                        verbose = FALSE)
+  expect_false(fs::dir_exists(fs::path(out, "dockerfiles")))
+})
+
+test_that("a suite whose container apps have no dependency file says the image installs no app packages", {
+  local_no_r_lookup()
+  out <- suite_build_dir(list())
+  config <- suite_config(c("a", "b"))
+  expect_message(
+    copy_suite_dockerfile(out, config, c("r-shiny", "r-shiny"), c("container", "container"),
+                          "r-shiny", verbose = TRUE),
+    "No container app in this suite has a dependency file"
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_false(any(grepl("App-specific", lines, fixed = TRUE)))
+
+  out2 <- suite_build_dir(list())
+  expect_no_message(
+    copy_suite_dockerfile(out2, config, c("r-shiny", "r-shiny"), c("container", "container"),
+                          "r-shiny", verbose = FALSE)
+  )
+})
+
+test_that("a mixed suite's image is for the default type's language and names the apps left out", {
+  local_no_r_lookup()
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  deps <- list(
+    py = list(language = "python", packages = "pandas", requirements = "pandas"),
+    r1 = list(language = "r", packages = "ggplot2", repos = "https://cloud.r-project.org"),
+    r2 = list(language = "r", packages = "scales", repos = "https://cloud.r-project.org")
+  )
+  out <- suite_build_dir(deps)
+  config <- suite_config(c("py", "r1", "r2"))
+  types <- c("py-shiny", "r-shiny", "r-shiny")
+
+  expect_warning(
+    copy_suite_dockerfile(out, config, types, rep("container", 3), "r-shiny",
+                          verbose = FALSE),
+    class = "shinyelectron_suite_mixed_container_languages"
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("ggplot2', 'scales", lines, fixed = TRUE)))
+  expect_false(any(grepl("pandas", lines, fixed = TRUE)))
+
+  out2 <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out2, config, types, rep("container", 3), "r-shiny",
+                          verbose = FALSE),
+    shinyelectron_suite_mixed_container_languages = function(e) e
+  )
+  expect_match(conditionMessage(cnd), "py", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "runs R apps only", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "cannot start from it", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "another runtime strategy", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "suite of their own", fixed = TRUE)
+})
+
+test_that("a suite whose default type has no container app uses the first container app's language", {
+  deps <- list(
+    py = list(language = "python", packages = "pandas", requirements = "pandas"),
+    r1 = list(language = "r", packages = "ggplot2")
+  )
+  out <- suite_build_dir(deps)
+  suppressWarnings(
+    copy_suite_dockerfile(out, suite_config(c("py", "r1")), c("py-shiny", "r-shiny"),
+                          c("container", "bundled"), "r-shiny", verbose = FALSE)
+  )
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("pip install", lines, fixed = TRUE)))
+  expect_false(any(grepl("ggplot2", lines, fixed = TRUE)))
+})
+
+test_that("a suite image merges CRAN, Bioconductor and r-universe repositories without duplicates", {
+  local_no_r_lookup()
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  cran <- "https://cloud.r-project.org"
+  bioc <- "https://bioconductor.org/packages/3.24/bioc"
+  universe <- "https://acme.r-universe.dev"
+  deps <- list(
+    a = list(language = "r", packages = c("ggplot2", "Biostrings"), repos = c(cran, bioc)),
+    b = list(language = "r", packages = c("ggplot2", "acme"), repos = c(cran, universe, bioc))
+  )
+  out <- suite_build_dir(deps)
+  copy_suite_dockerfile(out, suite_config(c("a", "b")), c("r-shiny", "r-shiny"),
+                        c("container", "container"), "r-shiny", verbose = FALSE)
+
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  run <- grep("^RUN .*install.packages\\(c\\(", lines, value = TRUE)
+  expect_match(run, "c('ggplot2', 'Biostrings', 'acme')", fixed = TRUE)
+  expect_equal(lengths(regmatches(run, gregexpr("packages/3.24/bioc", run, fixed = TRUE))), 1)
+  expect_equal(lengths(regmatches(run, gregexpr("acme.r-universe.dev", run, fixed = TRUE))), 1)
+  expect_no_match(run, "cloud.r-project.org", fixed = TRUE)
+})
+
+test_that("a suite image warns when container apps pin one Python package differently", {
+  deps <- list(
+    a = list(language = "python", packages = "pandas", requirements = "pandas==1.5.0"),
+    b = list(language = "python", packages = "pandas", requirements = "pandas==2.0.0")
+  )
+  out <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out, suite_config(c("a", "b")), c("py-shiny", "py-shiny"),
+                          c("container", "container"), "py-shiny", verbose = FALSE),
+    shinyelectron_suite_conflicting_requirements = function(e) e
+  )
+  expect_s3_class(cnd, "shinyelectron_suite_conflicting_requirements")
+  expect_match(conditionMessage(cnd), "pandas", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "a (pandas==1.5.0)", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "b (pandas==2.0.0)", fixed = TRUE)
+
+  # Both specs still reach pip, as before.
+  suppressWarnings(copy_suite_dockerfile(
+    out, suite_config(c("a", "b")), c("py-shiny", "py-shiny"),
+    c("container", "container"), "py-shiny", verbose = FALSE))
+  lines <- readLines(fs::path(out, "dockerfiles", "Dockerfile"))
+  expect_true(any(grepl("pandas==1.5.0", lines, fixed = TRUE) & grepl("pandas==2.0.0", lines, fixed = TRUE)))
+})
+
+test_that("the conflicting-requirements warning names the right apps when one has no dependency file", {
+  deps <- list(
+    beta = list(language = "python", packages = "pandas", requirements = "pandas==1.5.0"),
+    gamma = list(language = "python", packages = "pandas", requirements = "pandas==2.0.0")
+  )
+  out <- suite_build_dir(deps)
+  cnd <- tryCatch(
+    copy_suite_dockerfile(out, suite_config(c("alpha", "beta", "gamma")),
+                          rep("py-shiny", 3), rep("container", 3), "py-shiny",
+                          verbose = FALSE),
+    shinyelectron_suite_conflicting_requirements = function(e) e
+  )
+  expect_s3_class(cnd, "shinyelectron_suite_conflicting_requirements")
+  expect_match(conditionMessage(cnd), "beta (pandas==1.5.0)", fixed = TRUE)
+  expect_match(conditionMessage(cnd), "gamma (pandas==2.0.0)", fixed = TRUE)
+  expect_no_match(conditionMessage(cnd), "alpha", fixed = TRUE)
 })

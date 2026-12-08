@@ -1,8 +1,73 @@
 # shinyelectron (development version)
 
-* The troubleshooting guide is now two articles: Troubleshooting for App Users,
-  which explains each error screen an installed app can show, and
-  Troubleshooting for Developers (#73).
+## New features
+
+* Bioconductor packages now work with no setup. `export()` and `app_check()`
+  find a package that is not on `dependencies.r.repos` on the Bioconductor
+  release for the app's R, and every runtime strategy installs it from there.
+  `system` apps choose the release for each user's R at first launch (#74).
+
+* New `dependencies.r.bioconductor` pins a Bioconductor release, such as
+  `"3.24"`, or turns the lookup off with `false` (#74).
+
+* `app_check()` now checks a multi-app suite from its root, with a result for
+  each app (#74).
+
+* `container` apps without `container.image` now get an image of their own,
+  named after the app, and rebuild it when an update changes the app's
+  packages (#74).
+
+## Minor improvements and fixes
+
+* Bioconductor addresses in `dependencies.r.repos` now follow the release for
+  the app's R (#74).
+
+* `export()` and `app_check()` now also check the packages that the app's
+  packages need (#74).
+
+* The error for a package that cannot be found now shows the
+  `_shinyelectron.yml` lines that add its source, such as its r-universe (#74).
+
+* `export()` and `app_check()` now find the packages of an app in a folder
+  that an enclosing git repository ignores (#74).
+
+* `app_check()` now fails on every dependency error that stops `export()` (#74).
+
+* First-launch installs in `auto-download` and `system` apps are faster: they
+  skip suggested packages, download the repository indexes once, and install
+  each package once (#74).
+
+* First-launch installs now build a package from source when it has no
+  ready-made build, so they also work with Homebrew's R on macOS (#74).
+
+* First-launch installs now update an installed package that another package
+  needs in a newer version (#74).
+
+* First-launch installs now stop with R's own error when a package does not
+  install or load, instead of the app failing when it opens (#74).
+
+* `auto-download` apps now retry a runtime download that stalls or loses its
+  connection, up to three tries in all (#74).
+
+* `bundled` builds now stop when any package the app needs fails to install
+  (#74).
+
+* A `container` app whose container stops before the app is ready now fails
+  at once, with the container's last log lines (#74).
+
+* A `container` app whose image cannot be built or pulled now shows the error
+  screen instead of staying on the progress screen (#74).
+
+* Quitting a `container` app now removes its container (#74).
+
+* `container` images now install Bioconductor packages from Posit Package
+  Manager's ready-made Linux builds (#74).
+
+* A suite's `container` image now holds the packages of all its container
+  apps (#74).
+
+* The troubleshooting guide is now two articles, one for app users and one for
+  developers (#73).
 
 # shinyelectron 0.3.0
 

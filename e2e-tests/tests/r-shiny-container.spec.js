@@ -6,7 +6,11 @@ const fs = require('fs');
 const os = require('os');
 
 const TMP_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-r-container');
-const APP_DIR = path.join(TMP_DIR, 'app');
+// The folder name gives the app its slug, and each app builds its own image,
+// shinyelectron/<slug>:<R version>. A name of its own keeps the cleanup below
+// away from the containers of other apps.
+const APP_SLUG = 'r-shiny-container-spec';
+const APP_DIR = path.join(TMP_DIR, APP_SLUG);
 const BUILD_DIR = path.join(TMP_DIR, 'build');
 
 test.describe('R Shiny - container strategy', () => {
@@ -43,13 +47,18 @@ test.describe('R Shiny - container strategy', () => {
   });
 
   test.afterAll(() => {
-    // Stop any lingering Docker containers from this test
+    // Stop any lingering Docker containers from this test: those running
+    // this app's image, whatever its tag.
     try {
-      const { execSync } = require('child_process');
-      const ids = execSync('docker ps -q --filter "ancestor=shinyelectron/r-shiny:latest"', { encoding: 'utf8' }).trim();
-      if (ids) {
-        execSync(`docker stop ${ids.split('\n').join(' ')}`, { stdio: 'ignore' });
-        execSync(`docker rm -f ${ids.split('\n').join(' ')}`, { stdio: 'ignore' });
+      const { execFileSync } = require('child_process');
+      const ids = execFileSync('docker', ['ps', '--format', '{{.ID}} {{.Image}}'], { encoding: 'utf8' })
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/))
+        .filter(([id, image]) => id && image && image.startsWith(`shinyelectron/${APP_SLUG}:`))
+        .map(([id]) => id);
+      if (ids.length > 0) {
+        execFileSync('docker', ['stop', ...ids], { stdio: 'ignore' });
+        execFileSync('docker', ['rm', '-f', ...ids], { stdio: 'ignore' });
       }
     } catch { /* no containers to clean */ }
 

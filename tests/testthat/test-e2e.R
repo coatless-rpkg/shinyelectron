@@ -190,22 +190,41 @@ test_that("e2e: r-shiny native Electron app starts and emits lifecycle events", 
 
   electron_dir <- r$electron_app
 
-  # Launch for 15 seconds and capture output.
+  # Launch the app and read what it prints until it says its server is
+  # ready and has made its logs and browser profile folders, or for three
+  # minutes at most: on a busy machine Electron and R can take far longer
+  # than usual to start. Then stop the app and everything it started.
   # SHINYELECTRON_DEBUG=1 surfaces the backend diagnostic log lines
   # we grep for below -- otherwise the app runs silently by design.
-  result <- processx::run(
+  app <- processx::process$new(
     "npx", c("electron", ".", paste0("--user-data-dir=", u)),
     wd = electron_dir,
-    timeout = 15,
-    error_on_status = FALSE,
-    env = c(Sys.getenv(), SHINYELECTRON_DEBUG = "1")
+    stdout = "|", stderr = "2>&1",
+    env = c("current", SHINYELECTRON_DEBUG = "1"),
+    cleanup_tree = TRUE
   )
+  # kill_tree() lists the processes of the app, then signals them, and fails
+  # when one has ended in between; the others are signalled all the same.
+  kill_app <- function() tryCatch(app$kill_tree(), ps_error = function(e) NULL)
+  on.exit(kill_app(), add = TRUE, after = FALSE)
 
-  output <- paste(result$stdout, result$stderr)
+  # The app at least started (lifecycle events or R output). The exact
+  # lifecycle event format may vary with backend changes.
+  ready <- "server_ready|Listening on|Shiny server|R Shiny server ready"
+  output <- ""
+  launched <- function() {
+    grepl(ready, output) &&
+      dir.exists(file.path(u, "logs")) && dir.exists(file.path(u, "Partitions"))
+  }
+  deadline <- Sys.time() + 180
+  while (!launched() && app$is_alive() && Sys.time() < deadline) {
+    app$poll_io(1000)
+    output <- paste0(output, app$read_output())
+  }
+  output <- paste0(output, app$read_output())
+  kill_app()
 
-  # Verify the app at least started (lifecycle events or R output)
-  # The exact lifecycle event format may vary with backend changes
-  app_started <- grepl("server_ready|Listening on|Shiny server|R Shiny server ready", output)
+  app_started <- grepl(ready, output)
   expect_true(app_started)
 
   # The app kept its logs and browser profile in `u`

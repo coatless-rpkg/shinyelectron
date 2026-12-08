@@ -213,7 +213,7 @@
         <rect width="20" height="14" rx="2" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.75" stroke-dasharray="2,1.5"/>
         <path d="M 10 6 L 10 12 M 7 9 L 10 12 L 13 9" stroke="#334155" stroke-width="1.2" fill="none" stroke-linecap="round"/>
       </g>
-      <text x="46" y="26" font-size="11" font-weight="500" fill="#1e293b">Pull image,</text>
+      <text x="46" y="26" font-size="11" font-weight="500" fill="#1e293b">Pull or build image,</text>
       <text x="46" y="40" font-size="10" fill="#64748b">start container</text>
     </g>
 

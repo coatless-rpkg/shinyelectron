@@ -4,7 +4,16 @@
 \alias{bake_dockerfile_dependencies}
 \title{Append app-specific package installs to the Dockerfile}
 \usage{
-bake_dockerfile_dependencies(output_dir, dockerfile_dest, config = NULL)
+bake_dockerfile_dependencies(
+  output_dir,
+  dockerfile_dest,
+  config = NULL,
+  manifests = NULL
+)
+}
+\arguments{
+\item{manifests}{List of parsed dependency files, or \code{NULL} to read
+\code{src/app/dependencies.json}.}
 }
 \description{
 Writes system dependencies (via the Posit Package Manager sysreqs API and
@@ -15,5 +24,11 @@ compile/install packages on the user's machine.
 \details{
 For R apps the base image is \code{rocker/r-ver}, which pre-wires P3M
 binaries; packages are therefore installed via \code{install.packages()}.
+Bioconductor packages install from Package Manager's Linux builds of
+their release (see \code{\link[=bioc_p3m_repo_url]{bioc_p3m_repo_url()}}).
+
+A suite passes the dependency files of its container apps as \code{manifests}.
+The image installs the packages, repositories and index addresses of all of
+them, once each.
 }
 \keyword{internal}

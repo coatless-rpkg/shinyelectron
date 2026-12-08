@@ -360,12 +360,13 @@ The support toolchain (`electron-builder`, `electron-updater`, `electron-log`) i
 
 #### R-specific dependency options
 
-These keys sit under `dependencies.r` and apply to the `bundled`, `auto-download`, and `system` strategies, except `r.prune` and `r.local_packages`, which only the `bundled` strategy uses.
+These keys sit under `dependencies.r` and apply to the `bundled`, `auto-download`, and `system` strategies, except `r.prune` and `r.local_packages`, which only the `bundled` strategy uses. `r.packages`, `r.repos`, and `r.bioconductor` apply to the `container` strategy too.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `r.packages` | list of strings | `[]` | R packages to install alongside the app |
 | `r.repos` | list of strings | `["https://cloud.r-project.org"]` | CRAN-compatible repository URLs to use when installing R packages |
+| `r.bioconductor` | string or `false` | `null` | Bioconductor release for packages that are not on `r.repos`. Unset or `null`: the release that goes with the app's R. A release in quotes, such as `"3.24"`: that release. `false`: no Bioconductor lookup. See [Bioconductor packages](#bioconductor-packages) |
 | `r.lib_path` | string | `null` | Custom library path where R packages are installed; `null` uses the default R library |
 | `r.prune` | boolean | `true` | Remove package test suites and R's own tests, manuals, and news from the embedded runtime (see below) |
 | `r.local_packages` | list of strings | `[]` | Package source folders or `.tar.gz` source tarballs to install into a bundled R library; see [Local R packages](#local-r-packages) |
@@ -409,7 +410,7 @@ dependencies:
 - Relative paths resolve against the folder that holds `_shinyelectron.yml`: the app directory, or the suite root for a multi-app suite. A suite reads `local_packages` only from its root `_shinyelectron.yml`, not from the config files of its apps.
 - `export()` checks every entry before it downloads anything. Zip files and binary builds (such as the `.tgz` files CRAN publishes for macOS) are rejected, because local packages are compiled for the bundled R.
 - A source folder is first built into a tarball in a temporary directory with the bundled R's `R CMD build`, so nothing is compiled or written inside it. The build runs after the package's dependencies are installed, so help pages whose `\Sexpr` macros need the package at build time work too.
-- The `Depends`, `Imports`, and `LinkingTo` packages of each local package are installed from `r.repos` first. `Remotes:` fields are not read, so list a dependency that is not on a repository under `local_packages` too, or add its repository to `r.repos`.
+- The `Depends`, `Imports`, and `LinkingTo` packages of each local package are installed first, from `r.repos` or from Bioconductor (see [Bioconductor packages](#bioconductor-packages)). `Remotes:` fields are not read, so list a dependency that is not on a repository under `local_packages` too, or add its repository to `r.repos`.
 - Local packages install in dependency order among themselves, so the order of the list does not matter. Local packages that depend on each other in a cycle stop the build.
 - A local package replaces a repository package with the same name.
 - Each package must load in a fresh R session from the bundled library, or the build stops with the load error and the last lines of the install output. Building or installing one package may take up to 30 minutes.
@@ -417,15 +418,45 @@ dependencies:
 - Compiled code is linked on the build machine. System libraries that a package links against, such as Homebrew libraries found by its `configure` script or named in `~/.R/Makevars`, are not copied into the app, so they must also be installed on your users' machines.
 - Keep package sources outside the app directory: everything in the app directory is copied into the app.
 
+#### Bioconductor packages
+
+For every strategy except `shinylive`, `export()` checks that each R package the app uses is on `r.repos` before anything is downloaded, and so is each package those packages need through their `Depends`, `Imports`, and `LinkingTo` fields. `app_check()` runs the same check.
+
+A package that is not on `r.repos` is looked for on the Bioconductor release that goes with the app's R, such as Bioconductor 3.24 for R 4.6. That covers the Bioconductor packages the app uses, such as Biostrings, the ones a CRAN package needs, such as impute and preprocessCore for WGCNA, and the ones the local packages of a `bundled` build need. When the release has any of them, `export()` adds the release's software, annotation, and experiment-data repositories after `r.repos` and says so:
+
+```
+Biostrings is on Bioconductor 3.24, the release for R 4.6; adding its
+repositories.
+```
+
+There is nothing to configure: the sequence tool in `inst/demos/demo-bioc`, which uses Biostrings, has no `_shinyelectron.yml`. An app whose packages are all on `r.repos` builds as before and reads nothing from Bioconductor.
+
+- **The release follows the app's R.** Each Bioconductor release goes with one R version, such as R 4.6, so the release comes from `r.version`, or from the newest portable R when that is not set. When Bioconductor has only its development version for the app's R, as in the weeks between a new version of R and Bioconductor's matching release, the build uses it and warns. Set `r.version` to an earlier R to build against a finished release.
+- **`system` apps choose on each user's computer.** The build checks the packages against the current Bioconductor release, and the app picks the release for the user's R when it first starts. It reads Bioconductor's list of releases, or the copy saved in the app at build time when it cannot, and installs from that release. If the R library already has Bioconductor's `BiocVersion` package (BiocManager installs it) from a release that goes with that R, the app keeps that release, so one library does not mix releases.
+- **Addresses copied into `r.repos` are replaced.** Bioconductor addresses in `r.repos`, such as those `BiocManager::repositories()` prints, are taken out and replaced by the repositories of the release for the app's R, with a note when that is a different release. In a `system` app, each user's R decides instead. An address counts as Bioconductor's when it starts with `https://bioconductor.org/packages/<release>/`.
+- **`r.bioconductor` sets the release.** A release in quotes, such as `"3.24"`, makes the build use that release. When the app uses Bioconductor packages, the build stops if that release does not go with the app's R. In a `system` app any release stops the build, since each user's R decides. Write the release in quotes: YAML reads `3.20` without quotes as `3.2`, a different release. `false` turns the lookup off, and a Bioconductor address in `r.repos` is then used as it is.
+
+```yaml
+dependencies:
+  r:
+    version: "4.6.2"
+    bioconductor: "3.23"   # R 4.6 goes with Bioconductor 3.23 and 3.24
+```
+
+`shinylive` apps are not checked: `shinylive` gets Bioconductor packages through shinylive itself, from the development branch builds on `bioc.r-universe.dev`.
+
 #### R packages that are not on the repositories
 
-For every strategy except `shinylive`, `export()` checks that each R package the app uses is on `r.repos` before anything is downloaded. A package the repositories lack, such as one installed on your machine from GitHub or a local folder, stops the export with an error that names it and says where your installed copy came from. `app_check()` fails on it too. There are three ways forward:
+A package that is on neither `r.repos` nor the Bioconductor release, such as one installed on your machine from GitHub or a local folder, stops the export with an error that names it and says where your installed copy came from. `app_check()` fails on it too. The error suggests what to do for that source:
 
-- Add a repository that has the package to `r.repos`. Most GitHub packages are on [r-universe](https://r-universe.dev), and `BiocManager::repositories()` prints the Bioconductor repositories for your Bioconductor release.
-- Build with the `bundled` strategy and list the package's source under `local_packages`.
-- If the app runs without the package, set `auto_detect: false` and list the packages the app needs under `r.packages`.
+- **A repository address**, such as an r-universe: the `repos` lines for `_shinyelectron.yml` with that address added, ready to paste.
+- **GitHub, GitLab, or Bitbucket**: the owner's r-universe address, if they have one, or else the package's source under `local_packages` in a `bundled` build. Most GitHub packages are on [r-universe](https://r-universe.dev).
+- **Bioconductor**, when the release the export searched does not have the package, because it was removed from Bioconductor or your copy came from another release: update your copy, or set `r.version` to an R whose release has the package.
+- **A local folder, or not installed**: a repository that has the package, such as an r-universe, or the package's source under `local_packages` in a `bundled` build.
 
-The check reads the source package index of each repository. A repository that cannot be reached is passed over. If a package is then not found on the others, `export()` warns and goes on, so an offline build still works.
+If the app runs without the package, set `auto_detect: false` and list the packages the app needs under `r.packages`, as the error also says. A package that the app needs only through another package gives the same advice in a warning, which names the package that needs it, and the export goes on.
+
+The check reads the source package index of each repository. A repository that cannot be reached is passed over. If a package is then not found on the others, `export()` warns and goes on, so an offline build still works. It warns the same way when Bioconductor's list of releases cannot be read.
 
 #### Python-specific dependency options
 
@@ -488,7 +519,7 @@ Used when `runtime_strategy` is `"container"`. Ignored otherwise.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `engine` | string | `"docker"` | Container engine: `"docker"` or `"podman"` |
-| `image` | string | `null` | Container image name (`null` = auto-select based on `app.type`) |
+| `image` | string | `null` | Container image name. `null`: the app builds an image of its own, `shinyelectron/<slug>:<tag>`, from the built-in Dockerfile for `build.type`; see [Container Strategy](container-strategy.html) |
 | `tag` | string | `null` | Image tag. For the bundled Dockerfile (`image: null`), defaults to the resolved runtime version (e.g. `"4.6.1"` for R). For a BYO `image`, defaults to `"latest"`. |
 | `pull_on_start` | boolean | `true` | Pull the latest image when the app starts |
 | `volumes` | map | `{}` | Host-to-container volume mounts (`host: container`) |
@@ -572,7 +603,7 @@ Controls the lifecycle window that fills the gap between launch and app readines
 | `custom_splash_html` | string | `null` | Raw HTML replacing the entire splash state; `null` uses the built-in splash |
 | `custom_error_html` | string | `null` | Raw HTML replacing the entire error state; `null` uses the built-in error view |
 | `prompt_before_install` | boolean | `false` | Prompt the user before installing missing R or Python packages |
-| `prompt_runtime_version` | boolean | `false` | Show a runtime-version picker when multiple R or Python installations are detected |
+| `prompt_runtime_version` | boolean | `false` | Show a runtime-version picker when multiple R or Python installations are detected. An `auto-download` app with Bioconductor packages always uses the R it downloads, which matches the app's Bioconductor release |
 
 ### `signing`
 

@@ -17,7 +17,8 @@
     "test:py-system": "npx playwright test py-shiny-system",
     "test:r-bundled": "npx playwright test r-shiny-bundled",
     "test:r-autodownload": "npx playwright test r-shiny-auto-download",
-    "test:r-container": "npx playwright test r-shiny-container"
+    "test:r-container": "npx playwright test r-shiny-container",
+    "test:bioconductor": "npx playwright test bioconductor --workers=1"
   },
   "keywords": [],
   "author": "",

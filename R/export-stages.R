@@ -160,7 +160,8 @@ prepare_native_app_files <- function(appdir, destdir, app_type, runtime_strategy
       index_urls = dep_info$index_urls,
       # The local packages that export() read into the config.
       local_packages = local_r_package_names(config$dependencies$r$local_packages),
-      requirements = dep_info$requirements
+      requirements = dep_info$requirements,
+      bioconductor = dep_info$bioconductor
     )
     writeLines(manifest, fs::path(app_copy_dir, "dependencies.json"))
   }

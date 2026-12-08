@@ -8,7 +8,8 @@ check_py_pin_conflicts(specs_by_app)
 }
 \arguments{
 \item{specs_by_app}{Named list. Each app's requirement specs, named by the
-app's name.}
+app's name, as \code{\link[=suite_py_pin_specs]{suite_py_pin_specs()}} gives them. Two apps may share a
+name.}
 }
 \value{
 Invisibly, \code{NULL}.

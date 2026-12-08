@@ -160,6 +160,7 @@ SHINYELECTRON_DEFAULTS <- list(
     extra_packages = list(),
     r = list(
       version = NULL,   # NULL = latest R; pin to embed a specific version
+      bioconductor = NULL,   # NULL = automatic; "3.24" = pin a release; FALSE = off
       packages = list(),
       repos = list("https://cloud.r-project.org"),
       lib_path = NULL,

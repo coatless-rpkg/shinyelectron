@@ -36,6 +36,7 @@ npm run test:py-system      # py-shiny system: native Python
 npm run test:r-bundled      # r-shiny bundled: embedded portable R
 npm run test:r-autodownload # r-shiny auto-download: first-launch download
 npm run test:r-container    # r-shiny container: Docker/Podman
+npm run test:bioconductor   # Bioconductor apps: bundled, auto-download and system
 ```
 
 ## Coverage Matrix
@@ -53,6 +54,7 @@ npm run test:r-container    # r-shiny container: Docker/Podman
 | `r-shiny-bundled.spec.js` | r-shiny | bundled | R (downloads portable R) | ~10 min |
 | `r-shiny-auto-download.spec.js` | r-shiny | auto-download | R + network | ~5 min |
 | `r-shiny-container.spec.js` | r-shiny | container | R + Docker | ~10 min |
+| `bioconductor.spec.js` | r-shiny | bundled, auto-download, system | R + network | ~30 min |
 
 ## How It Works
 
@@ -65,11 +67,17 @@ npm run test:r-container    # r-shiny container: Docker/Podman
 
 | Function | Description |
 |----------|-------------|
-| `buildApp({ appdir, destdir, app_type, runtime_strategy })` | Build an Electron app from a Shiny app directory |
+| `buildApp({ appdir, destdir, app_type, runtime_strategy, timeout })` | Build an Electron app from a Shiny app directory, within `timeout` milliseconds (default ten minutes) |
 | `launchApp(electronDir)` | Launch the built Electron app with Playwright in a temporary user data folder, removed when the app closes |
 | `createTestApp(dir, rCode)` | Create a temp R Shiny app with given code |
 | `createPythonTestApp(dir, pyCode)` | Create a temp Python Shiny app with given code |
 | `createMultiAppProject(dir, apps)` | Create a multi-app project with YAML config |
+
+## Test apps
+
+`apps/` holds Bioconductor apps with no `_shinyelectron.yml`, which show that a build finds Bioconductor packages with no configuration: `bioc-expression` (DESeq2 with the `airway` experiment data), `bioc-heatmap` (InteractiveComplexHeatmap) and `bioc-cran-needs-bioc` (WGCNA, a CRAN package that imports the Bioconductor packages impute and preprocessCore).
+
+`bioconductor.spec.js` builds and opens the `inst/demos/demo-bioc` sequence tool under `bundled`, `auto-download` and `system`, `bioc-expression` under `bundled`, and `bioc-heatmap` and `bioc-cran-needs-bioc` under `system`, which opened each of them faster on a Mac than `auto-download` did. In CI it runs in a job of its own on Windows, whose time limit covers the limits the spec sets for every build and first launch.
 
 ## Update rehearsal
 

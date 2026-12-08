@@ -160,9 +160,13 @@ test_that("shinylive conversion surfaces uninstalled app packages", {
   local_mocked_bindings(
     detect_r_dependencies = function(appdir) c("shiny", "notarealpkg99")
   )
-  expect_error(
+  err <- expect_error(
     convert_shiny_to_shinylive(appdir, file.path(withr::local_tempdir(), "out"),
                                overwrite = TRUE, verbose = FALSE),
     class = "shinyelectron_shinylive_missing_deps"
   )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, 'install.packages(c("notarealpkg99"))', fixed = TRUE)
+  # install.packages() does not reach Bioconductor.
+  expect_match(msg, "Bioconductor packages install with `BiocManager::install()`", fixed = TRUE)
 })

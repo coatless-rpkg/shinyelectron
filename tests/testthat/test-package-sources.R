@@ -1,33 +1,6 @@
 # Where an app's packages come from: Python requirement specs and sources,
 # and whether R packages are on the configured repositories.
 
-# A CRAN-like repository on disk whose source index lists `packages`, given
-# as a file:// URL. `fields` adds lines to the named packages' entries.
-local_cran_repo <- function(packages, fields = character(), env = parent.frame()) {
-  dir <- withr::local_tempdir(.local_envir = env)
-  contrib <- file.path(dir, "src", "contrib")
-  dir.create(contrib, recursive = TRUE)
-  entries <- vapply(packages, function(p) {
-    paste(c(paste0("Package: ", p), "Version: 1.0.0", fields[names(fields) == p]),
-          collapse = "\n")
-  }, character(1))
-  writeLines(paste(entries, collapse = "\n\n"), file.path(contrib, "PACKAGES"))
-  path <- normalizePath(dir, winslash = "/")
-  paste0("file://", if (startsWith(path, "/")) "" else "/", path)
-}
-
-# A library folder holding a DESCRIPTION for each of `descriptions`, a named
-# list of extra DESCRIPTION lines.
-local_fake_library <- function(descriptions, env = parent.frame()) {
-  lib <- withr::local_tempdir(.local_envir = env)
-  for (pkg in names(descriptions)) {
-    dir.create(file.path(lib, pkg))
-    writeLines(c(paste0("Package: ", pkg), "Version: 0.1.0", descriptions[[pkg]]),
-               file.path(lib, pkg, "DESCRIPTION"))
-  }
-  lib
-}
-
 # An app directory with `file` holding `lines`.
 local_py_app <- function(file, lines, env = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = env)
@@ -313,7 +286,8 @@ test_that("R packages missing from the repositories stop the export", {
   lib <- local_fake_library(list())
 
   err <- expect_error(
-    check_r_packages_on_repos(c("inhouse", "shiny"), repo, "system", lib.loc = lib),
+    check_r_packages_on_repos(c("inhouse", "shiny"), repo, "system", lib.loc = lib,
+                              bioconductor = FALSE),
     class = "shinyelectron_r_packages_unavailable"
   )
   expect_match(conditionMessage(err), "inhouse", fixed = TRUE)
@@ -331,12 +305,12 @@ test_that("an unreachable repository warns and skips the check", {
   repo <- "file:///shinyelectron-no-such-repository"
 
   expect_warning(
-    check_r_packages_on_repos("inhouse", repo, "system"),
+    check_r_packages_on_repos("inhouse", repo, "system", bioconductor = FALSE),
     class = "shinyelectron_repos_unreachable"
   )
 })
 
-test_that("r_package_origin says where the installed copy came from", {
+test_that("r_package_source says where the installed copy came from", {
   lib <- local_fake_library(list(
     ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg"),
     gitpkg = c("RemoteType: git2r", "RemoteUrl: https://git.example.com/gitpkg.git"),
@@ -346,19 +320,104 @@ test_that("r_package_origin says where the installed copy came from", {
     localpkg = character()
   ))
 
-  expect_equal(r_package_origin("ghpkg", lib), "installed here from GitHub (me/ghpkg)")
-  expect_equal(r_package_origin("gitpkg", lib),
+  expect_equal(r_package_source("ghpkg", lib)$label, "installed here from GitHub (me/ghpkg)")
+  expect_equal(r_package_source("gitpkg", lib)$label,
                "installed here from https://git.example.com/gitpkg.git")
-  expect_equal(r_package_origin("univpkg", lib),
+  expect_equal(r_package_source("univpkg", lib)$label,
                "installed here from https://me.r-universe.dev")
-  expect_equal(r_package_origin("oldpkg", lib), "installed here from CRAN")
-  expect_equal(r_package_origin("remotelocal", lib), "installed here from a local source")
-  expect_equal(r_package_origin("localpkg", lib), "installed here from a local source")
-  expect_equal(r_package_origin("nopkg", lib), "not installed here")
+  expect_equal(r_package_source("oldpkg", lib)$label, "installed here from CRAN")
+  expect_equal(r_package_source("remotelocal", lib)$label, "installed here from a local source")
+  expect_equal(r_package_source("localpkg", lib)$label, "installed here from a local source")
+  expect_equal(r_package_source("nopkg", lib)$label, "not installed here")
+})
+
+test_that("a package from an r-universe gets the lines to add", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(univpkg = "Repository: https://me.r-universe.dev"))
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("univpkg", "shiny"), repo, "system", lib.loc = lib,
+                              bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  for (piece in c("dependencies:", "r:", "repos:", "- https://me.r-universe.dev", paste("-", repo))) {
+    expect_match(msg, piece, fixed = TRUE)
+  }
+
+  # The lines to add run from `dependencies:` to the end of the message.
+  lines <- strsplit(msg, "\n")[[1]]
+  start <- grep("^dependencies:", lines)[[1]]
+  parsed <- yaml::yaml.load(paste(lines[start:length(lines)], collapse = "\n"))
+  expect_equal(parsed$dependencies$r$repos, c(repo, "https://me.r-universe.dev"))
+})
+
+test_that("a package from GitHub names the repository and the choices", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg")
+  ))
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("ghpkg", "shiny"), repo, "bundled", lib.loc = lib,
+                              bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "me/ghpkg", fixed = TRUE)
+  expect_match(msg, "r-universe", fixed = TRUE)
+  expect_match(msg, "local_packages", fixed = TRUE)
+})
+
+test_that("a Bioconductor package not on the matching release says which release was searched", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(oldbioc = "Repository: Bioconductor 3.23"))
+  local_fake_bioc()
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("oldbioc", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.6.2"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "Bioconductor 3.24", fixed = TRUE)
+  expect_match(msg, "R 4.6", fixed = TRUE)
+})
+
+test_that("a dependency that cannot be found gets the same advice in the warning", {
+  repo <- local_cran_repo("foo", fields = c(foo = "Imports: univpkg"))
+  lib <- local_fake_library(list(univpkg = "Repository: https://me.r-universe.dev"))
+
+  w <- expect_warning(
+    check_r_packages_on_repos("foo", repo, "system", lib.loc = lib, bioconductor = FALSE),
+    class = "shinyelectron_r_dependencies_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(w))
+  expect_match(msg, "univpkg", fixed = TRUE)
+  expect_match(msg, "foo", fixed = TRUE)
+  expect_match(msg, "- https://me.r-universe.dev", fixed = TRUE)
+  expect_match(msg, "repos:", fixed = TRUE)
+})
+
+test_that("a local package's missing need stops the export", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list())
+
+  # The check receives the needs of the local packages, not their names.
+  err <- expect_error(
+    check_r_packages_on_repos("shiny", repo, "bundled", lib.loc = lib,
+                              local_deps = "ghost", bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "ghost", fixed = TRUE)
+  expect_match(msg, "local package", fixed = TRUE)
+  expect_no_match(msg, "the app uses", fixed = TRUE)
 })
 
 test_that("an R export stops when the app uses a package the repositories lack", {
   skip_if_not_installed("renv")
+  local_fake_bioc()
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
   config <- list(dependencies = list(r = list(repos = list(local_cran_repo("shiny")))))
@@ -371,6 +430,7 @@ test_that("an R export stops when the app uses a package the repositories lack",
 
 test_that("app_check() fails when the app uses an R package the repositories lack", {
   local_no_electron_lookup()
+  local_fake_bioc()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
@@ -638,7 +698,7 @@ test_that("an unreachable repository warns with the packages it left unchecked",
   repos <- list("file:///no-such-repository", local_cran_repo("ggplot2"))
 
   w <- expect_warning(
-    check_r_packages_on_repos(c("inhouse", "ggplot2"), repos, "system"),
+    check_r_packages_on_repos(c("inhouse", "ggplot2"), repos, "system", bioconductor = FALSE),
     class = "shinyelectron_repos_unreachable"
   )
   expect_match(conditionMessage(w), "inhouse", fixed = TRUE)
@@ -650,7 +710,7 @@ test_that("an empty repository is read, not skipped", {
   lib <- local_fake_library(list())
 
   expect_error(
-    check_r_packages_on_repos("inhouse", empty, "system", lib.loc = lib),
+    check_r_packages_on_repos("inhouse", empty, "system", lib.loc = lib, bioconductor = FALSE),
     class = "shinyelectron_r_packages_unavailable"
   )
 })
@@ -659,6 +719,7 @@ test_that("an empty repository is read, not skipped", {
 
 test_that("a local package does not cover a missing package outside a bundled build", {
   skip_if_not_installed("renv")
+  local_fake_bioc()
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)"), file.path(app, "app.R"))
   src <- file.path(withr::local_tempdir(), "inhouse")
@@ -679,6 +740,7 @@ test_that("a local package does not cover a missing package outside a bundled bu
 
 test_that("an R export that fails its package check leaves the previous build", {
   local_no_electron_lookup()
+  local_fake_bioc()
   skip_if_not_installed("renv")
   app <- withr::local_tempdir()
   writeLines(c("library(shiny)", "library(inhouse)",
@@ -755,4 +817,228 @@ test_that("a bundled Python suite stops when its apps pin different versions", {
     ),
     class = "shinyelectron_python_pin_conflict"
   )
+})
+
+test_that("bundled Python apps that share a name are still compared", {
+  expect_error(
+    check_py_pin_conflicts(list(
+      Same = c("pandas==2.0.3", "shiny"),
+      Same = c("pandas==2.2.3", "shiny")
+    )),
+    class = "shinyelectron_python_pin_conflict"
+  )
+
+  # The ids differ, as they must; the names do not.
+  local_no_electron_lookup()
+  suite <- local_py_suite(NULL, app_requirements = list(
+    one = c("pandas==2.0.3", "shiny"),
+    two = c("pandas==2.2.3", "shiny")
+  ))
+  config <- py_suite_config
+  config$build$runtime_strategy <- "bundled"
+  config$apps[[2]]$name <- "One"
+
+  expect_error(
+    suppressWarnings(
+      export_multi_app(appdir = suite, destdir = file.path(withr::local_tempdir(), "out"),
+                       config = config, app_name = "Suite", runtime_strategy = "bundled",
+                       build = FALSE, overwrite = TRUE, verbose = FALSE)
+    ),
+    class = "shinyelectron_python_pin_conflict"
+  )
+
+  yaml::write_yaml(config, file.path(suite, "_shinyelectron.yml"))
+  local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0")
+  )
+  res <- app_check(suite, verbose = FALSE)
+  expect_false(res$pass)
+  expect_true(any(grepl("cannot pin different versions", gsub("\\s+", " ", res$errors),
+                        fixed = TRUE)))
+})
+
+# --- Advice for a package that was not found ---
+
+test_that("a repository already configured, up to a slash, is not added again", {
+  repo <- local_cran_repo("shiny")
+  univ <- local_cran_repo("other")
+  lib <- local_fake_library(list(univpkg = paste0("Repository: ", univ)))
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("univpkg", "shiny"), c(repo, paste0(univ, "/")),
+                              "system", lib.loc = lib, bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_no_match(msg, "Add that address", fixed = TRUE)
+  expect_match(msg, "already in", fixed = TRUE)
+  # Nothing is new, so there are no lines to add.
+  expect_no_match(msg, "Lines to add", fixed = TRUE)
+})
+
+test_that("the lines to add list each address once, whether or not it ends in a slash", {
+  sources <- list(
+    list(kind = "repository", url = "https://a.r-universe.dev"),
+    list(kind = "repository", url = "https://b.r-universe.dev/")
+  )
+
+  snippet <- r_repos_snippet(c("https://a.r-universe.dev/", "https://cloud.r-project.org"), sources)
+
+  expect_equal(snippet[-(1:3)], paste0("      - ", c(
+    "https://a.r-universe.dev/", "https://cloud.r-project.org", "https://b.r-universe.dev/"
+  )))
+  expect_null(r_repos_snippet("https://a.r-universe.dev/", sources[1]))
+})
+
+test_that("a Bioconductor package dropped from the release gives a way out", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(oldbioc = "Repository: Bioconductor 3.23"))
+  local_fake_bioc()
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("oldbioc", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.6.2"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "not in Bioconductor 3.24", fixed = TRUE)
+  expect_no_match(msg, "Update it here", fixed = TRUE)
+  # 3.23 also goes with R 4.6, so it can be pinned.
+  expect_match(msg, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_match(msg, "3.23", fixed = TRUE)
+  expect_match(msg, "local_packages", fixed = TRUE)
+})
+
+test_that("an older Bioconductor release for another R is not offered as a pin", {
+  cran <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(oldbioc = "Repository: Bioconductor 3.22"))
+  local_fake_bioc()
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("oldbioc", "shiny"), cran, "bundled", lib.loc = lib,
+                              r_version = "4.6.2"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "not in Bioconductor 3.24", fixed = TRUE)
+  expect_no_match(msg, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_match(msg, "local_packages", fixed = TRUE)
+})
+
+test_that("r_package_source uses the host an installed package came from", {
+  lib <- local_fake_library(list(
+    glpkg = c("RemoteType: gitlab", "RemoteHost: gitlab.example.com",
+              "RemoteUsername: me", "RemoteRepo: glpkg"),
+    glplain = c("RemoteType: gitlab", "RemoteUsername: me", "RemoteRepo: glplain"),
+    bbpkg = c("RemoteType: bitbucket", "RemoteHost: api.bitbucket.org/2.0",
+              "RemoteUsername: me", "RemoteRepo: bbpkg"),
+    bbplain = c("RemoteType: bitbucket", "RemoteUsername: me", "RemoteRepo: bbplain"),
+    ghpkg = c("RemoteType: github", "RemoteHost: api.github.com",
+              "RemoteUsername: me", "RemoteRepo: ghpkg"),
+    ghent = c("RemoteType: github", "RemoteHost: github.example.com/api/v3",
+              "RemoteUsername: me", "RemoteRepo: ghent"),
+    apicorp = c("RemoteType: gitlab", "RemoteHost: api.corp.example",
+                "RemoteUsername: me", "RemoteRepo: apicorp"),
+    plainhttp = c("RemoteType: gitlab", "RemoteHost: http://git.corp.example",
+                  "RemoteUsername: me", "RemoteRepo: plainhttp")
+  ))
+
+  expect_equal(r_package_source("glpkg", lib)$url, "https://gitlab.example.com/me/glpkg")
+  expect_equal(r_package_source("glplain", lib)$url, "https://gitlab.com/me/glplain")
+  expect_equal(r_package_source("bbpkg", lib)$url, "https://bitbucket.org/me/bbpkg")
+  expect_equal(r_package_source("bbplain", lib)$url, "https://bitbucket.org/me/bbplain")
+  expect_equal(r_package_source("ghpkg", lib)$url, "https://github.com/me/ghpkg")
+  expect_equal(r_package_source("ghent", lib)$url, "https://github.example.com/me/ghent")
+  expect_equal(r_package_source("apicorp", lib)$url, "https://api.corp.example/me/apicorp")
+  expect_equal(r_package_source("plainhttp", lib)$url, "http://git.corp.example/me/plainhttp")
+})
+
+test_that("the header says so when the app and its local packages both need packages", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list())
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("inhouse", "shiny"), repo, "bundled", lib.loc = lib,
+                              bioconductor = FALSE, local_deps = "localneed"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "Packages the app and its local packages need are not on", fixed = TRUE)
+  expect_match(msg, "inhouse", fixed = TRUE)
+  expect_match(msg, "localneed", fixed = TRUE)
+})
+
+test_that("the header names only the local packages when the app needs nothing missing", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list())
+
+  err <- expect_error(
+    check_r_packages_on_repos("shiny", repo, "bundled", lib.loc = lib,
+                              bioconductor = FALSE, local_deps = "localneed"),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "needed by the local packages in dependencies.r.local_packages", fixed = TRUE)
+})
+
+test_that("no message leaves cli markup in its text", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    univpkg = "Repository: https://me.r-universe.dev",
+    ghpkg = c("RemoteType: github", "RemoteUsername: me", "RemoteRepo: ghpkg"),
+    glpkg = c("RemoteType: gitlab", "RemoteUsername: me", "RemoteRepo: glpkg"),
+    gitpkg = c("RemoteType: git2r", "RemoteUrl: https://git.example.com/gitpkg.git"),
+    oldbioc = "Repository: Bioconductor 3.23",
+    biocnone = "Repository: Bioconductor",
+    localpkg = character()
+  ))
+  local_fake_bioc()
+  packages <- c("univpkg", "ghpkg", "glpkg", "gitpkg", "oldbioc", "biocnone", "localpkg",
+                "notinstalled", "shiny")
+
+  for (strategy in c("bundled", "system")) {
+    err <- expect_error(
+      check_r_packages_on_repos(packages, repo, strategy, lib.loc = lib, r_version = "4.6.2"),
+      class = "shinyelectron_r_packages_unavailable"
+    )
+    msg <- cli::ansi_strip(conditionMessage(err))
+    expect_no_match(msg, "{.", fixed = TRUE)
+    expect_no_match(msg, "{{", fixed = TRUE)
+    for (p in setdiff(packages, "shiny")) expect_match(msg, p, fixed = TRUE)
+  }
+})
+
+test_that("a package from a server that is not the public one names the server", {
+  repo <- local_cran_repo("shiny")
+  lib <- local_fake_library(list(
+    ghent = c("RemoteType: github", "RemoteHost: github.example.com/api/v3",
+              "RemoteUsername: me", "RemoteRepo: ghent"),
+    ghpub = c("RemoteType: github", "RemoteHost: api.github.com",
+              "RemoteUsername: me", "RemoteRepo: ghpub")
+  ))
+
+  err <- expect_error(
+    check_r_packages_on_repos(c("ghent", "ghpub", "shiny"), repo, "bundled", lib.loc = lib,
+                              bioconductor = FALSE),
+    class = "shinyelectron_r_packages_unavailable"
+  )
+  msg <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(err)))
+  expect_match(msg, "ghent is installed here from me/ghent on github.example.com", fixed = TRUE)
+  expect_match(msg, "ghpub is installed here from me/ghpub.", fixed = TRUE)
+})
+
+test_that("under system, a dropped Bioconductor package is not told to pin a release", {
+  lib <- local_fake_library(list(oldbioc = "Repository: Bioconductor 3.23"))
+  # The same advice for the same package under bundled does offer the pin.
+  source <- r_package_source("oldbioc", lib)
+  searched <- list(release = "3.24", r_version = "4.6")
+  bundled <- r_package_advice("oldbioc", source, "bundled", searched, character(0), fake_map())
+  system <- gsub("\\s+", " ", r_package_advice("oldbioc", source, "system", searched,
+                                                character(0), fake_map()))
+  expect_match(bundled, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_no_match(system, "dependencies.r.bioconductor", fixed = TRUE)
+  expect_match(system, "not in Bioconductor 3.24", fixed = TRUE)
+  expect_match(system, "fixed R", fixed = TRUE)
+  expect_match(system, "install it another way", fixed = TRUE)
+  expect_match(system, "local_packages", fixed = TRUE)
 })

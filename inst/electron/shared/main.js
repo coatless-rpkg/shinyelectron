@@ -68,6 +68,13 @@ function log(level, ...args) {
   else console.log(...args);
 }
 
+// A line the app's server printed, which the container backend reports as
+// 'output' while the app starts and runs, so that what an app printed before
+// it crashed is still in the app log.
+function logAppOutput(line) {
+  log('info', `[app] ${line}`);
+}
+
 // For multi-app mode, backends are loaded dynamically
 let currentBackend = backend;
 let appsManifest = null;
@@ -1031,6 +1038,7 @@ function createWindow() {
   backend.on('error', (err) => {
     log('error', 'Backend error event:', err && err.message ? err.message : err);
   });
+  backend.on('output', logAppOutput);
 
   backend.start({
     appPath: appPath,
@@ -1121,6 +1129,7 @@ function createWindow() {
     currentBackend.on('error', function(err) {
       log('error', 'Backend error event:', err && err.message ? err.message : err);
     });
+    currentBackend.on('output', logAppOutput);
 
     // Show lifecycle page during startup
     loadShellPage('lifecycle.html');

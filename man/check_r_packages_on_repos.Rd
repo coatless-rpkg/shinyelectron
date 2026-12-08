@@ -4,7 +4,15 @@
 \alias{check_r_packages_on_repos}
 \title{Check that an app's R packages are on its repositories}
 \usage{
-check_r_packages_on_repos(packages, repos, strategy, lib.loc = NULL)
+check_r_packages_on_repos(
+  packages,
+  repos,
+  strategy,
+  lib.loc = NULL,
+  r_version = NULL,
+  bioconductor = NULL,
+  local_deps = character(0)
+)
 }
 \arguments{
 \item{packages}{Character vector. The app's R packages, without the local
@@ -12,13 +20,31 @@ packages of a bundled build.}
 
 \item{repos}{Character vector or list. Repository URLs.}
 
-\item{strategy}{Character. The runtime strategy, for the advice given.}
+\item{strategy}{Character. The runtime strategy, for the advice given and
+the Bioconductor release.}
 
 \item{lib.loc}{Character vector or \code{NULL}. Libraries to look in for the
 installed copy of a missing package.}
+
+\item{r_version}{Character, a function that returns one, or \code{NULL}. The
+app's R version, such as \code{"4.6.2"}, which chooses the Bioconductor
+release. A function is called only when the check looks on Bioconductor,
+so finding the newest R, which needs the network, waits until then.
+Ignored for \code{"system"}. When \code{NULL}, the current release is used.}
+
+\item{bioconductor}{\code{NULL} or \code{TRUE} to look for missing packages on
+Bioconductor, \code{FALSE} not to, or a release such as \code{"3.24"} to look on
+that release.}
+
+\item{local_deps}{Character vector. The packages the local packages of a
+bundled build need, from \code{\link[=local_r_package_deps]{local_r_package_deps()}}.}
 }
 \value{
-Invisibly, the packages that were not found.
+Invisibly, a list with \code{repos}, the repository URLs to install
+from; \code{bioconductor}, \code{NULL} when Bioconductor is not used, else a list
+with its \code{release} and \code{per_user}, \code{TRUE} when each user's R chooses the
+release; and \code{missing}, the packages needed through other packages that
+were not found, and those that could not be checked.
 }
 \description{
 The \code{system}, \code{auto-download} and \code{container} strategies install an app's
@@ -30,8 +56,26 @@ or a local folder, stops the export here, before anything is downloaded.
 \details{
 Each repository's source index is read without R's filters for the build
 machine's R version and operating system, since the app's R may differ.
+The check follows each package's \code{Depends}, \code{Imports} and \code{LinkingTo}
+through the indexes it reads, so the packages the app needs through other
+packages are checked too. One of those that is missing warns instead of
+stopping the export.
+
+When packages are missing, or \code{repos} holds a Bioconductor address, the
+check looks for them on the Bioconductor release for the app's R. When
+that release has any of them, or a Bioconductor address was configured,
+its software, annotation and experiment repositories replace the
+configured Bioconductor addresses and go after the other repositories.
+Under \code{system}, each user's R decides the release when the app first
+starts, so the check uses the current release, leaves its addresses to the
+app, and refuses a pinned release. When none of the configured
+repositories could be read, the build is most likely offline, so the check
+looks on Bioconductor only for an app that pins a release or lists a
+Bioconductor address.
+
 A repository that cannot be read is passed over. When a package is on none
-of the repositories that were read and one could not be read, the check
-warns and the export goes on, so an offline build still works.
+of the repositories that were read and one could not be read, or the
+Bioconductor release table could not be read, the check warns and the
+export goes on, so an offline build still works.
 }
 \keyword{internal}

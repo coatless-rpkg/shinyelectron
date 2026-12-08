@@ -27,6 +27,11 @@ packages an app needs at runtime.
   "binary_only": true,
   "repos": ["https://cloud.r-project.org"],       // R only
   "index_urls": ["https://pypi.org/simple"],      // Python only
+  "bioconductor": \{                                // optional, R only
+    "per_user": true,                              // the system strategy
+    "release_at_build": "3.24",
+    "releases": [\{"release": "3.24", "r_version": "4.6", "status": "release"\}, ...]
+  \},
   "system_deps": \{                                 // optional, R only
     "debian": ["libcurl4-openssl-dev", ...],
     "fedora": ["libcurl-devel", ...]

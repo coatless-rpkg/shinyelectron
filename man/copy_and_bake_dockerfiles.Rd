@@ -4,7 +4,13 @@
 \alias{copy_and_bake_dockerfiles}
 \title{Copy the Dockerfile for the container strategy and add the app's dependencies}
 \usage{
-copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
+copy_and_bake_dockerfiles(
+  output_dir,
+  app_type,
+  config = NULL,
+  manifests = NULL,
+  verbose = TRUE
+)
 }
 \arguments{
 \item{output_dir}{Character. Destination build directory.}
@@ -14,6 +20,9 @@ copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
 \item{config}{List of configuration values from the config file, or NULL.
 Used to resolve the runtime version that is written into the \code{ARG} default
 line of the copied Dockerfile.}
+
+\item{manifests}{List of parsed dependency files to install, or \code{NULL} to
+read the single app's \code{src/app/dependencies.json}.}
 
 \item{verbose}{Logical. Whether to show progress messages.}
 }

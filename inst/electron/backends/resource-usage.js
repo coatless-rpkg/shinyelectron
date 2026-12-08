@@ -8,7 +8,7 @@
 
 const childProcess = require('child_process');
 const path = require('path');
-const { isProcessRunning } = require('./utils');
+const { isProcessRunning, onText } = require('./utils');
 
 const LINUX_TICKS_PER_SECOND = 100;
 const REFRESH_MS = 2000;
@@ -462,8 +462,7 @@ function createProcessReader({ platform = process.platform, fsp = require('fs').
     }
     if (child.stderr) child.stderr.resume();
     if (child.stdout) {
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk) => {
+      onText(child.stdout, (chunk) => {
         const lines = (h.rest + chunk).split('\n');
         h.rest = lines.pop();
         for (const line of lines.map((l) => l.trim())) {

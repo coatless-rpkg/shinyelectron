@@ -4,7 +4,12 @@
 \alias{query_sysreqs}
 \title{Query Linux system package names for a set of R packages}
 \usage{
-query_sysreqs(pkgs, distribution = "ubuntu", release = "24.04")
+query_sysreqs(
+  pkgs,
+  distribution = "ubuntu",
+  release = "24.04",
+  bioc_release = NULL
+)
 }
 \arguments{
 \item{pkgs}{Character vector of R package names.}
@@ -12,6 +17,9 @@ query_sysreqs(pkgs, distribution = "ubuntu", release = "24.04")
 \item{distribution}{Linux distribution, e.g. \code{"ubuntu"} or \code{"redhat"}.}
 
 \item{release}{Distribution release, e.g. \code{"24.04"} or \code{"9"}.}
+
+\item{bioc_release}{Bioconductor release, such as \code{"3.24"}, whose packages
+are among \code{pkgs}, or \code{NULL} when the app uses no Bioconductor packages.}
 }
 \value{
 Character vector of system package names (sorted, de-duplicated).
@@ -26,5 +34,14 @@ service. Returns \code{character(0)} on any failure so callers degrade gracefull
 Queried over HTTP directly rather than through \code{pak::pkg_sysreqs()}, whose
 resolver returns an empty mapping in common configurations even when the
 underlying data is available.
+
+Package Manager rejects a whole query that names one package it does not
+know, and its CRAN and Bioconductor sources each know only their own
+packages. With \code{bioc_release}, the packages on that Bioconductor release
+are asked of the Bioconductor source, and the rest of CRAN. The
+Bioconductor source does not include the CRAN packages that Bioconductor
+packages need, so those are added to the CRAN query. When the service
+rejects that query, CRAN is asked again for the app's own CRAN packages,
+but not when the service could not be reached at all.
 }
 \keyword{internal}

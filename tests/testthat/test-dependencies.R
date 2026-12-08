@@ -98,6 +98,86 @@ test_that("detect_r_dependencies returns empty for no dependencies", {
   expect_length(deps, 0)
 })
 
+# A temporary git repository with the app folder `app` (a path inside it)
+# and the ignore files `ignores`, a list of lines named by the folder, inside
+# the repository, that holds them. renv finds the repository by its .git
+# folder; a plain folder stands in for one when git is not installed.
+local_git_repo <- function(app, ignores, env = parent.frame()) {
+  repo <- withr::local_tempdir(.local_envir = env)
+  if (nzchar(Sys.which("git"))) {
+    system2("git", c("init", "-q", shQuote(repo)))
+  } else {
+    dir.create(file.path(repo, ".git"))
+  }
+  appdir <- file.path(repo, app)
+  dir.create(appdir, recursive = TRUE)
+  for (folder in names(ignores)) {
+    writeLines(ignores[[folder]], file.path(repo, folder, ".gitignore"))
+  }
+  appdir
+}
+
+test_that("detect_r_dependencies finds the packages of an app in a folder the enclosing git repository ignores", {
+  skip_if_not_installed("renv")
+  # A folder that ignores all it holds, and a rule naming the app's folder.
+  layouts <- list(
+    list(app = "scratch/myapp", ignores = list(scratch = "*")),
+    list(app = "apps/myapp", ignores = list("." = "myapp/"))
+  )
+  for (layout in layouts) {
+    appdir <- local_git_repo(layout$app, layout$ignores)
+    writeLines(c("library(shiny)", "library(ggplot2)"), file.path(appdir, "app.R"))
+    dir.create(file.path(appdir, "R"))
+    writeLines("DT::datatable(iris)", file.path(appdir, "R", "table.R"))
+
+    expect_equal(detect_r_dependencies(appdir), c("DT", "ggplot2", "shiny"),
+                 info = layout$app)
+  }
+})
+
+test_that("detect_r_dependencies still applies the app's own ignore files in an ignored folder", {
+  skip_if_not_installed("renv")
+  appdir <- local_git_repo("scratch/myapp", list(scratch = "*"))
+  writeLines("library(shiny)", file.path(appdir, "app.R"))
+  writeLines("library(ggplot2)", file.path(appdir, "draft.R"))
+  writeLines("draft.R", file.path(appdir, ".renvignore"))
+
+  expect_equal(detect_r_dependencies(appdir), "shiny")
+})
+
+test_that("detect_r_dependencies reads the files of an app that the enclosing repository partly ignores", {
+  skip_if_not_installed("renv")
+  # The repository ignores a folder or a file inside the app, not the app's
+  # folder. The exported app holds them all the same.
+  layouts <- list(
+    list(ignores = list("." = "R/"), hidden = file.path("R", "table.R")),
+    list(ignores = list("." = "apps/myapp/R"), hidden = file.path("R", "table.R")),
+    list(ignores = list("." = "notes.R"), hidden = "notes.R")
+  )
+  for (layout in layouts) {
+    appdir <- local_git_repo("apps/myapp", layout$ignores)
+    writeLines("library(shiny)", file.path(appdir, "app.R"))
+    dir.create(file.path(appdir, "R"))
+    writeLines("DT::datatable(iris)", file.path(appdir, layout$hidden))
+
+    expect_equal(detect_r_dependencies(appdir), c("DT", "shiny"),
+                 info = layout$ignores[[1]])
+  }
+})
+
+test_that("detect_r_dependencies finds the same packages as renv for an app outside any repository", {
+  skip_if_not_installed("renv")
+  appdir <- withr::local_tempdir()
+  writeLines(c("library(shiny)", "ggplot2::ggplot()"), file.path(appdir, "app.R"))
+  dir.create(file.path(appdir, "R"))
+  writeLines("DT::datatable(iris)", file.path(appdir, "R", "table.R"))
+
+  expected <- sort(setdiff(unique(renv::dependencies(appdir, quiet = TRUE)$Package),
+                           BASE_R_PACKAGES))
+  expect_equal(detect_r_dependencies(appdir), expected)
+  expect_equal(detect_r_dependencies(appdir), c("DT", "ggplot2", "shiny"))
+})
+
 test_that("detect_r_dependencies errors gracefully when renv not installed", {
   mockery::stub(detect_r_dependencies, "requireNamespace", function(...) FALSE)
   expect_error(detect_r_dependencies(tempdir()), "renv")
@@ -590,4 +670,175 @@ test_that("app_dependencies detects R packages for single apps and suites", {
   writeLines("library(shiny)\nlibrary(bslib)\nshinyApp(fluidPage(), function(i, o) {})",
              file.path(suite, "apps", "a", "app.R"))
   expect_true("bslib" %in% app_dependencies(suite))
+})
+
+# --- Bioconductor ---
+
+test_that("resolve_app_dependencies passes the app's R version and the setting to the check", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(version = "4.6.2", bioconductor = "3.24",
+             repos = list("https://cloud.r-project.org"))
+  ))
+  result <- resolve_app_dependencies(tmpdir, "r-shiny", "auto-download", config)
+
+  mockery::expect_called(check, 1)
+  args <- mockery::mock_args(check)[[1]]
+  expect_equal(args$r_version(), "4.6.2")
+  expect_equal(args$bioconductor, "3.24")
+  expect_equal(result$repos, "x")
+  expect_null(result$bioconductor)
+})
+
+test_that("app_check resolves the R version itself for a bundled app", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(repos = list("https://cloud.r-project.org"))
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$r_version(), "4.6.2")
+})
+
+test_that("resolve_app_dependencies turns a latest R version into a real one for the check", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(version = "latest", repos = list("https://cloud.r-project.org"))
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$r_version(), "4.6.2")
+})
+
+test_that("resolve_app_dependencies looks up no R version for a CRAN-only app", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  cran <- local_cran_repo(c("shiny", "htmltools"), fields = c(shiny = "Imports: htmltools"))
+  lookup <- mockery::mock(stop("looked up the newest R"), cycle = TRUE)
+  local_mocked_bindings(resolve_runtime_version = lookup)
+
+  config <- list(dependencies = list(auto_detect = TRUE, r = list(repos = list(cran))))
+  for (strategy in c("bundled", "auto-download", "container")) {
+    result <- resolve_app_dependencies(tmpdir, "r-shiny", strategy, config)
+    expect_equal(result$repos, cran)
+  }
+
+  mockery::expect_called(lookup, 0)
+})
+
+test_that("resolve_app_dependencies looks up no R version for the system strategy", {
+  skip_if_not_installed("renv")
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)\nlibrary(Biostrings)", file.path(tmpdir, "app.R"))
+  cran <- local_cran_repo("shiny")
+  local_fake_bioc(soft = "Biostrings")
+  lookup <- mockery::mock(stop("looked up the newest R"), cycle = TRUE)
+  local_mocked_bindings(resolve_runtime_version = lookup)
+
+  # The check looks on Bioconductor, where each user's R chooses the release.
+  config <- list(dependencies = list(auto_detect = TRUE, r = list(repos = list(cran))))
+  result <- suppressMessages(resolve_app_dependencies(tmpdir, "r-shiny", "system", config))
+
+  expect_equal(result$bioconductor, list(release = "3.24", per_user = TRUE))
+  mockery::expect_called(lookup, 0)
+})
+
+test_that("resolve_app_dependencies leaves the local packages' own needs out of the check", {
+  skip_if_not_installed("renv")
+  local_no_r_lookup()
+  tmpdir <- withr::local_tempdir()
+  writeLines("library(shiny)", file.path(tmpdir, "app.R"))
+  check <- mockery::mock(list(repos = "x", bioconductor = NULL, missing = character(0)))
+  local_mocked_bindings(check_r_packages_on_repos = check)
+
+  local_pkgs <- structure(list(
+    list(package = "locA", deps = c("locB", "jsonlite")),
+    list(package = "locB", deps = character(0))
+  ), class = "shinyelectron_local_packages")
+  config <- list(dependencies = list(
+    auto_detect = TRUE,
+    r = list(repos = list("https://cloud.r-project.org"),
+             local_packages = local_pkgs)
+  ))
+  resolve_app_dependencies(tmpdir, "r-shiny", "bundled", config)
+
+  expect_equal(mockery::mock_args(check)[[1]]$local_deps, "jsonlite")
+})
+
+test_that("system dependency file carries the Bioconductor release table", {
+  local_mocked_bindings(
+    query_sysreqs = function(...) character(0),
+    bioc_version_map_safe = function() fake_map()
+  )
+  manifest <- generate_dependency_manifest(
+    c("Biostrings"), "r",
+    repos = list("https://cloud.r-project.org"),
+    bioconductor = list(release = "3.24", per_user = TRUE)
+  )
+  parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+
+  expect_true(parsed$bioconductor$per_user)
+  expect_equal(parsed$bioconductor$release_at_build, "3.24")
+  releases <- vapply(parsed$bioconductor$releases, function(r) r$release, character(1))
+  expect_true("3.24" %in% releases)
+  statuses <- vapply(parsed$bioconductor$releases, function(r) r$status, character(1))
+  r_versions <- vapply(parsed$bioconductor$releases, function(r) r$r_version, character(1))
+  # fake_map() has a future row (R 4.8) and releases for R 4.5 and newer.
+  expect_false("future" %in% statuses)
+  expect_false("4.8" %in% r_versions)
+  expect_equal(r_versions, c("4.5", "4.6", "4.6", "4.7"))
+  expect_equal(releases, c("3.22", "3.23", "3.24", "3.25"))
+  expect_false(any(grepl("bioconductor", unlist(parsed$repos), ignore.case = TRUE)))
+})
+
+test_that("a fixed-R dependency file has no bioconductor field", {
+  local_mocked_bindings(query_sysreqs = function(...) character(0))
+  for (bioc in list(NULL, list(release = "3.24", per_user = FALSE))) {
+    manifest <- generate_dependency_manifest(
+      c("Biostrings"), "r", repos = list("https://cloud.r-project.org"),
+      bioconductor = bioc
+    )
+    parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+    expect_null(parsed$bioconductor)
+  }
+})
+
+test_that("a system dependency file warns when the release table could not be read", {
+  local_mocked_bindings(
+    query_sysreqs = function(...) character(0),
+    bioc_version_map_safe = function() NULL
+  )
+
+  w <- expect_warning(
+    manifest <- generate_dependency_manifest(
+      c("Biostrings"), "r", repos = list("https://cloud.r-project.org"),
+      bioconductor = list(release = "3.24", per_user = TRUE)
+    ),
+    class = "shinyelectron_bioc_table_unread"
+  )
+  expect_match(cli::ansi_strip(conditionMessage(w)), "first starts", fixed = TRUE)
+
+  parsed <- jsonlite::fromJSON(manifest, simplifyVector = FALSE)
+  expect_equal(length(parsed$bioconductor$releases), 0)
 })

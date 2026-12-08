@@ -10,7 +10,8 @@ generate_dependency_manifest(
   repos = NULL,
   index_urls = NULL,
   local_packages = character(0),
-  requirements = NULL
+  requirements = NULL,
+  bioconductor = NULL
 )
 }
 \arguments{
@@ -30,6 +31,12 @@ packages and rejects the whole query when one name is unknown.}
 \item{requirements}{Character vector. For Python, the requirement specs to
 install, with their versions and environment markers. \code{NULL} installs
 \code{packages} by name.}
+
+\item{bioconductor}{\code{NULL} or the \code{bioconductor} list that
+\code{\link[=resolve_app_dependencies]{resolve_app_dependencies()}} returns. When its \code{per_user} is \code{TRUE}, the
+file lists the Bioconductor releases and their R versions, so each user's
+R can pick its release. Its \code{release} tells the system-requirements
+lookup which packages are on Bioconductor.}
 }
 \value{
 Character string of JSON content.

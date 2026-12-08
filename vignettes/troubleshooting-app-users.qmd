@@ -27,7 +27,7 @@ Some apps replace this error screen with their own design. The log still records
 
 Which title you see depends on how far the app got.
 
-<figure><img class="only-light" src="../man/figures/app-startup-steps.svg" alt="What happens when an app opens, in five steps, and the error title each step can show. 1, Get R or Python, on this computer or downloaded once. If it fails: Failed to start. Common causes: no internet, R too old, Docker not running. 2, Install packages, for some apps, once, maybe after the Packages Required screen. If it fails: Package installation failed. Common causes: no internet or a proxy, folder not writable. 3, Start the app, where R or Python runs the app's code. If it fails: Application crashed, or Failed to start. Common causes: a missing package, an error in the app, R not found. 4, Wait until ready, up to 180 seconds by default. If it fails: Failed to start. Common cause: a slow or busy computer. 5, Show the window, at start or while you use the app. If it fails: The window stopped unexpectedly. Common causes: out of memory, graphics driver. Footer: container apps look for Docker or Podman in step 1 and start a container in step 3. If a container app crashes, it shows Failed to start after the wait in step 4." style="width: 100%;" /><img class="only-dark" src="../man/figures/app-startup-steps-dark.svg" alt="What happens when an app opens, in five steps, and the error title each step can show. 1, Get R or Python, on this computer or downloaded once. If it fails: Failed to start. Common causes: no internet, R too old, Docker not running. 2, Install packages, for some apps, once, maybe after the Packages Required screen. If it fails: Package installation failed. Common causes: no internet or a proxy, folder not writable. 3, Start the app, where R or Python runs the app's code. If it fails: Application crashed, or Failed to start. Common causes: a missing package, an error in the app, R not found. 4, Wait until ready, up to 180 seconds by default. If it fails: Failed to start. Common cause: a slow or busy computer. 5, Show the window, at start or while you use the app. If it fails: The window stopped unexpectedly. Common causes: out of memory, graphics driver. Footer: container apps look for Docker or Podman in step 1 and start a container in step 3. If a container app crashes, it shows Failed to start after the wait in step 4." style="width: 100%;" /><figcaption>The five steps an app takes when it opens. Each card shows the title the error screen uses if that step fails.</figcaption></figure>
+<figure><img class="only-light" src="../man/figures/app-startup-steps.svg" alt="What happens when an app opens, in five steps, and the error title each step can show. 1, Get R or Python, on this computer or downloaded once. If it fails: Failed to start. Common causes: no internet, R too old, Docker not running. 2, Install packages, for some apps, once, maybe after the Packages Required screen. If it fails: Package installation failed. Common causes: no internet or a proxy, folder not writable. 3, Start the app, where R or Python runs the app's code. If it fails: Application crashed, or Failed to start. Common causes: a missing package, an error in the app, R not found. 4, Wait until ready, up to 180 seconds by default. If it fails: Failed to start. Common cause: a slow or busy computer. 5, Show the window, at start or while you use the app. If it fails: The window stopped unexpectedly. Common causes: out of memory, graphics driver. Footer: container apps look for Docker or Podman in step 1 and start a container in step 3. If a container app crashes as it starts, it shows Failed to start at once." style="width: 100%;" /><img class="only-dark" src="../man/figures/app-startup-steps-dark.svg" alt="What happens when an app opens, in five steps, and the error title each step can show. 1, Get R or Python, on this computer or downloaded once. If it fails: Failed to start. Common causes: no internet, R too old, Docker not running. 2, Install packages, for some apps, once, maybe after the Packages Required screen. If it fails: Package installation failed. Common causes: no internet or a proxy, folder not writable. 3, Start the app, where R or Python runs the app's code. If it fails: Application crashed, or Failed to start. Common causes: a missing package, an error in the app, R not found. 4, Wait until ready, up to 180 seconds by default. If it fails: Failed to start. Common cause: a slow or busy computer. 5, Show the window, at start or while you use the app. If it fails: The window stopped unexpectedly. Common causes: out of memory, graphics driver. Footer: container apps look for Docker or Podman in step 1 and start a container in step 3. If a container app crashes as it starts, it shows Failed to start at once." style="width: 100%;" /><figcaption>The five steps an app takes when it opens. Each card shows the title the error screen uses if that step fails.</figcaption></figure>
 
 ## Failed to start
 
@@ -36,7 +36,7 @@ The app could not get R, Python, or its container running.
 ### While finding R, Python or Docker
 
 - `Failed to set up R runtime: <reason>`\
-  The R download the app makes on first launch failed. With no internet, the reason is `No internet connection for runtime download`, and the log also records `This app needs to download R on first launch but no internet connection was detected.` Other reasons include `Download failed with status <code>`, `Download stalled (no response within 60s)`, and a full disk. **What to try:** Connect and click Retry; later launches reuse the download. On a work network, ask your IT team or the developer. If the reason is `Download integrity check failed.`, the file did not match the developer's: do not retry on a network you do not trust, and tell the developer.
+  The R download the app makes on first launch failed. With no internet, the reason is `No internet connection for runtime download`, and the log also records `This app needs to download R on first launch but no internet connection was detected.` Other reasons include `Download failed with status <code>`, `Download stalled: no data for 60 seconds`, and a full disk. A download that stalls, loses its connection or meets a server error (status 500 or above) gets up to three tries in all, each new try shown on the progress screen, so those reasons end in `(tried 3 times)`. A download the server refuses, such as status 404, is not tried again. **What to try:** Connect and click Retry; later launches reuse the download. On a work network, ask your IT team or the developer. If the reason is `Download integrity check failed.`, the file did not match the developer's: do not retry on a network you do not trust, and tell the developer.
 
 - `This app requires R 4.4.0 or newer, but the R found on your system is <version>.`\
   **What to try:** Install a current R from <https://www.r-project.org>, then reopen the app.
@@ -49,6 +49,22 @@ The app could not get R, Python, or its container running.
 
 - `Failed to run docker: <reason>` or `Failed to run podman: <reason>`\
   The engine's command could not run at all. **What to try:** Check that `docker --version` or `podman --version` works in a terminal, restart the engine, then click Retry.
+
+### While getting the container image
+
+A container app builds its image the first time it opens and after an update that changes its packages; an app the developer set up with a ready-made image downloads (pulls) it instead. Each message below is followed by the last lines of the error, and Show details holds all of it.
+
+- `The container image could not be built.`\
+  Building usually needs the internet, to download the base image and the app's packages. **What to try:** Connect to the internet, check that Docker or Podman is running and has free disk space, then click Retry. If it fails again, send the whole message and Show details to the developer.
+
+- `The container image could not be pulled.`\
+  Docker or Podman could not download the image. The lines after the message say what the image's registry answered. **What to try:** Connect to the internet and click Retry. On a work network, ask your IT team or the developer. If the registry answered `pull access denied` or `not found`, the image needs a sign-in or does not exist: send the message to the developer.
+
+- `The container image could not be found, and the app has no Dockerfile to build it from.`\
+  The app was installed without the files to build its image. **What to try:** Send the message to the developer.
+
+- `The files the container image is built from could not be read.`\
+  Part of the app's installed files could not be read. **What to try:** Install the app again. If that does not help, send the message to the developer.
 
 ### While starting the app
 
@@ -64,6 +80,9 @@ The app could not get R, Python, or its container running.
 - `Could not determine the container host port`\
   **What to try:** Click Retry. If it happens again, restart Docker or Podman.
 
+- `The container stopped before the Shiny server was ready (exit code <n>).`\
+  The container ended before the app was up, for example because the app has an error or needs a package its image lacks. The last lines of the container's log follow, and Show details holds the whole log. **What to try:** Send the whole message to the developer.
+
 ### While waiting for the app
 
 `<N>` is 180 unless the developer changed it.
@@ -73,6 +92,10 @@ The app could not get R, Python, or its container running.
 
 - `Container server failed to start within <N> seconds.`\
   **What to try:** Send Show details, which holds the container's log, to the developer.
+
+A container message can end with `This version of the app could not build its container image, so the image built before was used.` and the last lines of the build's error; Show details holds all of it. The update of the app needed a new image, that build failed, for example offline, and the app tried the image it built before, which may lack packages this version needs. **What to try:** Connect to the internet and click Retry, which builds the image again. If it fails again, send the whole message and Show details to the developer.
+
+A container message can also end with `The container engine could not say which files the container image was built from, so the image was used as it is. It may be out of date.` and what the engine said. Docker or Podman did not answer as the app checked its image. **What to try:** Restart Docker or Podman and click Retry. If it fails again, send the whole message to the developer.
 
 ### At any time
 
@@ -94,7 +117,7 @@ A `code` means R stopped with an error. Show details names the problem, such as 
 
 Click Retry. If it stops the same way, send Show details to the developer.
 
-If R or Python stops while you use the app, this screen does not appear: the page greys out and stops responding. Quit and reopen the app, and send the developer the log line `[lifecycle] server_crashed: R process exited unexpectedly (<code or signal>)` and what you were doing.
+If R or Python stops while you use the app, this screen does not appear: the page greys out and stops responding. Quit and reopen the app, and send the developer the log line `[lifecycle] server_crashed: R process exited unexpectedly (<code or signal>)` and what you were doing. For a container app the line reads `[lifecycle] server_crashed: The app's container stopped unexpectedly (exit code <n>).`, and the lines the container printed before it stopped, each starting with `[app]`, are just above it in the log.
 
 ## Package installation failed
 
@@ -109,6 +132,8 @@ Failed to install packages: <detail>
 - **The library folder cannot be written to.** If the app asked where to install, it remembers your answer, so Retry uses the same folder. To choose again, quit, delete `.shinyelectron/apps/<app>/preferences.json` in your home folder, and reopen the app. Otherwise, tell the developer.
 - **A reason that mentions `ENOENT`.** R or Python is not installed. Install it, or ask the developer for a build that includes it.
 - **A missing system library (Linux).** Install the libraries the Packages Required screen listed, then click Retry.
+- **`These will not be installed`, after a package that `may need compilation of C/C++/Fortran`.** That package has code to compile and no ready-made build for this computer yet, and the app does not compile packages. Click Retry once its repository has one, or send the message to the developer.
+- **`Bioconductor has no release for R <version>`.** Some of the app's packages come from Bioconductor, whose list of releases has none for the R on this computer. That usually means this R is newer than any Bioconductor release, as a development version of R is. Install an R version that Bioconductor supports, such as the current release from <https://www.r-project.org>, then reopen the app.
 
 ## The window stopped unexpectedly
 

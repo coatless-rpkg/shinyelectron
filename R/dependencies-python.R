@@ -334,7 +334,7 @@ resolve_py_dependencies <- function(appdir, config_deps, reqs = read_py_requirem
       cli_items("{.code {reqs$direct[[%1$d]]}}", n),
       "i" = "Install a released version from an index by name, or publish a wheel to an index and list that index in {.field dependencies.python.index_urls} of {.file {CONFIG_FILENAME}}.",
       "i" = "If the app runs without {cli::qty(n)}{?it/them}, set {.field dependencies.auto_detect} to {.val false} and list the packages it needs under {.field dependencies.python.packages}."
-    ), class = "shinyelectron_python_direct_reference")
+    ), class = c("shinyelectron_python_direct_reference", "shinyelectron_dependency_unresolvable"))
   }
 
   warn_py_requirements_ignored(reqs$ignored, appdir)
@@ -374,12 +374,14 @@ warn_py_requirements_ignored <- function(ignored, appdir) {
 #' under different environment markers are left to pip, since both can hold.
 #'
 #' @param specs_by_app Named list. Each app's requirement specs, named by the
-#'   app's name.
+#'   app's name, as [suite_py_pin_specs()] gives them. Two apps may share a
+#'   name.
 #' @return Invisibly, `NULL`.
 #' @keywords internal
 check_py_pin_conflicts <- function(specs_by_app) {
-  pins <- do.call(rbind, lapply(names(specs_by_app), function(app) {
-    specs <- as.character(unlist(specs_by_app[[app]]))
+  pins <- do.call(rbind, lapply(seq_along(specs_by_app), function(i) {
+    app <- names(specs_by_app)[[i]]
+    specs <- as.character(unlist(specs_by_app[[i]]))
     requirement <- sub(";.*$", "", specs)
     # An exact pin: "==" and a whole version, not "===" or a "2.2.*" range.
     pinned <- regmatches(requirement, regexec(
@@ -409,7 +411,31 @@ check_py_pin_conflicts <- function(specs_by_app) {
     "The apps of a bundled suite share one Python library, so they cannot pin different versions of {cli::qty(n)}{?a package/packages}:",
     cli_items("{conflicts[[%1$d]]}", n, bullet = "x"),
     "i" = "Give the apps the same pin, or list the suite's packages in a {.file requirements.txt} at the suite root."
-  ), class = "shinyelectron_python_pin_conflict")
+  ), class = c("shinyelectron_python_pin_conflict", "shinyelectron_dependency_unresolvable"))
+}
+
+#' The requirement specs of a suite's bundled Python apps
+#'
+#' The bundled Python apps of a suite share one library, so
+#' [check_py_pin_conflicts()] compares their pins.
+#'
+#' @param apps List. The suite's `apps` entries.
+#' @param deps List. Each app's dependencies, as [resolve_app_dependencies()]
+#'   returns them, or `NULL`, in the order of `apps`.
+#' @param types,strategies Character vectors. Each app's type and runtime
+#'   strategy, in the order of `apps`.
+#' @return A list with the specs of each bundled Python app whose
+#'   dependencies are given, named by the app's name, or by its id when its
+#'   name is not one piece of text, as in an entry [app_check()] reports.
+#' @keywords internal
+suite_py_pin_specs <- function(apps, deps, types, strategies) {
+  keep <- grepl("^py-", types) & strategies %in% "bundled" &
+    !vapply(deps, is.null, logical(1))
+  specs <- lapply(deps[keep], function(d) d$requirements %||% d$packages)
+  names(specs) <- vapply(apps[keep], function(a) {
+    if (is.character(a$name) && length(a$name) == 1) a$name else a$id
+  }, character(1))
+  specs
 }
 
 #' Merge detected Python dependencies with config declarations

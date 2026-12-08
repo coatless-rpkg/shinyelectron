@@ -319,6 +319,95 @@ test_that("export() rejects local packages in a suite without a bundled R app", 
   expect_false(dir.exists(destdir))
 })
 
+# The errors app_check() gives on local packages.
+local_package_errors <- function(res) grep("^Local R packages: ", res$errors, value = TRUE)
+
+# Leave out the checks of app_check() that need Node.js or the network.
+local_quick_app_check <- function(env = parent.frame()) {
+  local_no_electron_lookup(env)
+  testthat::local_mocked_bindings(
+    validate_node_npm = function() list(node_version = "v22.0.0", npm_version = "10.0.0"),
+    resolve_app_dependencies = function(...) NULL,
+    .env = env
+  )
+}
+
+test_that("app_check fails on the local packages export() stops on, and only on those", {
+  local_quick_app_check()
+  root <- withr::local_tempdir()
+  write_local_pkg(root, "MyPkg")
+  dir.create(file.path(root, "NotAPkg"))
+  appdir <- file.path(root, "app")
+  destdir <- file.path(withr::local_tempdir(), "out")
+  check <- function(strategy, entries) {
+    write_app_with_config(appdir, list(
+      build = list(runtime_strategy = strategy),
+      dependencies = list(r = list(local_packages = entries))
+    ))
+    app_check(appdir, verbose = FALSE)
+  }
+
+  # A bundled app whose sources cannot be read.
+  bad <- list(
+    missing = list(entries = list("../missing"), says = "not found"),
+    invalid = list(entries = list("../NotAPkg"), says = "DESCRIPTION"),
+    invalid = list(entries = list(42L), says = "must be a path")
+  )
+  for (i in seq_along(bad)) {
+    res <- check("bundled", bad[[i]]$entries)
+    expect_false(res$pass)
+    expect_match(local_package_errors(res), bad[[i]]$says, fixed = TRUE, all = FALSE)
+    expect_error(export(appdir, destdir, build = FALSE, verbose = FALSE),
+                 class = paste0("shinyelectron_local_packages_", names(bad)[i]))
+  }
+
+  # An app that does not use the bundled strategy, which shinylive is by default.
+  for (strategy in c("system", "auto-download", "container", "shinylive")) {
+    res <- check(strategy, list("../MyPkg"))
+    expect_match(local_package_errors(res), "only works for R apps that use the",
+                 fixed = TRUE, all = FALSE, info = strategy)
+    expect_error(export(appdir, destdir, build = FALSE, verbose = FALSE),
+                 class = "shinyelectron_local_packages_strategy")
+  }
+
+  # Nothing that export() takes.
+  expect_length(local_package_errors(check("bundled", list("../MyPkg"))), 0)
+  expect_length(local_package_errors(check("system", list())), 0)
+  expect_false(dir.exists(destdir))
+})
+
+test_that("app_check fails on the local packages of a suite that export() stops on", {
+  local_quick_app_check()
+  suite <- withr::local_tempdir()
+  write_local_pkg(file.path(suite, "pkgs"), "MyPkg")
+  check <- function(config) {
+    write_suite_with_config(suite, config)
+    app_check(suite, verbose = FALSE)
+  }
+
+  # No R app of the suite uses the bundled strategy.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "system"),
+    dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
+  ))
+  expect_match(local_package_errors(res), "only works for R apps that use the",
+               fixed = TRUE, all = FALSE)
+
+  # A source that cannot be read, in a bundled suite.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    dependencies = list(r = list(local_packages = list("pkgs/missing")))
+  ))
+  expect_match(local_package_errors(res), "not found", fixed = TRUE, all = FALSE)
+
+  # A bundled suite whose sources can be read.
+  res <- check(list(
+    build = list(type = "r-shiny", runtime_strategy = "bundled"),
+    dependencies = list(r = list(local_packages = list("pkgs/MyPkg")))
+  ))
+  expect_length(local_package_errors(res), 0)
+})
+
 test_that("export() resolves suite local packages against the suite root", {
   local_no_electron_lookup()
   local_no_r_lookup()
@@ -331,7 +420,7 @@ test_that("export() resolves suite local packages against the suite root", {
   manifest <- mockery::mock()
   build <- mockery::mock()
   local_mocked_bindings(
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       list(language = "r", packages = c("shiny", "MyPkg"), repos = list())
     },
     generate_dependency_manifest = function(...) {
@@ -361,7 +450,7 @@ test_that("export() resolves suite local packages against the suite root", {
 
 test_that("generate_dependency_manifest keeps local packages out of the sysreqs lookup", {
   sysreqs <- mockery::mock()
-  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release) {
+  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release, ...) {
     sysreqs(pkgs = pkgs)
     character(0)
   })
@@ -390,7 +479,7 @@ test_that("export() keeps local packages out of the sysreqs lookup", {
   writeLines(c("library(shiny)", "library(MyPkg)"), file.path(appdir, "app.R"))
 
   sysreqs <- mockery::mock()
-  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release) {
+  local_mocked_bindings(query_sysreqs = function(pkgs, distribution, release, ...) {
     sysreqs(pkgs = pkgs)
     character(0)
   })
@@ -438,10 +527,10 @@ local_offline_export <- function(frame = parent.frame()) {
       reads(path)
       read_description(path)
     },
-    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config) {
+    resolve_app_dependencies = function(appdir, app_type, runtime_strategy, config, ...) {
       list(language = "r", packages = c("shiny", "DirPkg", "TarPkg"), repos = list())
     },
-    query_sysreqs = function(pkgs, distribution, release) character(0),
+    query_sysreqs = function(pkgs, distribution, release, ...) character(0),
     embed_r_runtime = embed,
     resolve_runtime_version = function(runtime, ...) {
       if (identical(runtime, "electron")) "45.5.0" else "4.6.1"
@@ -619,9 +708,11 @@ test_that("local_r_env keeps the caller's environment but not its R startup file
 
   expect_false(any(c("R_ENVIRON", "R_PROFILE") %in% names(env)))
   expect_false(anyDuplicated(names(env)) > 0)
-  # The user files point at paths that do not exist, so R reads none.
+  # R reads no user environ file, since it points at a path that does not
+  # exist, and no profile of the user's: the one it reads puts the library
+  # first in every R process, after the portable R's Rprofile.site.
   expect_false(file.exists(env[["R_ENVIRON_USER"]]))
-  expect_false(file.exists(env[["R_PROFILE_USER"]]))
+  expect_equal(readLines(env[["R_PROFILE_USER"]]), ".libPaths(c('/abs/lib', .libPaths()))")
   expect_equal(unname(env[c("R_LIBS", "R_LIBS_USER", "R_LIBS_SITE")]), rep("/abs/lib", 3))
   expect_equal(env[["SHINYELECTRON_TEST_VAR"]], "kept")
 })
@@ -686,6 +777,29 @@ test_that("install_local_r_packages installs local packages in dependency order"
   expect_true(file.exists(file.path(lib, "depPkg", "DESCRIPTION")))
   # Sources are built into tarballs elsewhere, so nothing is written next to them.
   expect_equal(list.files(src, recursive = TRUE, all.files = TRUE), before)
+})
+
+test_that("local installs and load checks reach paths that hold a backslash, a space or a quote", {
+  # R's front end on macOS and Linux turns each pair of backslashes in code
+  # given with -e into one. Windows paths hold no backslash, since they use
+  # "/", but may hold a space or a quote.
+  skip_on_cran()
+  rscript <- local_test_rscript()
+  folders <- c("a space", "O'Brien")
+  if (.Platform$OS.type != "windows") folders <- c("back\\slash", folders)
+  for (folder in folders) {
+    base <- file.path(withr::local_tempdir(), folder)
+    lib <- file.path(base, "lib")
+    dir.create(lib, recursive = TRUE)
+    write_local_pkg(base, "slashPkg", namespace = "export(f)", r_code = "f <- function() 1")
+    tarball <- tar_local_pkg(base, "slashPkg", "slashPkg_0.0.1.tar.gz")
+
+    install_local_r_package(rscript, "slashPkg", tarball, lib, verbose = FALSE)
+
+    expect_true(file.exists(file.path(lib, "slashPkg", "DESCRIPTION")), label = folder)
+    expect_true(check_local_r_package_loads(rscript, "slashPkg", lib, local_r_env(lib))$ok,
+                label = folder)
+  }
 })
 
 # Install a local package whose help page has a build-stage Sexpr, which makes
