@@ -164,6 +164,30 @@ function within(promise, ms, what) {
   });
 }
 
+// Settle a scenario within ms or fail, as within() does. The scenario may
+// start its clock again with startClock().
+function withinLimit(scenario, promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    scenario.startClock = (limit, after = '') => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => reject(new Error(`timed out waiting for the scenario, for ${limit / 1000} seconds${after}`)), limit);
+    };
+  });
+  scenario.startClock(ms);
+  return Promise.race([
+    Promise.resolve(promise).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error })),
+    timeout
+  ]).finally(() => clearTimeout(timer));
+}
+
+// Give the running scenario ms from now, in place of what is left of its
+// limit: for one whose limit leaves room for a slow setup, once that is done.
+function startClock(ms) {
+  scenarioContext.getStore().startClock(ms, ' after its setup');
+}
+
 // Mark a promise as handled now; scenarios inspect its result later.
 function handled(promise) {
   promise.catch(() => {});
@@ -1668,6 +1692,8 @@ if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
     const lateApp = makeApp({ mode: 'serve' });
     const latePort = await freePort();
     left.started = true;
+    // The time runs out soon after the setup, however long that took.
+    startClock(10 * 1000);
     await Promise.all([
       (async () => {
         try {
@@ -1695,7 +1721,8 @@ if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
     ]);
   }, {
     // Room for both starts above, each of which may take PATIENCE and five
-    // seconds on a busy machine, and ten seconds more.
+    // seconds on a busy machine, and ten seconds more. Once they have
+    // started, startClock() leaves ten seconds.
     limit: 2 * (PATIENCE + 5000) + 10 * 1000
   });
 
@@ -1734,8 +1761,7 @@ if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
       let res;
       let outOfTime = false;
       try {
-        res = await within(scenarioContext.run(scenario, async () => t.fn()), limit,
-          `the scenario, for ${limit / 1000} seconds`);
+        res = await withinLimit(scenario, scenarioContext.run(scenario, async () => t.fn()), limit);
       } catch (error) {
         res = { ok: false, error };
         outOfTime = true;
