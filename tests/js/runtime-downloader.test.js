@@ -9,7 +9,7 @@ const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const { PassThrough } = require('node:stream');
-const { downloadFile, downloadRuntime } = require('../../inst/electron/backends/runtime-downloader');
+const { downloadFile, downloadRuntime, findCachedRuntime } = require('../../inst/electron/backends/runtime-downloader');
 const { MANIFEST_SCHEMA_VERSION } = require('../../inst/electron/backends/utils');
 
 function tempDir(t, prefix) {
@@ -145,6 +145,28 @@ test('downloadFile keeps going while data arrives', async (t) => {
 
   await downloadFile('https://example.invalid/r.tar.gz', dest, null, { stallMs: 200 });
   assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'xxxxxxxxxx');
+});
+
+test('findCachedRuntime turns only a leading ~ into the home folder', (t) => {
+  const rscript = process.platform === 'win32' ? 'Rscript.exe' : 'Rscript';
+  const manifest = (installPath) => ({
+    schema_version: MANIFEST_SCHEMA_VERSION,
+    language: 'r',
+    install_path: installPath,
+    download_url: 'https://example.invalid/portable-r.tar.gz'
+  });
+  const home = tempDir(t, 'cached-home-');
+  t.mock.method(os, 'homedir', () => home);
+  const fromHome = path.join(home, '.shinyelectron', 'runtimes', 'R-4.5.3');
+  fs.mkdirSync(path.join(fromHome, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(fromHome, 'bin', rscript), '');
+  assert.strictEqual(findCachedRuntime(manifest('~/.shinyelectron/runtimes/R-4.5.3')),
+    path.join(fromHome, 'bin', rscript));
+  // A Windows short name, such as the temporary folder's RUNNER~1, keeps its ~.
+  const shortName = path.join(tempDir(t, 'cached-'), 'RUNNER~1', 'R-4.5.3');
+  fs.mkdirSync(path.join(shortName, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(shortName, 'bin', rscript), '');
+  assert.strictEqual(findCachedRuntime(manifest(shortName)), path.join(shortName, 'bin', rscript));
 });
 
 // A runtime archive with an Rscript in it, and a manifest for it.

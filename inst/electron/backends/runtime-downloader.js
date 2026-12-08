@@ -125,6 +125,12 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
   });
 }
 
+// A manifest's install path may start with ~ for the user's home folder. A ~
+// anywhere else, as in a Windows short name such as RUNNER~1, is part of a name.
+function expandHome(installPath) {
+  return path.normalize(installPath.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+}
+
 /**
  * Check if a runtime is already downloaded.
  * @param {object} manifest - Runtime manifest (must include a `language` field).
@@ -133,7 +139,7 @@ function downloadFile(url, dest, onProgress, { stallMs = STALL_MS, redirectsLeft
 function findCachedRuntime(manifest) {
   const { checkManifestSchema } = require('./utils');
   checkManifestSchema(manifest, 'runtime');
-  const installPath = path.normalize(manifest.install_path.replace('~', os.homedir()));
+  const installPath = expandHome(manifest.install_path);
 
   if (manifest.language === 'r') {
     // portable-r extracts to a subdirectory: portable-r-{version}-{platform}-{arch}/
@@ -209,7 +215,7 @@ function findCachedRuntime(manifest) {
  * @returns {Promise<string>} Path to installed executable (Rscript or python3).
  */
 async function downloadRuntime(manifest, onProgress, { stallMs = STALL_MS, retryDelayMs = RETRY_DELAY_MS } = {}) {
-  const installPath = path.normalize(manifest.install_path.replace('~', os.homedir()));
+  const installPath = expandHome(manifest.install_path);
   const url = manifest.download_url;
   const lang = manifest.language === 'python' ? 'Python' : 'R';
 
