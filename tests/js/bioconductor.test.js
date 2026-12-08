@@ -108,8 +108,14 @@ test('noBiocReleaseMessage says when the version of R could not be read', () => 
 
 test('fetchBiocTable falls back to the saved table when bioconductor.org does not answer in time', async (t) => {
   // A server that never answers: the request ends only when its signal aborts.
+  // Like a real request's open connection, a timer keeps Node running until
+  // then, since the signal's own timer does not.
   t.mock.method(globalThis, 'fetch', (url, { signal }) => new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason));
+    const open = setTimeout(() => {}, 60000);
+    signal.addEventListener('abort', () => {
+      clearTimeout(open);
+      reject(signal.reason);
+    });
   }));
   const started = Date.now();
   assert.deepStrictEqual(await fetchBiocTable(TABLE, { timeoutMs: 50 }), TABLE);

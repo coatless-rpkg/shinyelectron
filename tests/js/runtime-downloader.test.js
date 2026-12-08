@@ -155,7 +155,9 @@ function runtimeArchive(t) {
   fs.writeFileSync(path.join(content, 'bin', 'Rscript'), '#!/bin/sh\n');
   fs.writeFileSync(path.join(content, 'bin', 'Rscript.exe'), '');
   const archive = path.join(dir, 'r.tar.gz');
-  execFileSync('tar', ['-czf', archive, '-C', content, 'bin']);
+  // Paths relative to the folder: the tar of Git for Windows reads "C:" as
+  // the name of another computer.
+  execFileSync('tar', ['-czf', 'r.tar.gz', '-C', 'content', 'bin'], { cwd: dir });
   const bytes = fs.readFileSync(archive);
   const manifest = {
     schema_version: MANIFEST_SCHEMA_VERSION,

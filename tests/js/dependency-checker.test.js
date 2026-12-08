@@ -615,7 +615,9 @@ test('rInstallCode records the id of the R process in the file it is given', nee
   withTempDir((dir) => {
     const lib = path.join(dir, 'lib');
     fs.mkdirSync(lib);
-    const pidFile = path.join(dir, "it's \\ here.r-pid");
+    // On Windows a backslash separates folders, and the path already has some.
+    const name = process.platform === 'win32' ? "it's here.r-pid" : "it's \\ here.r-pid";
+    const pidFile = path.join(dir, name);
     const run = runWithFakeR(dir, rInstallCode('topA', repos, lib, { pidFile }));
     assert.strictEqual(run.status, 0, run.output);
     const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
@@ -646,11 +648,16 @@ test('rInstallCode keeps backslashes and quotes in repository addresses intact',
 });
 
 test('rInstallCode writes R code that parses', needsR, () => {
-  for (const lib of [null, '/tmp/my lib']) {
-    const code = rInstallCode('airway', repos, lib);
-    execFileSync('Rscript', ['-e', 'invisible(parse(text = commandArgs(TRUE)[1]))', code],
-      { stdio: 'ignore' });
-  }
+  withTempDir((dir) => {
+    // The code goes to R as a file: on Windows, Rscript passes its arguments
+    // on through cmd.exe, which ends code at a line break and reads quotes.
+    const code = path.join(dir, 'install-code.R');
+    for (const lib of [null, '/tmp/my lib']) {
+      fs.writeFileSync(code, rInstallCode('airway', repos, lib));
+      execFileSync('Rscript', ['-e', 'invisible(parse(file = commandArgs(TRUE)[1]))', code],
+        { stdio: 'ignore' });
+    }
+  });
 });
 
 test("lastLines keeps the end of R's output", () => {
