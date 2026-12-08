@@ -1521,6 +1521,16 @@ test('probe', 'killProcessTree({ wait: false }) runs taskkill once more on Windo
   });
   assertEqual(first.spawned.length, 1, 'taskkill runs when the first one succeeds');
   assertEqual(first.logged, [], 'logged when the first one succeeds');
+
+  // taskkill ends with 128 when the process is not there: the tree has
+  // already ended, and nothing is left to stop.
+  const gone = asWindows((s) => {
+    utils.killProcessTree({ pid: 4247 }, { wait: false });
+    ends(s, 0, 128);
+    ends(s, 1, 128);
+  });
+  assertEqual(gone.spawned.length, 1, 'taskkill runs when the tree has ended');
+  assertEqual(gone.logged, [], 'logged when the tree has ended');
 });
 
 for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', NativePy, 'pyProcess']]) {

@@ -202,7 +202,8 @@ const killRequested = new WeakSet();
  * On Windows with wait: false, starts taskkill detached and returns at once,
  * for a caller that must not block. Detached keeps taskkill out of the app's
  * job object, so it finishes the tree even if the app exits first. A
- * taskkill that fails runs once more, and a second failure is logged.
+ * taskkill that fails runs once more, and a second failure is logged; one
+ * that finds no process (exit code 128) means the tree has ended.
  * On Unix: SIGTERM, then SIGKILL after 500ms if still alive. The wait option
  * does not apply. With descendants: true, the processes it started, and
  * those they started, as `ps` lists them just before, get SIGTERM too, as
@@ -235,7 +236,8 @@ function killProcessTree(proc, { wait = true, descendants = false, graceMs = 300
           const taskkill = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true, detached: true });
           taskkill.on('error', (err) => console.error('Error killing process:', err.message));
           taskkill.on('exit', (code) => {
-            if (code === 0) return;
+            // 128: the process is not there, so the tree has already ended.
+            if (code === 0 || code === 128) return;
             if (again) {
               run(false);
             } else {
