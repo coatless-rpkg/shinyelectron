@@ -300,9 +300,14 @@ const NEVER = 10 * 60 * 1000;
 const PATIENCE = 60 * 1000;
 // The longest a scenario may take: longer than any one wait of a scenario,
 // and more than twice the longest a scenario has taken on a busy machine (41
-// seconds). The container scenario that waits out SUPERSEDED_TIMEOUT may
-// take that much longer.
+// seconds). The scenarios that wait out SUPERSEDED_TIMEOUT may take that
+// much longer.
 const SCENARIO_LIMIT = 90 * 1000;
+// The startup timeout of the first start in the scenarios that check a
+// superseded start leaves the next one alone. It must fall due once the
+// next server or container is ready, so that it finds that one current,
+// however long the next start takes on a busy machine.
+const SUPERSEDED_TIMEOUT = 30 * 1000;
 // The longest the runner takes to stop what a scenario that ran out of time
 // started (stopScenario()): its backends, then the rest.
 const STOP_BACKENDS_LIMIT = 10 * 1000;
@@ -503,22 +508,28 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const appA = makeApp({ mode: 'hang' });
-    const a = handled(be.start({ appPath: appA, port: await freePort(), config: config({ startup_timeout: 1500 }) }));
-    await waitFor(() => be[handle], PATIENCE, 'A to spawn');
-    // A's readiness wait began as A started its child, so its startup
-    // timeout falls due 1.5 seconds from now at the latest, however long A
-    // took to get there.
-    const deadlineA = Date.now() + 1500;
+    const started = childrenOf(be, handle);
+    // A arms any timer of its startup timeout once it has begun, so that
+    // timeout falls due no sooner than this.
+    const earliestA = Date.now() + SUPERSEDED_TIMEOUT;
+    const a = handled(be.start({
+      appPath: appA, port: await freePort(), config: config({ startup_timeout: SUPERSEDED_TIMEOUT })
+    }));
+    await waitFor(() => started[0], PATIENCE, 'A to start its server');
     be.stop();
     const ra = await within(a, PATIENCE, 'A to settle');
     assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
+    // A armed any timer of its startup timeout before it settled, so that
+    // timeout falls due by then at the latest, however long A took to get there.
+    const deadlineA = Date.now() + SUPERSEDED_TIMEOUT;
     const { child: childB } = await startRunning(be, handle);
+    assert(Date.now() < earliestA, 'B was ready before A\'s startup timeout could fall due');
     const mark = events.length;
     await delay(Math.max(0, deadlineA + 1500 - Date.now()));
     assert(be[handle] === childB && isRunning(childB), 'B is still the running server after A\'s deadline');
     assertEqual(phases(events.slice(mark)), [], 'statuses after B was ready');
     await be.stop();
-  });
+  }, { limit: SCENARIO_LIMIT + SUPERSEDED_TIMEOUT });
 
   test(label, `${label}: a superseded start never reports its child's exit as a crash`, async () => {
     const be = newBackend(Backend);
@@ -728,20 +739,15 @@ test('container', 'Container: stop() during the readiness wait settles the start
   assertEqual(dockerCalls().filter((c) => c === `rm -f ${id}`).length, 1, 'removals of the container');
 });
 
-// The startup timeout of the start that the next one follows. It must fall
-// due once the next container is ready, so that it finds that container
-// current, however long the next start takes on a busy machine.
-const SUPERSEDED_TIMEOUT = 30 * 1000;
-
 test('container', 'Container: a superseded start leaves the next container alone', async () => {
   const be = newBackend(Container);
   const events = record(be);
   const appA = makeApp({ mode: 'hang' });
+  // A arms any timer of its startup timeout once it has begun, so that
+  // timeout falls due no sooner than this.
+  const earliestA = Date.now() + SUPERSEDED_TIMEOUT;
   const a = handled(be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: SUPERSEDED_TIMEOUT }) }));
   await waitFor(() => be.containerId, PATIENCE, 'A\'s container to start');
-  // A arms any timer of its startup timeout once it has its container at
-  // the earliest, so that timeout falls due no sooner than this.
-  const earliestA = Date.now() + SUPERSEDED_TIMEOUT;
   be.stop();
   const ra = await within(a, PATIENCE, 'A to settle');
   assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
@@ -828,16 +834,22 @@ test('container', 'Container: a missing host port removes the container', async 
 test('container', 'Container: an engine that never says the host port fails the start, and the container is removed', async () => {
   const be = newBackend(Container);
   const events = record(be);
+  // The default limit, which the start must end well before: the test's
+  // limit is 1 second.
+  const defaultLimit = be.portTimeoutMs;
   be.portTimeoutMs = 1000;
   const app = makeApp({ mode: 'serve', portHang: true });
   // The startup timeout never comes, so only the time limit on the host
   // port ends the start.
+  const t0 = Date.now();
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
     PATIENCE, 'start()'
   );
+  const took = Date.now() - t0;
   assert(!res.ok && /Could not determine the container host port/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
+  assert(took < defaultLimit, `the start ended before the default limit of ${defaultLimit} ms could: it took ${took} ms`);
   const portCall = dockerCalls().find((c) => c.startsWith('port ') && c.includes(' 3838/tcp'));
   const id = portCall && portCall.split(' ')[1];
   await waitFor(() => dockerCalls().includes(`rm -f ${id}`), PATIENCE, 'the container to be removed');
@@ -1263,7 +1275,7 @@ test('container', 'Container: readUsage reads a stats call that fails once stop(
   // the container is removed under it.
   let fail = null;
   const late = { run: () => new Promise((resolve, reject) => { fail = reject; }) };
-  const reading = within(be.readUsage(late), PATIENCE, 'the reading to settle');
+  const reading = handled(within(be.readUsage(late), PATIENCE, 'the reading to settle'));
   await waitFor(() => fail, 1000, 'the engine to be asked');
   const rs = await within(be.stop(), PATIENCE, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
