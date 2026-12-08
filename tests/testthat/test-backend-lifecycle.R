@@ -116,14 +116,17 @@ test_that("a stopped run still names the scenarios it ended and the one it was r
     stdout = "|", stderr = "|",
     cleanup_tree = TRUE
   )
-  on.exit(run$kill_tree(), add = TRUE)
+  # kill_tree() lists the processes of the run, then signals them, and fails
+  # when one has ended in between; the others are signalled all the same.
+  kill_run <- function() tryCatch(run$kill_tree(), ps_error = function(e) NULL)
+  on.exit(kill_run(), add = TRUE)
 
   deadline <- Sys.time() + 60
   while (run$is_alive() && Sys.time() < deadline &&
          !second %in% read_lifecycle_results(results_file)$unfinished) {
     Sys.sleep(0.05)
   }
-  run$kill_tree()
+  kill_run()
 
   found <- read_lifecycle_results(results_file)
   expect_equal(vapply(found$ended, function(e) e$name, character(1)), first)
