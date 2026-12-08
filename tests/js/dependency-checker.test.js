@@ -1024,6 +1024,27 @@ test('installR ends within a few seconds of the time limit when a process R star
     await until(() => !alive(childPid));
   });
 
+test('installR frees the library only once a process R started that ignores SIGTERM has ended, though it does not hold R\'s output',
+  { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
+    // R CMD INSTALL's output goes to /dev/null, as with install.packages(quiet
+    // = TRUE), so R's output closes as soon as R ends, while the build it
+    // started ignores SIGTERM and runs on.
+    const { result, took, lock, pids } = await installWithStandIn(t, (dir) => [
+      'echo "building DESeq2"',
+      `sh -c 'trap "" TERM; echo $$ > "${dir}/child.pid"; exec sleep 30' >/dev/null 2>&1 &`,
+      'wait'
+    ], ['child']);
+
+    const [childPid] = pids();
+    assert.ok(Number.isInteger(childPid), `id: ${childPid}`);
+    assert.ok(!alive(childPid), 'the build has ended when installR returns');
+    assert.ok(!fs.existsSync(lock), 'the lock is released');
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /^The install of DESeq2 did not finish within 1 second\.\n.*building DESeq2/s);
+    // The time limit, a grace period of 3 seconds, and 3 seconds to spare.
+    assert.ok(took < 7000, `the install took ${took} ms`);
+  });
+
 test('installR ends with the time-limit message, and frees the library, when a process outside R\'s tree holds its output open',
   { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
     // A process R started that left R's tree, so that it is not stopped with

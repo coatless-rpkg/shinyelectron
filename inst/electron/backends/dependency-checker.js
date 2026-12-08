@@ -327,8 +327,11 @@ const INSTALL_TIMEOUT_MS = 30 * 60 * 1000;
 // How long the processes R started have to end after the time limit before
 // they are killed; see runInstall().
 const INSTALL_STOP_GRACE_MS = 3000;
-// How long after the time limit the install waits for R's output to close.
+// How long after the time limit the install waits for R's output to close
+// and for the processes R started to end.
 const INSTALL_STOP_WAIT_MS = INSTALL_STOP_GRACE_MS + 2000;
+// How often the install looks whether those processes have ended.
+const INSTALL_STOP_POLL_MS = 100;
 // The most output R may write while installing one package; Node stops R
 // when it writes more.
 const INSTALL_MAX_OUTPUT_MB = 64;
@@ -787,10 +790,13 @@ function removeLeftOverCode() {
 // is released: on Windows, R_HOME\bin\Rscript.exe only starts
 // R_HOME\bin\x64\Rscript.exe, which runs R, and on every system R runs R CMD
 // INSTALL for each source package. On macOS and Linux, those that still run
-// INSTALL_STOP_GRACE_MS later are killed. The result comes once the
-// processes that hold R's output have ended, or INSTALL_STOP_WAIT_MS after
-// the time limit, with the last of R's output so far, if one still holds it:
-// one that left R's tree, or one taskkill could not stop. When R writes more
+// INSTALL_STOP_GRACE_MS later are killed. The result comes once R's output
+// has closed and, after the time limit, once none of the processes R started
+// that were stopped still runs, since R CMD INSTALL may write its output
+// elsewhere (install.packages(quiet = TRUE) sends it to a null device). It
+// comes INSTALL_STOP_WAIT_MS after the time limit at the latest, with the
+// last of R's output so far if R's output is still open: a process that left
+// R's tree, or one taskkill could not stop, may hold it. When R writes more
 // than Node keeps, Node stops only the process it started. A file R still
 // has open then stays, since Windows refuses to remove it; a later install
 // removes it (removeLeftOverCode()).
@@ -802,9 +808,18 @@ function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
     let timedOut = false;
     let timer = null;
     let giveUp = null;
+    let poll = null;
+    let ended = false;
+    // The processes R started that were stopped at the time limit.
+    let stopping = [];
+    // R's result, once its output has closed.
+    let finished = null;
     const end = (result) => {
+      if (ended) return;
+      ended = true;
       clearTimeout(timer);
       clearTimeout(giveUp);
+      clearInterval(poll);
       try {
         fs.rmSync(file, { force: true });
       } catch (rmErr) {
@@ -812,10 +827,17 @@ function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
       }
       resolve(result);
     };
+    const endOnceStopped = () => {
+      if (finished && !stopping.some(processRunning)) end(finished);
+    };
     const child = childProcess.execFile(rscript, [file], {
       maxBuffer: INSTALL_MAX_OUTPUT_MB * 1024 * 1024,
       encoding: 'utf8'
-    }, (err, stdout, stderr) => end({ err, stdout, stderr, timedOut }));
+    }, (err, stdout, stderr) => {
+      finished = { err, stdout, stderr, timedOut };
+      endOnceStopped();
+      if (!ended) poll = setInterval(endOnceStopped, INSTALL_STOP_POLL_MS);
+    });
     // The last of R's output, for a result that does not wait for all of it.
     let heard = '';
     const hear = (chunk) => {
@@ -825,11 +847,12 @@ function runInstall(rscript, rCode, started, timeoutMs = INSTALL_TIMEOUT_MS) {
     if (child && child.stderr) child.stderr.on('data', hear);
     timer = setTimeout(() => {
       timedOut = true;
-      killProcessTree(child, { wait: false, descendants: true, graceMs: INSTALL_STOP_GRACE_MS });
+      stopping = killProcessTree(child, { wait: false, descendants: true, graceMs: INSTALL_STOP_GRACE_MS });
       giveUp = setTimeout(() => {
-        console.warn(`A process R started still held R's output ${formatSeconds(INSTALL_STOP_WAIT_MS)} ` +
+        const what = finished ? 'was still running' : "still held R's output";
+        console.warn(`A process R started ${what} ${formatSeconds(INSTALL_STOP_WAIT_MS)} ` +
           'after the install time limit, so the install ended without waiting for it.');
-        end({ err: new Error('R did not end after the time limit'), stdout: heard, stderr: '', timedOut });
+        end(finished || { err: new Error('R did not end after the time limit'), stdout: heard, stderr: '', timedOut });
       }, INSTALL_STOP_WAIT_MS);
     }, timeoutMs);
     if (child && child.pid) started(child.pid);

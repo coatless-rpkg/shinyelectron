@@ -216,10 +216,13 @@ const killRequested = new WeakSet();
  *   the processes it started too.
  * @param {number} [options.graceMs=3000] - On Unix, how long the processes
  *   it started have to end after SIGTERM.
+ * @returns {number[]} On Unix with descendants: true, the ids of the
+ *   processes it started that it listed and stops; otherwise none.
  */
 function killProcessTree(proc, { wait = true, descendants = false, graceMs = 3000 } = {}) {
-  if (!proc || !proc.pid || killRequested.has(proc)) return;
+  if (!proc || !proc.pid || killRequested.has(proc)) return [];
   killRequested.add(proc);
+  let listed = [];
   try {
     if (process.platform === 'win32') {
       const args = ['/pid', String(proc.pid), '/f', '/t'];
@@ -248,7 +251,7 @@ function killProcessTree(proc, { wait = true, descendants = false, graceMs = 300
       // Only while the process runs: once it has exited, its id may belong
       // to another process.
       const running = proc.exitCode === null && proc.signalCode === null;
-      const listed = descendants && running ? descendantPids(proc.pid) : [];
+      listed = descendants && running ? descendantPids(proc.pid) : [];
       for (const pid of listed) {
         try { process.kill(pid, 'SIGTERM'); } catch { /* already ended */ }
       }
@@ -273,6 +276,7 @@ function killProcessTree(proc, { wait = true, descendants = false, graceMs = 300
   } catch (err) {
     console.error('Error killing process:', err.message);
   }
+  return listed;
 }
 
 /**
