@@ -1489,6 +1489,37 @@ test('installR leaves alone a lock another process took after this one lost it, 
   assert.strictEqual(said.filter((m) => /Lost the install lock/.test(m)).length, 1, said.join('\n'));
 });
 
+test('installR does not name its R process in a lock another install took as R started', async (t) => {
+  tempHome(t);
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-lostatstart-'));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  const lock = installLockPath('Rscript', lib);
+  const other = JSON.stringify({ pid: process.ppid, rPid: null });
+  t.mock.method(console, 'warn', () => {});
+  // Another process takes the lock while R starts, before installR() names
+  // R's process id in it.
+  const finishes = [];
+  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => {
+    fs.writeFileSync(lock, other);
+    finishes.push(() => callback(null, '', ''));
+    return { pid: 424242 };
+  });
+  // A check that fails leaves no install waiting for R.
+  t.after(() => finishes.forEach((finish) => finish()));
+
+  const done = installR(['a', 'b'], repos, 'Rscript', lib, null);
+  await until(() => finishes.length === 1);
+  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
+  finishes[0]();
+  const result = await done;
+  assert.strictEqual(fs.readFileSync(lock, 'utf8'), other);
+  assert.strictEqual(finishes.length, 1);
+  assert.deepStrictEqual(result, {
+    success: false,
+    error: `Another install took over the library ${path.resolve(lib)}, so this one stopped before installing b.`
+  });
+});
+
 test('installR keeps its lock when the lock cannot be read for a moment', async (t) => {
   const stub = stubInstalls(t);
   stub.pid = 424242;
