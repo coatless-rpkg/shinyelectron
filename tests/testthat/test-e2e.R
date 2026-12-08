@@ -203,7 +203,10 @@ test_that("e2e: r-shiny native Electron app starts and emits lifecycle events", 
     env = c("current", SHINYELECTRON_DEBUG = "1"),
     cleanup_tree = TRUE
   )
-  on.exit(app$kill_tree(), add = TRUE, after = FALSE)
+  # kill_tree() lists the processes of the app, then signals them, and fails
+  # when one has ended in between; the others are signalled all the same.
+  kill_app <- function() tryCatch(app$kill_tree(), ps_error = function(e) NULL)
+  on.exit(kill_app(), add = TRUE, after = FALSE)
 
   # The app at least started (lifecycle events or R output). The exact
   # lifecycle event format may vary with backend changes.
@@ -219,7 +222,7 @@ test_that("e2e: r-shiny native Electron app starts and emits lifecycle events", 
     output <- paste0(output, app$read_output())
   }
   output <- paste0(output, app$read_output())
-  app$kill_tree()
+  kill_app()
 
   app_started <- grepl(ready, output)
   expect_true(app_started)
