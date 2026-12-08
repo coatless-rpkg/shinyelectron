@@ -147,7 +147,9 @@ async function waitFor(pred, ms, what) {
   }
 }
 
-// Settle a promise within ms or fail; returns { ok, value, error }.
+// Settle a promise within ms or fail; returns { ok, value, error }. In a
+// scenario that has run out of time meanwhile, it fails instead, so that one
+// whose start the runner settled by stopping its backend goes no further.
 function within(promise, ms, what) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -156,7 +158,10 @@ function within(promise, ms, what) {
   return Promise.race([
     Promise.resolve(promise).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error })),
     timeout
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => clearTimeout(timer)).then((res) => {
+    checkTime();
+    return res;
+  });
 }
 
 // Mark a promise as handled now; scenarios inspect its result later.
@@ -1609,13 +1614,43 @@ if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
     left.process = startProcess(process.execPath, ['-e',
       `setInterval(() => { try { process.kill(${process.pid}, 0); } catch { process.exit(0); } }, 500)`],
     { stdio: 'ignore' });
+    // A start that settles only once the runner stops its backend, and an
+    // app for one more start after that, which must not come.
+    const hanging = newBackend(NativeR);
+    const hangApp = makeApp({ mode: 'hang' });
+    const lateApp = makeApp({ mode: 'serve' });
+    const latePort = await freePort();
     left.started = true;
-    try {
-      await waitFor(() => false, NEVER, 'the time to run out');
-    } finally {
-      left.gaveUp = true;
-    }
-  }, { limit: 20 * 1000 });
+    await Promise.all([
+      (async () => {
+        try {
+          await waitFor(() => false, NEVER, 'the time to run out');
+        } finally {
+          left.gaveUp = true;
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await within(
+            hanging.start({ appPath: hangApp, port: await freePort(), config: config({ startup_timeout: NEVER }) }),
+            NEVER, 'a start that never ends'
+          );
+          left.hanging = res.ok ? 'it resolved' : res.error.message;
+          // Only a start the runner settled, by stopping its backend, counts:
+          // on a busy machine one may end on its own first.
+          if (!res.ok && res.error.code === SUPERSEDED) {
+            left.late = handled(hanging.start({ appPath: lateApp, port: latePort, config: config({ startup_timeout: PATIENCE }) }));
+          }
+        } finally {
+          left.settled = true;
+        }
+      })()
+    ]);
+  }, {
+    // Room for both starts above, each of which may take PATIENCE and five
+    // seconds on a busy machine, and ten seconds more.
+    limit: 2 * (PATIENCE + 5000) + 10 * 1000
+  });
 
   test('harness', 'harness: the next scenario of its lane finds nothing the one before started still running', async () => {
     assert(left.started, 'the scenario before it started everything');
@@ -1624,6 +1659,11 @@ if (process.env.SHINYELECTRON_LIFECYCLE_SELF_TEST) {
     assert(!isAlive(left.container), 'its container has ended');
     assert(!isRunning(left.process), 'the process it started itself has ended');
     assert(left.gaveUp, 'it no longer waits');
+    // Its start settles once the runner has stopped its backend, which may
+    // take a while on a busy machine.
+    await waitFor(() => left.settled, PATIENCE, 'its start to settle');
+    assert(left.late === undefined,
+      `it started nothing once its start was settled by the runner; that start ended with: ${left.hanging}`);
   });
 }
 
