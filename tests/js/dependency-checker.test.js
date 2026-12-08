@@ -975,6 +975,34 @@ test('installR ends R and every process R started when the time runs out',
     await until(() => !alive(rPid) && !alive(childPid));
   });
 
+// R can end with status 0 after the time limit: install.packages() only
+// warns when the R CMD INSTALL it started is stopped, and R may see that
+// before its own SIGTERM arrives.
+test('installR says an install stopped at its time limit did not finish, though R then ends with status 0',
+  { skip: process.platform === 'win32' ? 'the stand-in for Rscript is a shell script' : false }, async (t) => {
+    tempHome(t);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'installr-timeout-ok-'));
+    t.after(() => {
+      const pid = readPid(path.join(dir, 'r.pid'));
+      if (Number.isInteger(pid) && alive(pid)) process.kill(pid, 'SIGKILL');
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const script = path.join(dir, 'fake-rscript');
+    fs.writeFileSync(script, [
+      '#!/bin/sh',
+      "trap 'exit 0' TERM",
+      `echo $$ > "${dir}/r.pid"`,
+      'while :; do sleep 0.1; done',
+      ''
+    ].join('\n'), { mode: 0o755 });
+
+    const result = await installR(['DESeq2'], repos, script, path.join(dir, 'lib'), null,
+      { timeoutMs: 1000 });
+
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /^The install of DESeq2 did not finish within 1 second\./);
+  });
+
 function readPid(file) {
   try {
     return Number.parseInt(fs.readFileSync(file, 'utf8').trim(), 10);

@@ -709,7 +709,9 @@ async function installLocked(packages, repos, rscript, libPath, onProgress,
       if (onProgress) onProgress(pkg, i, total);
       const code = rInstallCode(pkg, repos, libPath, { pidFile, indexDir, ifStillMissing: i > 0 });
       const { err, stdout, stderr, timedOut } = await runInstall(rscript, code, started, timeoutMs);
-      if (err) {
+      // R stopped at the time limit may still end with status 0, as when
+      // install.packages() sees R CMD INSTALL stopped first and only warns.
+      if (err || timedOut) {
         return { success: false, error: installFailure(pkg, err, stdout, stderr, timedOut && timeoutMs) };
       }
     }
@@ -872,8 +874,8 @@ function installFailure(pkg, err, stdout, stderr, timedOut) {
   const said = lastLines(`${stderr || ''}\n${stdout || ''}`, 15);
   const tail = said ? `\n${said}` : '';
   // Node stops R when it writes more than maxBuffer, and runInstall() when
-  // the time runs out.
-  if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+  // the time runs out. R stopped at the time limit may end with no error.
+  if (err && err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
     return `R wrote more than ${INSTALL_MAX_OUTPUT_MB} MB of output while installing ${pkg}, so the install was stopped.${tail}`;
   }
   if (timedOut) {
