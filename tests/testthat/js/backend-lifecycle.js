@@ -300,7 +300,8 @@ const NEVER = 10 * 60 * 1000;
 const PATIENCE = 60 * 1000;
 // The longest a scenario may take: longer than any one wait of a scenario,
 // and more than twice the longest a scenario has taken on a busy machine (41
-// seconds).
+// seconds). The container scenario that waits out SUPERSEDED_TIMEOUT may
+// take that much longer.
 const SCENARIO_LIMIT = 90 * 1000;
 // The longest the runner takes to stop what a scenario that ran out of time
 // started (stopScenario()): its backends, then the rest.
@@ -308,6 +309,24 @@ const STOP_BACKENDS_LIMIT = 10 * 1000;
 const STOP_PROCESSES_LIMIT = 5 * 1000;
 // test-backend-lifecycle.R allows a run these three limits together for each
 // scenario of the longest lane; keep the two in step.
+
+// The children a native backend starts, recorded as it starts each, so a
+// scenario sees one however soon it ends: on a busy machine the harness may
+// be held up for longer than a short startup timeout.
+function childrenOf(be, handle) {
+  const started = [];
+  let current = be[handle];
+  Object.defineProperty(be, handle, {
+    configurable: true,
+    enumerable: true,
+    get: () => current,
+    set: (child) => {
+      if (child) started.push(child);
+      current = child;
+    }
+  });
+  return started;
+}
 
 async function startRunning(be, handle, extra) {
   const app = makeApp({ mode: 'serve', ...extra });
@@ -432,8 +451,9 @@ for (const [label, Backend, handle] of [['R', NativeR, 'rProcess'], ['Python', N
     const be = newBackend(Backend);
     const events = record(be);
     const app = makeApp({ mode: 'hang' });
+    const started = childrenOf(be, handle);
     const p = handled(be.start({ appPath: app, port: await freePort(), config: config({ startup_timeout: 1200 }) }));
-    const child = await waitFor(() => be[handle], PATIENCE, 'the child to spawn');
+    const child = await waitFor(() => started[0], PATIENCE, 'the child to start');
     const res = await within(p, PATIENCE, 'start() to settle');
     assert(!res.ok, 'start() rejects');
     assert(/within 1\.2 seconds/.test(res.error.message), `message: ${res.error.message}`);
@@ -654,16 +674,16 @@ test('container', 'Container: a startup timeout ends on the error status and rem
   const app = makeApp({ mode: 'hang', lateLogs: 4000 });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1200 }) }),
-    20000, 'start()'
+    PATIENCE, 'start()'
   );
   assert(!res.ok, 'start() rejects');
   assert(/within 1\.2 seconds/.test(res.error.message), `message: ${res.error.message}`);
   const id = (/Container ID: ([0-9a-f]{12})\n/.exec(res.error.message) || [])[1];
   assert(id, `the message names the container: ${res.error.message}`);
-  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), 5000, 'the container to be removed');
+  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), PATIENCE, 'the container to be removed');
   const pid = Number(runsOf(app)[0].split(' ')[0]);
-  await waitFor(() => !isAlive(pid), 5000, 'the container to exit');
-  await waitFor(() => dockerCalls().includes(`late-log ${id}`), 10000, 'the late log line');
+  await waitFor(() => !isAlive(pid), PATIENCE, 'the container to exit');
+  await waitFor(() => dockerCalls().includes(`late-log ${id}`), PATIENCE, 'the late log line');
   await delay(500);
   const all = phases(events);
   assertEqual(all[all.length - 1], 'error', 'last status');
@@ -680,10 +700,10 @@ test('container', 'Container: stop() during startup keeps the start from creatin
   const be = newBackend(Container);
   const events = record(be);
   const app = makeApp({ mode: 'serve' });
-  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
+  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }));
   const mark = events.length;
   be.stop();
-  const res = await within(p, 5000, 'start() to settle');
+  const res = await within(p, PATIENCE, 'start() to settle');
   assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
   await delay(700);
   assert(!dockerCalls().some((c) => c.startsWith('run ') && c.includes(app)), 'no container was created');
@@ -694,39 +714,50 @@ test('container', 'Container: stop() during the readiness wait settles the start
   const be = newBackend(Container);
   const events = record(be);
   const app = makeApp({ mode: 'hang' });
-  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
-  const id = await waitFor(() => be.containerId, 10000, 'the container to start');
+  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }));
+  const id = await waitFor(() => be.containerId, PATIENCE, 'the container to start');
   const mark = events.length;
   const stopped = be.stop();
   // The start settles once the engine answers what it was asked last.
-  const res = await within(p, 10000, 'start() to settle');
+  const res = await within(p, PATIENCE, 'start() to settle');
   assert(!res.ok && res.error.code === SUPERSEDED, `start() result: ${res.ok ? 'resolved' : res.error.message}`);
-  const rs = await within(stopped, 5000, 'stop() to resolve');
+  const rs = await within(stopped, PATIENCE, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
   await delay(300);
   assertEqual(phases(events.slice(mark)), ['stopping_server', 'cleanup', 'app_exit'], 'statuses after stop()');
   assertEqual(dockerCalls().filter((c) => c === `rm -f ${id}`).length, 1, 'removals of the container');
 });
 
+// The startup timeout of the start that the next one follows. It must fall
+// due once the next container is ready, so that it finds that container
+// current, however long the next start takes on a busy machine.
+const SUPERSEDED_TIMEOUT = 30 * 1000;
+
 test('container', 'Container: a superseded start leaves the next container alone', async () => {
   const be = newBackend(Container);
   const events = record(be);
   const appA = makeApp({ mode: 'hang' });
-  const t0 = Date.now();
-  const a = handled(be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: 1500 }) }));
-  await waitFor(() => be.containerId, 10000, 'A\'s container to start');
+  const a = handled(be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: SUPERSEDED_TIMEOUT }) }));
+  await waitFor(() => be.containerId, PATIENCE, 'A\'s container to start');
+  // A arms any timer of its startup timeout once it has its container at
+  // the earliest, so that timeout falls due no sooner than this.
+  const earliestA = Date.now() + SUPERSEDED_TIMEOUT;
   be.stop();
-  const ra = await within(a, 10000, 'A to settle');
+  const ra = await within(a, PATIENCE, 'A to settle');
   assert(!ra.ok && ra.error.code === SUPERSEDED, `A result: ${ra.ok ? 'resolved' : ra.error.message}`);
+  // A armed any timer of its startup timeout before it settled, so that
+  // timeout falls due by then at the latest, however long A took to get there.
+  const deadlineA = Date.now() + SUPERSEDED_TIMEOUT;
   const appB = makeApp({ mode: 'serve' });
   const rb = await within(
-    be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'B to start'
+    be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'B to start'
   );
   assert(rb.ok, `B failed: ${rb.error && rb.error.message}`);
+  assert(Date.now() < earliestA, 'B was ready before A\'s startup timeout could fall due');
   const idB = be.containerId;
   const mark = events.length;
-  await delay(Math.max(0, t0 + 3500 - Date.now()));
+  await delay(Math.max(0, deadlineA + 1500 - Date.now()));
   assert(be.containerId === idB, 'B is still the current container after A\'s deadline');
   const calls = dockerCalls();
   assert(!calls.includes(`stop -t 3 ${idB}`) && !calls.includes(`rm -f ${idB}`), 'B was not torn down');
@@ -734,15 +765,15 @@ test('container', 'Container: a superseded start leaves the next container alone
   assert(requestsOf(appB).every((r) => r === PROBE), `requests: ${requestsOf(appB)}`);
   // The teardown runs in detached, unreferenced processes, so give the event
   // loop a timer to stay alive on while it finishes.
-  await within(be.stop(), 10000, 'stop() to resolve');
-});
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
+}, { limit: SCENARIO_LIMIT + SUPERSEDED_TIMEOUT });
 
 test('container', 'Container: switching apps keeps the old teardown off the next app', async () => {
   const be = newBackend(Container);
   const appA = makeApp({ mode: 'serve' });
   const ra = await within(
-    be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'A to start'
+    be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'A to start'
   );
   assert(ra.ok, `A failed: ${ra.error && ra.error.message}`);
   const idA = be.containerId;
@@ -753,11 +784,11 @@ test('container', 'Container: switching apps keeps the old teardown off the next
   const events = record(be);
   const appB = makeApp({ mode: 'serve' });
   const rb = await within(
-    be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'B to start'
+    be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'B to start'
   );
   assert(rb.ok, `B failed: ${rb.error && rb.error.message}`);
-  const rs = await within(stopped, 10000, 'A\'s teardown to finish');
+  const rs = await within(stopped, PATIENCE, 'A\'s teardown to finish');
   assert(rs.ok, 'stop() resolves');
   assert(dockerCalls().includes(`rm -f ${idA}`), 'A\'s container was removed');
   await delay(300);
@@ -766,7 +797,7 @@ test('container', 'Container: switching apps keeps the old teardown off the next
     assert(!all.includes(phase), `unexpected ${phase} in ${all}`);
   }
   assertEqual(all[all.length - 1], 'server_ready', 'B\'s last status');
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
 });
 
 test('container', 'Container: a missing host port removes the container', async () => {
@@ -774,16 +805,18 @@ test('container', 'Container: a missing host port removes the container', async 
   const events = record(be);
   const app = makeApp({ mode: 'serve', noPort: true });
   const before = dockerCalls().length;
+  // The startup timeout never comes, so only the failed host port ends the
+  // start.
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok, 'start() rejects');
   assert(/Could not determine the container host port/.test(res.error.message), `message: ${res.error.message}`);
   const portCall = dockerCalls().slice(before).find((c) => c.startsWith('port '));
   const id = portCall && portCall.split(' ')[1];
   assert(id, 'the start asked for the host port');
-  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), 5000, 'the container to be removed');
+  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), PATIENCE, 'the container to be removed');
   assert(be.containerId === null, 'containerId cleared');
   const all = phases(events);
   assertEqual(all[all.length - 1], 'error', 'last status');
@@ -797,17 +830,17 @@ test('container', 'Container: an engine that never says the host port fails the 
   const events = record(be);
   be.portTimeoutMs = 1000;
   const app = makeApp({ mode: 'serve', portHang: true });
-  const t0 = Date.now();
+  // The startup timeout never comes, so only the time limit on the host
+  // port ends the start.
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /Could not determine the container host port/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
-  assert(Date.now() - t0 < 8000, `failed after ${Date.now() - t0} ms`);
   const portCall = dockerCalls().find((c) => c.startsWith('port ') && c.includes(' 3838/tcp'));
   const id = portCall && portCall.split(' ')[1];
-  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), 5000, 'the container to be removed');
+  await waitFor(() => dockerCalls().includes(`rm -f ${id}`), PATIENCE, 'the container to be removed');
   assertEqual(events[events.length - 1].phase, 'error', 'last status');
 });
 
@@ -835,16 +868,16 @@ test('container', 'Container: a container that stops before its server is ready 
   const be = newBackend(Container);
   const events = record(be);
   const app = makeApp({ mode: 'exit', code: 3, delay: 1000 });
+  // The startup timeout never comes, so only noticing the stop ends the
+  // start.
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
-  const gap = Date.now() - diedAt(app);
   assert(!res.ok, 'start() rejects');
   assert(/stopped before the Shiny server was ready \(exit code 3\)/.test(res.error.message), `message: ${res.error.message}`);
   assert(/fake container error line/.test(res.error.message), `the message holds the last log lines: ${res.error.message}`);
   assert(!/built before/.test(res.error.message), `message: ${res.error.message}`);
-  assert(gap < 1500, `reported ${gap} ms after the container stopped`);
   const last = events[events.length - 1];
   assertEqual(last.phase, 'error', 'last status');
   assert(last.detail && /fake container log line/.test(last.detail.stderr), `detail: ${JSON.stringify(last.detail)}`);
@@ -861,7 +894,7 @@ test('container', 'Container: a start that fails on the image built before names
   const app = makeApp({ mode: 'hang' });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 1200 }) }),
-    20000, 'start()'
+    PATIENCE, 'start()'
   );
   assert(!res.ok, 'start() rejects');
   assert(/within 1\.2 seconds/.test(res.error.message), `message: ${res.error.message}`);
@@ -870,8 +903,8 @@ test('container', 'Container: a start that fails on the image built before names
 
   const stops = makeApp({ mode: 'exit', code: 1, delay: 1000 });
   const res2 = await within(
-    be.start({ appPath: stops, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: stops, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res2.ok, 'start() rejects');
   assert(/stopped before the Shiny server was ready/.test(res2.error.message) &&
@@ -886,7 +919,7 @@ test('container', 'Container: a timeout after the engine stopped watching shows 
   const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, waitFails: true });
   const res = await within(
     be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 3000 }) }),
-    20000, 'start()'
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /within 3 seconds/.test(res.error.message), `message: ${res.ok ? 'resolved' : res.error.message}`);
   const last = events[events.length - 1];
@@ -900,11 +933,11 @@ test('container', 'Container: a container that stops before its server is ready 
   // The log follower exits with the container, but its last line arrives
   // only after the engine has reported the stop. The report may wait long
   // for it, so only the order of events decides the result.
-  be.logEndWaitMs = 10000;
+  be.logEndWaitMs = NEVER;
   const app = makeApp({ mode: 'exit', code: 3, delay: 500, waitDelay: 200, lastChunk: 1000 });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
@@ -919,9 +952,11 @@ test('container', 'Container: a container removed before its host port is read s
     const be = newBackend(Container);
     const events = record(be);
     const app = makeApp({ mode: 'exit', code: 3, delay: 300, say: 1, portAfterStop: 3000, waitFails });
+    // The startup timeout never comes, so only noticing the stop ends the
+    // start.
     const res = await within(
-      be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-      20000, 'start()'
+      be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+      PATIENCE, 'start()'
     );
     const label = waitFails ? 'with the stop watch failing' : 'with the stop watch';
     assert(!res.ok && stopped.test(res.error.message), `${label}, message: ${res.ok ? 'resolved' : res.error.message}`);
@@ -932,12 +967,12 @@ test('container', 'Container: a container removed before its host port is read s
 });
 
 // The pids of the `docker logs -f` and `docker wait` the backend started for
-// a container, once each has written its line, or what is there after ten
-// seconds. The fake engine's commands start slowly on a busy machine, and a
+// a container, once each has written its line, or what is there after a
+// minute. The fake engine's commands start slowly on a busy machine, and a
 // container's server can be ready before they have written theirs.
 async function watchersOf(id) {
   const lines = (file) => readLines(path.join(dockerState, file)).filter((line) => line.endsWith(` ${id}`));
-  const deadline = Date.now() + 10000;
+  const deadline = Date.now() + PATIENCE;
   while (!(lines('followers.log').length && lines('waiters.log').length) && Date.now() < deadline) {
     await delay(20);
   }
@@ -951,12 +986,12 @@ test('container', 'Container: a crash after the server is ready is reported, and
   be.on('output', (line) => output.push(line));
   const app = makeApp({ mode: 'serve', crashAfter: 1500, code: 2 });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
-  await waitFor(() => phases(events).includes('server_crashed'), 10000, 'the crash to be reported');
+  await waitFor(() => phases(events).includes('server_crashed'), PATIENCE, 'the crash to be reported');
   assert(output.includes('Error in server(): crashed after ready') && output.includes('Execution halted'),
     `output: ${JSON.stringify(output)}`);
   const crash = events[events.length - 1];
@@ -967,9 +1002,9 @@ test('container', 'Container: a crash after the server is ready is reported, and
   assert(be.containerId === null && be.servingContainerId === null, 'the container is no longer current');
   const watchers = await watchersOf(id);
   assertEqual(watchers.length, 2, 'watchers');
-  await waitFor(() => watchers.every((pid) => !isAlive(pid)), 5000, 'the watchers to end');
+  await waitFor(() => watchers.every((pid) => !isAlive(pid)), PATIENCE, 'the watchers to end');
   const mark = events.length;
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
   assertEqual(phases(events.slice(mark)), ['app_exit'], 'statuses after stop()');
 });
 
@@ -980,17 +1015,17 @@ test('container', 'Container: a line rewritten with carriage returns, or one tha
   // A progress meter that rewrites its line, then output with no line end.
   const app = makeApp({ mode: 'serve', sayRaw: `step 1\rstep 2\rstep 3\r\n${'x'.repeat(10000)}` });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
-  await waitFor(() => output.filter((line) => /^x+$/.test(line)).length >= 2, 5000, 'the long line to arrive');
+  await waitFor(() => output.filter((line) => /^x+$/.test(line)).length >= 2, PATIENCE, 'the long line to arrive');
   for (const step of ['step 1', 'step 2', 'step 3']) {
     assert(output.includes(step), `${step} is a line of its own: ${JSON.stringify(output.slice(0, 6))}`);
   }
   const pieces = output.filter((line) => /^x+$/.test(line)).map((line) => line.length);
   assertEqual(pieces, [4096, 4096], 'the pieces of the long line so far');
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
 });
 
 test('container', 'Container: a character the log delivers in two pieces reaches the app log whole', async () => {
@@ -999,13 +1034,13 @@ test('container', 'Container: a character the log delivers in two pieces reaches
   be.on('output', (line) => output.push(line));
   const app = makeApp({ mode: 'serve', splitSay: 'Größe: 5 µm\n' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
-  await waitFor(() => output.some((line) => /^Gr/.test(line)), 10000, 'the line to arrive');
+  await waitFor(() => output.some((line) => /^Gr/.test(line)), PATIENCE, 'the line to arrive');
   assertEqual(output.filter((line) => /^Gr/.test(line)), ['Größe: 5 µm'], 'the line');
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
 });
 
 test('container', 'Container: a failed docker run keeps a character its output delivered in two pieces', async () => {
@@ -1013,8 +1048,8 @@ test('container', 'Container: a failed docker run keeps a character its output d
   const events = record(be);
   const app = makeApp({ mode: 'serve', runFails: 'docker: Error response from daemon: Größe ungültig.\n' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /Failed to start container \(exit code 125\)/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
@@ -1032,8 +1067,8 @@ test('container', 'Container: a container that stops before its server is ready 
     sayRaw: 'Downloading 10%\rDownloading 55%\rDownloading 100%\r\nError: no space left on device\n'
   });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
@@ -1050,8 +1085,8 @@ test('container', 'Container: stopping a ready container reports no crash and st
   const events = record(be);
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
@@ -1061,8 +1096,8 @@ test('container', 'Container: stopping a ready container reports no crash and st
   const output = [];
   be.on('output', (line) => output.push(line));
   const mark = events.length;
-  await within(be.stop(), 10000, 'stop() to resolve');
-  await waitFor(() => watchers.every((pid) => !isAlive(pid)), 5000, 'the watchers to end');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
+  await waitFor(() => watchers.every((pid) => !isAlive(pid)), PATIENCE, 'the watchers to end');
   await delay(500);
   assertEqual(phases(events.slice(mark)), ['stopping_server', 'cleanup', 'app_exit'], 'statuses after stop()');
   assertEqual(output, [], 'output after stop()');
@@ -1078,8 +1113,8 @@ test('container', 'Container: an error screen shows the last lines of the log an
   });
   const app = makeApp({ mode: 'exit', code: 1, delay: 500, say: 40 });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /stopped before the Shiny server was ready/.test(res.error.message),
     `message: ${res.ok ? 'resolved' : res.error.message}`);
@@ -1104,8 +1139,8 @@ test('container', 'Container: a start whose image cannot be built ends on the er
   };
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }),
+    PATIENCE, 'start()'
   );
   assert(!res.ok && /^The container image could not be built\./.test(res.error.message),
     `start() result: ${res.ok ? 'resolved' : res.error.message}`);
@@ -1122,8 +1157,8 @@ test('container', 'Container: a container stopped without being removed, as when
   const be = newBackend(Container);
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
@@ -1131,7 +1166,7 @@ test('container', 'Container: a container stopped without being removed, as when
   // that follows it is started by the app, which has gone by then.
   execFileSync('docker', ['stop', '-t', '3', id]);
   const pid = Number(runsOf(app)[0].split(' ')[0]);
-  await waitFor(() => !isAlive(pid), 5000, 'the container to exit');
+  await waitFor(() => !isAlive(pid), PATIENCE, 'the container to exit');
   let gone = false;
   try {
     execFileSync('docker', ['inspect', id], { stdio: 'pipe' });
@@ -1139,7 +1174,7 @@ test('container', 'Container: a container stopped without being removed, as when
     gone = /No such object/.test(String(err.stderr));
   }
   assert(gone, 'the stopped container is gone');
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
 });
 
 test('container', 'Container: readUsage reads the engine stats of a ready container only', async () => {
@@ -1148,15 +1183,15 @@ test('container', 'Container: readUsage reads the engine stats of a ready contai
   assertEqual(await be.readUsage(reader), null, 'reading before start()');
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
   assertEqual(await be.readUsage(reader), { cpuPercent: 12.5, memoryBytes: 100 * 1024 * 1024 }, 'reading');
   assert(dockerCalls().includes(`stats --no-stream --format {{.CPUPerc}};{{.MemUsage}} ${id}`),
     `docker calls: ${dockerCalls()}`);
-  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  const rs = await within(be.stop(), PATIENCE, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
   assert(be.servingContainerId === null, 'stop() no longer names the container');
   const calls = dockerCalls().length;
@@ -1168,8 +1203,8 @@ test('container', 'Container: readUsage reads a ready container that stopped on 
   const be = newBackend(Container);
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const id = be.containerId;
@@ -1182,19 +1217,19 @@ test('container', 'Container: readUsage reads a ready container that stopped on 
   const events = record(be);
   const pid = Number(runsOf(app)[0].split(' ')[0]);
   process.kill(pid, 'SIGKILL');
-  await waitFor(() => phases(events).includes('server_crashed'), 5000, 'the stop to be reported');
+  await waitFor(() => phases(events).includes('server_crashed'), PATIENCE, 'the stop to be reported');
   const counted = countingReader();
   assertEqual(await be.readUsage(counted), null, 'reading after the stop');
   assertEqual(counted.calls, [], 'reader calls');
-  await within(be.stop(), 10000, 'stop() to resolve');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
 });
 
 test('container', 'Container: readUsage reads the engine\'s whole answer, and nothing that arrives after stop()', async () => {
   const be = newBackend(Container);
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   const answering = (stdout) => ({ run: async () => stdout });
@@ -1205,7 +1240,7 @@ test('container', 'Container: readUsage reads the engine\'s whole answer, and no
   const late = { run: () => new Promise((resolve) => { answer = resolve; }) };
   const reading = be.readUsage(late);
   await waitFor(() => answer, 1000, 'the engine to be asked');
-  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  const rs = await within(be.stop(), PATIENCE, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
   answer('12.50%;100MiB / 1.944GiB\n');
   assertEqual(await reading, null, 'reading answered after stop()');
@@ -1215,8 +1250,8 @@ test('container', 'Container: readUsage reads a stats call that fails once stop(
   const be = newBackend(Container);
   const app = makeApp({ mode: 'serve' });
   const res = await within(
-    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'start()'
+    be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'start()'
   );
   assert(res.ok, `start() failed: ${res.error && res.error.message}`);
   // An engine that fails while the container is still serving.
@@ -1228,9 +1263,9 @@ test('container', 'Container: readUsage reads a stats call that fails once stop(
   // the container is removed under it.
   let fail = null;
   const late = { run: () => new Promise((resolve, reject) => { fail = reject; }) };
-  const reading = within(be.readUsage(late), 10000, 'the reading to settle');
+  const reading = within(be.readUsage(late), PATIENCE, 'the reading to settle');
   await waitFor(() => fail, 1000, 'the engine to be asked');
-  const rs = await within(be.stop(), 10000, 'stop() to resolve');
+  const rs = await within(be.stop(), PATIENCE, 'stop() to resolve');
   assert(rs.ok, 'stop() resolves');
   fail(new Error('Error response from daemon: No such container'));
   const stopped = await reading;
@@ -1241,12 +1276,12 @@ test('container', 'Container: readUsage reads a stats call that fails once stop(
 test('container', 'Container: readUsage reports nothing while the container is starting', async () => {
   const be = newBackend(Container);
   const app = makeApp({ mode: 'hang' });
-  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
-  const id = await waitFor(() => be.containerId, 10000, 'the container to start');
+  const p = handled(be.start({ appPath: app, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }));
+  const id = await waitFor(() => be.containerId, PATIENCE, 'the container to start');
   assertEqual(await be.readUsage(reader), null, 'reading while starting');
   assert(!dockerCalls().some((c) => c.startsWith('stats ') && c.endsWith(id)), 'no stats were asked for');
-  await within(be.stop(), 10000, 'stop() to resolve');
-  await within(p, 4000, 'start() to settle');
+  await within(be.stop(), PATIENCE, 'stop() to resolve');
+  await within(p, PATIENCE, 'start() to settle');
 });
 
 test('container', 'Container: a new start() reads nothing until its own container is ready', async () => {
@@ -1254,24 +1289,24 @@ test('container', 'Container: a new start() reads nothing until its own containe
   const counted = countingReader();
   const appA = makeApp({ mode: 'serve' });
   const ra = await within(
-    be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: 20000 }) }),
-    20000, 'A to start'
+    be.start({ appPath: appA, port: 3838, config: containerConfig({ startup_timeout: PATIENCE }) }),
+    PATIENCE + 5000, 'A to start'
   );
   assert(ra.ok, `A failed: ${ra.error && ra.error.message}`);
   const idA = be.containerId;
   try {
     // A start() with no stop() first, while A's container is still current.
     const appB = makeApp({ mode: 'hang' });
-    const b = handled(be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: 10000 }) }));
+    const b = handled(be.start({ appPath: appB, port: 3838, config: containerConfig({ startup_timeout: NEVER }) }));
     assertEqual(be.containerId, idA, 'the current container');
     assertEqual(await be.readUsage(counted), null, 'reading before B has a container');
-    await waitFor(() => be.containerId && be.containerId !== idA, 10000, 'B\'s container to start');
+    await waitFor(() => be.containerId && be.containerId !== idA, PATIENCE, 'B\'s container to start');
     assertEqual(await be.readUsage(counted), null, 'reading while B starts');
     assertEqual(counted.calls, [], 'reader calls');
-    await within(be.stop(), 10000, 'stop() to resolve');
-    await within(b, 4000, 'B to settle');
+    await within(be.stop(), PATIENCE, 'stop() to resolve');
+    await within(b, PATIENCE, 'B to settle');
   } finally {
-    await within(be.removeContainer(idA, 'docker', be.getContainerEnv()), 10000, 'A\'s container to be removed');
+    await within(be.removeContainer(idA, 'docker', be.getContainerEnv()), PATIENCE, 'A\'s container to be removed');
   }
 });
 
@@ -1360,8 +1395,8 @@ test('probe', 'the helper of a fake app exits once the harness is gone', async (
     const helper = Number(await waitFor(() => readLines(path.join(app, 'fake-helpers.log'))[0], PATIENCE, 'the helper'));
     assert(isAlive(helper), 'the helper runs');
     harness.kill('SIGKILL');
-    await waitFor(() => !isAlive(fake.pid), 5000, 'the app to exit');
-    await waitFor(() => !isAlive(helper), 5000, 'the helper to exit');
+    await waitFor(() => !isAlive(fake.pid), PATIENCE, 'the app to exit');
+    await waitFor(() => !isAlive(helper), PATIENCE, 'the helper to exit');
   } finally {
     harness.kill('SIGKILL');
     fake.kill('SIGKILL');

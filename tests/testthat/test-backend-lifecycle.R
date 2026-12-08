@@ -40,11 +40,11 @@ test_that("backends start, stop, time out and hand over cleanly", {
   backends <- system.file("electron", "backends", package = "shinyelectron")
   results_file <- withr::local_tempfile(fileext = ".jsonl")
   # The lanes run side by side, and each scenario stops after 90 seconds at
-  # most, with 15 seconds more to stop what it started, so the run takes no
-  # longer than 105 seconds for each scenario of its longest lane, the
-  # container lane with 28, and a few seconds to stop: 49 minutes. A run that
-  # is stopped anyway still names every scenario that ended and the ones it
-  # was running.
+  # most, one of them after 120, with 15 seconds more to stop what it
+  # started, so the run takes no longer than 105 seconds for each scenario of
+  # its longest lane, the container lane with 28, 30 seconds more for that
+  # one, and a few seconds to stop: 50 minutes. A run that is stopped anyway
+  # still names every scenario that ended and the ones it was running.
   result <- processx::run(
     node,
     c(test_path("js", "backend-lifecycle.js"), backends, results_file),
