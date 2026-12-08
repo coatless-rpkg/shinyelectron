@@ -15,7 +15,9 @@ check_py_pin_conflicts(specs_by_app)
 
 - specs_by_app:
 
-  Named list. Each app's requirement specs, named by the app's name.
+  Named list. Each app's requirement specs, named by the app's name, as
+  [`suite_py_pin_specs()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/suite_py_pin_specs.md)
+  gives them. Two apps may share a name.
 
 ## Value
 

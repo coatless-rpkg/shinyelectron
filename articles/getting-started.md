@@ -342,7 +342,7 @@ for every option.
 | Function | Purpose |
 |----|----|
 | [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md) | Convert and build Shiny app to Electron |
-| [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md) | Pre-flight validation without building |
+| [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md) | Pre-flight validation of an app or suite without building |
 | [`wizard()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/wizard.md) | Interactive config generator |
 | [`sitrep_shinyelectron()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/sitrep_shinyelectron.md) | Full system diagnostics |
 | [`install_nodejs()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/install_nodejs.md) | Install Node.js locally |

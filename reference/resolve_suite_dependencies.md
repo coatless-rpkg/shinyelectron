@@ -10,7 +10,13 @@ every Python app is one.
 ## Usage
 
 ``` r
-resolve_suite_dependencies(appdir, app_type, config, verbose = TRUE)
+resolve_suite_dependencies(
+  appdir,
+  app_type,
+  config,
+  verbose = TRUE,
+  platform = NULL
+)
 ```
 
 ## Arguments
@@ -30,6 +36,11 @@ resolve_suite_dependencies(appdir, app_type, config, verbose = TRUE)
 - verbose:
 
   Logical. Whether to report the suite-level packages.
+
+- platform:
+
+  Character or `NULL`. The first target platform, as for
+  [`resolve_app_dependencies()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/resolve_app_dependencies.md).
 
 ## Value
 

@@ -83,7 +83,15 @@ or a local folder, stops the export here, before anything is downloaded.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">check_r_packages_on_repos</span><span class="op">(</span><span class="va">packages</span>, <span class="va">repos</span>, <span class="va">strategy</span>, lib.loc <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">check_r_packages_on_repos</span><span class="op">(</span></span>
+<span>  <span class="va">packages</span>,</span>
+<span>  <span class="va">repos</span>,</span>
+<span>  <span class="va">strategy</span>,</span>
+<span>  lib.loc <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  r_version <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  bioconductor <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  local_deps <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -100,25 +108,65 @@ packages of a bundled build.</p></dd>
 
 
 <dt id="arg-strategy">strategy<a class="anchor" aria-label="anchor" href="#arg-strategy"></a></dt>
-<dd><p>Character. The runtime strategy, for the advice given.</p></dd>
+<dd><p>Character. The runtime strategy, for the advice given and
+the Bioconductor release.</p></dd>
 
 
 <dt id="arg-lib-loc">lib.loc<a class="anchor" aria-label="anchor" href="#arg-lib-loc"></a></dt>
 <dd><p>Character vector or <code>NULL</code>. Libraries to look in for the
 installed copy of a missing package.</p></dd>
 
+
+<dt id="arg-r-version">r_version<a class="anchor" aria-label="anchor" href="#arg-r-version"></a></dt>
+<dd><p>Character, a function that returns one, or <code>NULL</code>. The
+app's R version, such as <code>"4.6.2"</code>, which chooses the Bioconductor
+release. A function is called only when the check looks on Bioconductor,
+so finding the newest R, which needs the network, waits until then.
+Ignored for <code>"system"</code>. When <code>NULL</code>, the current release is used.</p></dd>
+
+
+<dt id="arg-bioconductor">bioconductor<a class="anchor" aria-label="anchor" href="#arg-bioconductor"></a></dt>
+<dd><p><code>NULL</code> or <code>TRUE</code> to look for missing packages on
+Bioconductor, <code>FALSE</code> not to, or a release such as <code>"3.24"</code> to look on
+that release.</p></dd>
+
+
+<dt id="arg-local-deps">local_deps<a class="anchor" aria-label="anchor" href="#arg-local-deps"></a></dt>
+<dd><p>Character vector. The packages the local packages of a
+bundled build need, from <code><a href="local_r_package_deps.html">local_r_package_deps()</a></code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>Invisibly, the packages that were not found.</p>
+    <p>Invisibly, a list with <code>repos</code>, the repository URLs to install
+from; <code>bioconductor</code>, <code>NULL</code> when Bioconductor is not used, else a list
+with its <code>release</code> and <code>per_user</code>, <code>TRUE</code> when each user's R chooses the
+release; and <code>missing</code>, the packages needed through other packages that
+were not found, and those that could not be checked.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Each repository's source index is read without R's filters for the build
 machine's R version and operating system, since the app's R may differ.
-A repository that cannot be read is passed over. When a package is on none
-of the repositories that were read and one could not be read, the check
-warns and the export goes on, so an offline build still works.</p>
+The check follows each package's <code>Depends</code>, <code>Imports</code> and <code>LinkingTo</code>
+through the indexes it reads, so the packages the app needs through other
+packages are checked too. One of those that is missing warns instead of
+stopping the export.</p>
+<p>When packages are missing, or <code>repos</code> holds a Bioconductor address, the
+check looks for them on the Bioconductor release for the app's R. When
+that release has any of them, or a Bioconductor address was configured,
+its software, annotation and experiment repositories replace the
+configured Bioconductor addresses and go after the other repositories.
+Under <code>system</code>, each user's R decides the release when the app first
+starts, so the check uses the current release, leaves its addresses to the
+app, and refuses a pinned release. When none of the configured
+repositories could be read, the build is most likely offline, so the check
+looks on Bioconductor only for an app that pins a release or lists a
+Bioconductor address.</p>
+<p>A repository that cannot be read is passed over. When a package is on none
+of the repositories that were read and one could not be read, or the
+Bioconductor release table could not be read, the check warns and the
+export goes on, so an offline build still works.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

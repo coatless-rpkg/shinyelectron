@@ -6,7 +6,13 @@ dependencies
 ## Usage
 
 ``` r
-copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
+copy_and_bake_dockerfiles(
+  output_dir,
+  app_type,
+  config = NULL,
+  manifests = NULL,
+  verbose = TRUE
+)
 ```
 
 ## Arguments
@@ -24,6 +30,11 @@ copy_and_bake_dockerfiles(output_dir, app_type, config = NULL, verbose = TRUE)
   List of configuration values from the config file, or NULL. Used to
   resolve the runtime version that is written into the `ARG` default
   line of the copied Dockerfile.
+
+- manifests:
+
+  List of parsed dependency files to install, or `NULL` to read the
+  single app's `src/app/dependencies.json`.
 
 - verbose:
 

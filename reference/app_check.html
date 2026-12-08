@@ -92,16 +92,21 @@ dependencies, and signing credentials. Reports issues without aborting.</p>
 
 
 <dl><dt id="arg-appdir">appdir<a class="anchor" aria-label="anchor" href="#arg-appdir"></a></dt>
-<dd><p>Character string. Path to the app directory. Default ".".</p></dd>
+<dd><p>Character string. Path to the app directory, or to the root
+of a multi-app suite. Default ".".</p></dd>
 
 
 <dt id="arg-app-type">app_type<a class="anchor" aria-label="anchor" href="#arg-app-type"></a></dt>
 <dd><p>Character string or NULL. App type override.
-If NULL, reads from config or autodetects from files in <code>appdir</code>.</p></dd>
+If NULL, reads from config or autodetects from files in <code>appdir</code>. Not
+used for a suite, whose apps take their type from their <code>apps</code> entries
+and <code>build.type</code>, as in <code><a href="export.html">export()</a></code>.</p></dd>
 
 
 <dt id="arg-runtime-strategy">runtime_strategy<a class="anchor" aria-label="anchor" href="#arg-runtime-strategy"></a></dt>
-<dd><p>Character string or NULL. Runtime strategy override.</p></dd>
+<dd><p>Character string or NULL. Runtime strategy
+override. For a suite, the strategy of each app that sets none of its
+own, as in <code><a href="export.html">export()</a></code>.</p></dd>
 
 
 <dt id="arg-platform">platform<a class="anchor" aria-label="anchor" href="#arg-platform"></a></dt>
@@ -134,6 +139,13 @@ platform, as <code><a href="export.html">export()</a></code> does. The architect
 <dt>info</dt>
 <dd><p>Character vector of informational notes.</p></dd>
 
+<dt>apps</dt>
+<dd><p>For a suite only. A list named by app id, with one entry for
+each app whose <code>apps</code> entry gives a <code>path</code>. Each entry holds the app's
+<code>type</code> and <code>runtime_strategy</code>, and its own <code>pass</code>, <code>errors</code>,
+<code>warnings</code> and <code>info</code>. The top-level <code>errors</code>, <code>warnings</code> and <code>info</code>
+also hold these, each starting with "App" and the app's id.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -144,10 +156,28 @@ So is an icon that a target platform cannot use, because of its format or
 the size of its image, since that platform's build shows the default
 Electron icon, and an <code>icons</code> entry that the build leaves out, since it
 gives one icon to every target platform.</p>
-<p>An R package the app uses that is not on <code>dependencies.r.repos</code>, or a
-Python requirement that points at a URL, a git repository, or a path, is an
-error too, since <code><a href="export.html">export()</a></code> stops on it. Other dependency problems are
-warnings.</p>
+<p>A dependency problem that <code><a href="export.html">export()</a></code> stops on is an error too: an R package
+the app uses that is on neither <code>dependencies.r.repos</code> nor the Bioconductor
+release, a Bioconductor release that does not suit the app's R, or a Python
+requirement that points at a URL, a git repository, or a path. So are
+<code>dependencies.r.local_packages</code> entries that cannot be read, and any such
+entries when no R app uses the <code>bundled</code> strategy. Other dependency
+problems are warnings.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="suites">Suites<a class="anchor" aria-label="anchor" href="#suites"></a></h2>
+
+
+<p>When <code>appdir</code> holds a <code>_shinyelectron.yml</code> with an <code>apps</code> list, it is the
+root of a multi-app suite, as for <code><a href="export.html">export()</a></code>. The check then reports on
+the suite's configuration first: each entry needs an <code>id</code>, a <code>name</code> and a
+<code>path</code>, the ids must differ, the list needs at least two apps, and the
+native apps of one language must share a runtime strategy. The settings
+that apply to the whole suite, such as its build targets, icon, signing
+and slug, are checked once, as for a single app. Each app is then checked
+in its own folder with its own type and runtime strategy: its structure,
+the runtime it needs, and its dependencies. The report lists each app's
+result under its id, and the check fails when any app fails.</p>
     </div>
 
     <div class="section level2">

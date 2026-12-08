@@ -93,6 +93,18 @@ references. This catches <code><a href="https://rdrr.io/r/base/library.html" cla
     <p>Character vector of unique package names (sorted), excluding
 base and recommended R packages.</p>
     </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The app's folder is read as a project of its own: renv is given it as the
+root, so the <code>.gitignore</code> and <code>.renvignore</code> files of an enclosing git
+repository or project, in the folders above the app, do not apply.
+Otherwise renv would miss the packages of any file they list, or of the
+whole app when they list its folder, though the exported app holds those
+files.</p>
+<p>As for any project, renv skips the files that the <code>.gitignore</code> and
+<code>.renvignore</code> files inside the app's folder list, and the folders whose
+names start with a dot. This holds for an app outside any repository too.</p>
+    </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

@@ -315,10 +315,44 @@ Install and build problems as <code><a href="../reference/sitrep_shinyelectron.h
 <li>
 <strong><code>EBUSY: resource busy or locked</code> (Windows).</strong> A running Electron app locks <code>electron.exe</code> and its DLLs. Close it, end <code>electron.exe</code> in Task Manager if it lingers, and build again.</li>
 </ul>
-<section class="level3"><h3 id="container-image-pull-failure">Container image pull failure<a class="anchor" aria-label="anchor" href="#container-image-pull-failure"></a>
+<section class="level3"><h3 id="an-r-package-is-not-on-the-repositories">An R package is not on the repositories<a class="anchor" aria-label="anchor" href="#an-r-package-is-not-on-the-repositories"></a>
+</h3>
+<pre><code>A package the app uses is not on dependencies.r.repos:
+✖ mypkg: installed here from GitHub (jdoe/mypkg)
+ℹ mypkg is installed here from jdoe/mypkg. If jdoe has an r-universe, add its
+  address (https://jdoe.r-universe.dev) to dependencies.r.repos. Otherwise list
+  its source under dependencies.r.local_packages.
+ℹ If the app runs without it, set dependencies.auto_detect to "false" and list
+  the packages it needs under dependencies.r.packages.</code></pre>
+<p><code><a href="../reference/export.html">export()</a></code> stops, and <code><a href="../reference/app_check.html">app_check()</a></code> fails, when a package the app uses is on neither <code>dependencies.r.repos</code> nor the Bioconductor release for the app’s R. Bioconductor packages are found without any setup, so this is usually a package from GitHub, an r-universe, or a folder on your computer. The message names each package and where your installed copy came from, and says what to do for that source. For a repository address, such as an r-universe, it gives the <code>_shinyelectron.yml</code> lines to paste. For GitHub, GitLab, or Bitbucket, it suggests the owner’s r-universe, or <code>dependencies.r.local_packages</code> in a <code>bundled</code> build. When your copy came from Bioconductor, the package has left Bioconductor or your copy is from another release: update it, or set <code>dependencies.r.version</code> to an R whose Bioconductor release has the package. <a href="configuration.html#r-packages-that-are-not-on-the-repositories">R packages that are not on the repositories</a> in the Configuration Guide has the details.</p>
+<p>A package that only another package needs gets the same advice in a warning, headed <code>A package the app needs through other packages is not on dependencies.r.repos</code>, which names the package that needs it. The export goes on, and the app may fail when it uses that package.</p>
+</section><section class="level3"><h3 id="the-bioconductor-release-does-not-go-with-the-apps-r">The Bioconductor release does not go with the app’s R<a class="anchor" aria-label="anchor" href="#the-bioconductor-release-does-not-go-with-the-apps-r"></a>
+</h3>
+<pre><code>dependencies.r.bioconductor is "3.22", the Bioconductor release for R 4.5,
+but the app uses R 4.6.
+ℹ Remove the setting to use the release for R 4.6, or set
+  dependencies.r.version to an R 4.5 version.</code></pre>
+<p>Each Bioconductor release goes with one R version. Without <code>dependencies.r.bioconductor</code>, the export picks the release for the app’s R itself, so these messages come from a pinned release, or from an R that Bioconductor has no finished release for. <code><a href="../reference/export.html">export()</a></code> stops on the errors, and <code><a href="../reference/app_check.html">app_check()</a></code> fails on them.</p>
+<ul>
+<li>
+<strong>A pinned release for another R</strong>, as above. Remove <code>dependencies.r.bioconductor</code>, or set <code>dependencies.r.version</code> to the R version the message names. A pin that is not a Bioconductor release at all stops with <code>which is not a Bioconductor release</code>.</li>
+<li>
+<strong>A pinned release in a <code>system</code> app</strong>: <code>under the "system" strategy each user's R decides the Bioconductor release</code>. The app picks the release for each user’s R when it first starts, so remove the setting, or build with a strategy that provides R, such as <code>bundled</code>.</li>
+<li>
+<strong><code>Bioconductor has no release for R 4.8.</code></strong> Bioconductor has nothing for the app’s R, not even its development version. This stops the export when <code>dependencies.r.repos</code> lists a Bioconductor address. Otherwise the error for a package that is not on the repositories says that Bioconductor was not searched for it. Set <code>dependencies.r.version</code> to an R version that Bioconductor supports.</li>
+<li>
+<strong>A warning that the release <code>is Bioconductor's development version, whose packages can change from day to day</code>.</strong> Bioconductor has only its development version for the app’s R, as in the weeks between a new version of R and Bioconductor’s matching release. The export goes on with it. To build against a finished release, set <code>dependencies.r.version</code> to an earlier R.</li>
+</ul></section><section class="level3"><h3 id="a-package-with-compiled-code-has-no-ready-made-build">A package with compiled code has no ready-made build<a class="anchor" aria-label="anchor" href="#a-package-with-compiled-code-has-no-ready-made-build"></a>
+</h3>
+<pre><code>Package which is only available in source form, and may need
+  compilation of C/C++/Fortran: ‘newpkg’
+  These will not be installed</code></pre>
+<p>On macOS and Windows, a <code>bundled</code> build and the install at an app’s first launch take ready-made builds of packages and do not compile any. A package with C, C++, or Fortran code that has only its source on the repositories, such as a Bioconductor package that is new in its release and not yet built for the platform, is left out with the message above. A <code>bundled</code> build then stops with <code>Failed to install bundled R packages: newpkg</code>. At first launch, the app shows Package installation failed, ending with <code>Packages that did not install: newpkg</code>. Wait until the repository has a ready-made build, then build again, or click Retry in the app. In a <code>bundled</code> or <code>auto-download</code> build you can also pin the earlier Bioconductor release for the same R, if it has the package, such as <code>dependencies.r.bioconductor: "3.23"</code> for R 4.6.</p>
+</section><section class="level3"><h3 id="container-image-pull-failure">Container image pull failure<a class="anchor" aria-label="anchor" href="#container-image-pull-failure"></a>
 </h3>
 <pre><code>Error: ... manifest unknown ... or image not found</code></pre>
-<p>Check <code>container.image</code> and <code>container.tag</code> in <code>_shinyelectron.yml</code>, then pull the image by hand to rule out the network or a login: <code>docker pull shinyelectron/r-shiny:latest</code>. For a private registry, run <code>docker login</code> first.</p>
+<p>An app with <code>container.image</code> set pulls that image. Check <code>container.image</code> and <code>container.tag</code> in <code>_shinyelectron.yml</code>, then pull that image and tag by hand to rule out the network or a login, for example <code>docker pull ghcr.io/myorg/myapp:v1.2.0</code>. For a private registry, run <code>docker login</code> first.</p>
+<p>An app with <code>image: null</code> does not pull an image of its own: it builds one from the Dockerfile inside it (see <a href="container-strategy.html">Container Strategy</a>), and pulls only the base image that Dockerfile starts from, such as <code>rocker/r-ver:4.6.2</code>. Pull that one by hand to check it.</p>
 </section><section class="level3"><h3 id="gnu-tar-versus-bsdtar-on-windows">GNU <code>tar</code> versus <code>bsdtar</code> on Windows<a class="anchor" aria-label="anchor" href="#gnu-tar-versus-bsdtar-on-windows"></a>
 </h3>
 <p>A runtime archive fails to extract with <code>Cannot connect to C: resolve failed</code>. Git for Windows puts GNU <code>tar</code> on the <code>PATH</code>, and GNU <code>tar</code> reads <code>C:\...</code> as a remote host, not a drive. shinyelectron already calls Windows’ own <code>tar</code> by its full path, so if you still see this, check what <code>where tar</code> lists first: it should be <code>C:\Windows\System32\tar.exe</code>, not <code>C:\Program Files\Git\usr\bin\tar.exe</code>.</p>
@@ -357,23 +391,23 @@ The macOS and Windows signing warnings shinyelectron prints, and the two failure
 </section><section class="level3"><h3 id="check-a-signed-build">Check a signed build<a class="anchor" aria-label="anchor" href="#check-a-signed-build"></a>
 </h3>
 <p>On a Mac, confirm the app is signed, notarized, and has its notarization ticket attached:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">codesign</span> <span class="at">-dvvv</span> <span class="st">"My App.app"</span>          <span class="co"># Authority=Developer ID Application: ...</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">spctl</span> <span class="at">-a</span> <span class="at">-vvv</span> <span class="st">"My App.app"</span>           <span class="co"># accepted, source=Notarized Developer ID</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">xcrun</span> stapler validate <span class="st">"My App.app"</span>  <span class="co"># The validate action worked!</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">codesign</span> <span class="at">-dvvv</span> <span class="st">"My App.app"</span>          <span class="co"># Authority=Developer ID Application: ...</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="ex">spctl</span> <span class="at">-a</span> <span class="at">-vvv</span> <span class="st">"My App.app"</span>           <span class="co"># accepted, source=Notarized Developer ID</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">xcrun</span> stapler validate <span class="st">"My App.app"</span>  <span class="co"># The validate action worked!</span></span></code></pre></div>
 <p>If <code>spctl</code> reports <code>rejected</code> with <code>source=Unnotarized Developer ID</code>, the app is signed but notarization did not run or did not finish.</p>
 </section><section class="level3"><h3 id="unsigned-builds-while-you-test">Unsigned builds while you test<a class="anchor" aria-label="anchor" href="#unsigned-builds-while-you-test"></a>
 </h3>
 <p>Downloaded copies of your unsigned build, such as CI artifacts or files sent by email or chat, get the same dialogs as your users. A build you made on the same computer opens without them. For a downloaded copy, follow <a href="troubleshooting-app-users.html#your-computer-blocked-the-app">Your computer blocked the app</a>; on a Mac you can also clear the quarantine mark:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">xattr</span> <span class="at">-dr</span> com.apple.quarantine <span class="st">"/Applications/My App.app"</span></span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="ex">xattr</span> <span class="at">-dr</span> com.apple.quarantine <span class="st">"/Applications/My App.app"</span></span></code></pre></div>
 <p>To distribute, sign: <a href="code-signing.html">Code Signing and Distribution</a> has the <code>_shinyelectron.yml</code> settings. Keep certificate passwords out of that file, in <code>CSC_KEY_PASSWORD</code>. Signed installers build SmartScreen reputation over time; whether an EV certificate skips that wait has changed over time, so check Microsoft’s current guidance before paying extra for one.</p>
 </section></section><section class="level2"><h2 id="debugging">Debugging<a class="anchor" aria-label="anchor" href="#debugging"></a>
 </h2>
 <p>A packaged app prints only warnings and errors. To watch it find a runtime, install packages, and start the server, launch it with <code>SHINYELECTRON_DEBUG=1</code>:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># macOS / Linux</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="va">SHINYELECTRON_DEBUG</span><span class="op">=</span>1 <span class="ex">/path/to/YourApp.app/Contents/MacOS/YourApp</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Windows (PowerShell)</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="ex">:SHINYELECTRON_DEBUG</span> = <span class="st">"1"</span><span class="kw">;</span> <span class="kw">&amp;</span> <span class="st">"C:\Path\To\YourApp.exe"</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># macOS / Linux</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="va">SHINYELECTRON_DEBUG</span><span class="op">=</span>1 <span class="ex">/path/to/YourApp.app/Contents/MacOS/YourApp</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Windows (PowerShell)</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="ex">:SHINYELECTRON_DEBUG</span> = <span class="st">"1"</span><span class="kw">;</span> <span class="kw">&amp;</span> <span class="st">"C:\Path\To\YourApp.exe"</span></span></code></pre></div>
 <p>Debug lines start with <code>[shinyelectron]</code> and show the runtime found, the command that started R or Python, port retries, and when the server was ready. Without the variable, each status the app shows is still written to the log files under Help &gt; View Logs, as <code>[lifecycle] &lt;phase&gt;: &lt;message&gt;</code>.</p>
 <section class="level3"><h3 id="inspect-does-nothing-on-the-packaged-app">
 <code>--inspect</code> does nothing on the packaged app<a class="anchor" aria-label="anchor" href="#inspect-does-nothing-on-the-packaged-app"></a>
@@ -394,7 +428,7 @@ The macOS and Windows signing warnings shinyelectron prints, and the two failure
 </h3>
 <p>When nothing else explains a problem, clear the cache: a stale or partial download of Node.js, a runtime, or npm assets often causes failures with no clear error.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Clear everything</span></span>
 <span><span class="fu"><a href="../reference/cache_clear.html">cache_clear</a></span><span class="op">(</span><span class="st">"all"</span><span class="op">)</span></span>
 <span></span>
@@ -404,7 +438,7 @@ The macOS and Windows signing warnings shinyelectron prints, and the two failure
 </div>
 <p>Reinstall Node.js after a clear:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/install_nodejs.html">install_nodejs</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>Run <code><a href="../reference/cache_dir.html">cache_dir()</a></code> to see the exact path on your machine. See the <a href="nodejs-management.html">Node.js Management</a> vignette for the full layout.</p>
@@ -412,7 +446,7 @@ The macOS and Windows signing warnings shinyelectron prints, and the two failure
 </h2>
 <p>Every <code>sitrep_*</code> function returns its results invisibly. Capture them to automate checks, for example in CI:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">results</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span>verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Surface system issues</span></span>
@@ -474,7 +508,7 @@ The macOS and Windows signing warnings shinyelectron prints, and the two failure
 </ol>
 <p>When you file an issue, include the output of:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/sitrep_shinyelectron.html">sitrep_shinyelectron</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 </section><section class="level2"><h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>

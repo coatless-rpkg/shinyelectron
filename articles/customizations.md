@@ -204,7 +204,7 @@ lifecycle:
 | `custom_splash_html` | string | Raw HTML that replaces the entire splash state; `null` uses the built-in splash | `null` |
 | `custom_error_html` | string | Raw HTML that replaces the entire error state; `null` uses the built-in error view | `null` |
 | `prompt_before_install` | boolean | Prompt the user before installing missing R or Python packages | `false` |
-| `prompt_runtime_version` | boolean | Show a runtime-version picker when multiple R or Python installations are detected | `false` |
+| `prompt_runtime_version` | boolean | Show a runtime-version picker when multiple R or Python installations are detected. An `auto-download` app with Bioconductor packages always uses the R it downloads, which matches the app’s Bioconductor release | `false` |
 
 `custom_splash_html` and `custom_error_html` replace the full inner
 content of the corresponding state `<div>`. Any HTML is accepted; inline

@@ -7,7 +7,13 @@ types.
 ## Usage
 
 ``` r
-resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
+resolve_app_dependencies(
+  appdir,
+  app_type,
+  runtime_strategy,
+  config,
+  platform = NULL
+)
 ```
 
 ## Arguments
@@ -29,7 +35,14 @@ resolve_app_dependencies(appdir, app_type, runtime_strategy, config)
 
   List. The effective configuration.
 
+- platform:
+
+  Character or `NULL`. The first target platform, whose newest portable
+  R the app uses when `dependencies.r.version` sets none. `NULL` for the
+  build machine.
+
 ## Value
 
-List with `packages`, `language`, and `repos`, or for Python
-`requirements` and `index_urls`; NULL for the shinylive strategy.
+List with `packages`, `language`, `repos` and `bioconductor` (the
+release the check chose, or `NULL`), or for Python `requirements` and
+`index_urls`; NULL for the shinylive strategy.

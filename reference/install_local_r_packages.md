@@ -72,11 +72,13 @@ library. `R_LIBS_SITE` is the one that matters: the portable R's
 `Rprofile.site` resets
 [`.libPaths()`](https://rdrr.io/r/base/libPaths.html) to its own library
 plus the site library, including in the child processes of `R CMD build`
-and `R CMD INSTALL`. These processes read no user environ file or user
-profile and ignore inherited `R_ENVIRON` and `R_PROFILE` settings, so
-startup files meant for the calling R (such as the ones callr passes
-down, or a project profile that activates renv) cannot point the library
-paths elsewhere; each R still reads its own site files.
+and `R CMD INSTALL`. These processes read no user environ file and
+ignore inherited `R_ENVIRON` and `R_PROFILE` settings, so startup files
+meant for the calling R (such as the ones callr passes down, or a
+project profile that activates renv) cannot point the library paths
+elsewhere; each R still reads its own site files. In place of the user's
+profile they read one that puts the bundled library first, so a load
+test uses the bundled copy of a package that also comes with R.
 
 On Windows hosts the install adds
 `--no-staged-install --no-clean-on-error`. There the bundled R's

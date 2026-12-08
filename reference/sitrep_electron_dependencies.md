@@ -37,6 +37,7 @@ sitrep_electron_dependencies()
 #> ✔ cli: v3.6.6
 #> ✔ fs: v2.1.0
 #> ✔ jsonlite: v2.0.0
+#> ✔ pkgcache: v2.2.5
 #> ✔ rappdirs: v0.3.4
 #> ✔ rlang: v1.3.0
 #> ✔ whisker: v0.4.1

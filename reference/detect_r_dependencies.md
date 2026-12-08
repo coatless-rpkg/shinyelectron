@@ -24,3 +24,17 @@ detect_r_dependencies(appdir)
 
 Character vector of unique package names (sorted), excluding base and
 recommended R packages.
+
+## Details
+
+The app's folder is read as a project of its own: renv is given it as
+the root, so the `.gitignore` and `.renvignore` files of an enclosing
+git repository or project, in the folders above the app, do not apply.
+Otherwise renv would miss the packages of any file they list, or of the
+whole app when they list its folder, though the exported app holds those
+files.
+
+As for any project, renv skips the files that the `.gitignore` and
+`.renvignore` files inside the app's folder list, and the folders whose
+names start with a dot. This holds for an app outside any repository
+too.

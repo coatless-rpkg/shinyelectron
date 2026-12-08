@@ -392,6 +392,10 @@ The launcher hands off to one backend at a time; picking a different app returns
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">packages</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">shiny</span><span class="kw">,</span><span class="at"> numpy</span><span class="kw">,</span><span class="at"> pandas</span><span class="kw">]</span></span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">index_urls</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="st">"https://pypi.org/simple"</span><span class="kw">]</span></span></code></pre></div>
 <p>Manifest-file and YAML packages merge. Set <code>dependencies.auto_detect: false</code> to skip reading the manifest and install only the YAML list.</p>
+</section><section class="level3"><h3 id="container-apps">Container apps<a class="anchor" aria-label="anchor" href="#container-apps"></a>
+</h3>
+<p>A suite is one desktop app, so its <code>container</code> apps share one image, named after the suite’s slug as described in <a href="container-strategy.html">Container Strategy</a>. The image installs the packages of every container app in the suite, from all of their repositories together.</p>
+<p>An image holds one language. When the suite’s container apps mix R and Python, the image is for the language of <code>build.type</code> if a container app uses it, and otherwise for the language of the first container app. The image runs apps of that language only, so the container apps of the other language cannot start from it. <code><a href="../reference/export.html">export()</a></code> warns and names them. Give those apps another strategy, or put them in a suite of their own. <code><a href="../reference/export.html">export()</a></code> also warns when Python container apps list one package with different requirements, such as <code>pandas==2.2.3</code> and <code>pandas==2.3.1</code>, since the image passes every one to pip.</p>
 </section></section><section class="level2"><h2 id="exporting-a-suite">Exporting a suite<a class="anchor" aria-label="anchor" href="#exporting-a-suite"></a>
 </h2>
 <p><code><a href="../reference/export.html">export()</a></code> reads the config, sees an <code>apps</code> array with two or more entries, and switches to suite mode. No extra flags.</p>
@@ -408,6 +412,12 @@ The launcher hands off to one backend at a time; picking a different app returns
 </div>
 <p>You do not pass <code>app_type</code> or <code>runtime_strategy</code>. The YAML owns those choices, through <code>build.type</code> and <code>build.runtime_strategy</code>.</p>
 <p>All five <a href="runtime-strategies.html">runtime strategies</a> (shinylive, system, bundled, auto-download, container) work with suites, exactly as they do with single apps. Per-app overrides let one suite mix them, subject to the one-native-strategy-per-language rule described above.</p>
+<p>To check a suite before you build it, run <code><a href="../reference/app_check.html">app_check()</a></code> on its root, as you would on a single app. It reports problems in the <code>apps</code> list first, such as a missing <code>path</code> or two native strategies for one language. It then checks each app in its own folder with its own type and runtime strategy, and lists the result for each app under its id. The check fails when any app fails.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/app_check.html">app_check</a></span><span class="op">(</span><span class="va">r_suite</span><span class="op">)</span></span>
+<span><span class="va">result</span><span class="op">$</span><span class="va">apps</span><span class="op">$</span><span class="va">dashboard</span><span class="op">$</span><span class="va">pass</span></span></code></pre></div>
+</div>
 </section><section class="level2"><h2 id="launcher-and-app-switching">Launcher and app switching<a class="anchor" aria-label="anchor" href="#launcher-and-app-switching"></a>
 </h2>
 <p>The Electron window opens to a launcher page. Each app gets a card with its name, description, type badge, and icon (your image, or a generated initial).</p>
@@ -433,7 +443,7 @@ The launcher hands off to one backend at a time; picking a different app returns
 <li>Run <code><a href="../reference/export.html">export()</a></code> on the suite directory.</li>
 </ol>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Minimal example: create suite structure, then export</span></span>
 <span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span>appdir <span class="op">=</span> <span class="st">"my-suite"</span>, destdir <span class="op">=</span> <span class="st">"my-suite-output"</span><span class="op">)</span></span></code></pre></div>
 </div>

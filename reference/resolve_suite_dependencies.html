@@ -86,7 +86,13 @@ Python app is one.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">resolve_suite_dependencies</span><span class="op">(</span><span class="va">appdir</span>, <span class="va">app_type</span>, <span class="va">config</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">resolve_suite_dependencies</span><span class="op">(</span></span>
+<span>  <span class="va">appdir</span>,</span>
+<span>  <span class="va">app_type</span>,</span>
+<span>  <span class="va">config</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  platform <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -107,6 +113,11 @@ Python app is one.</p>
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Logical. Whether to report the suite-level packages.</p></dd>
+
+
+<dt id="arg-platform">platform<a class="anchor" aria-label="anchor" href="#arg-platform"></a></dt>
+<dd><p>Character or <code>NULL</code>. The first target platform, as for
+<code><a href="resolve_app_dependencies.html">resolve_app_dependencies()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

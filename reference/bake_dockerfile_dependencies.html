@@ -80,13 +80,32 @@ compile/install packages on the user's machine.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">bake_dockerfile_dependencies</span><span class="op">(</span><span class="va">output_dir</span>, <span class="va">dockerfile_dest</span>, config <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">bake_dockerfile_dependencies</span><span class="op">(</span></span>
+<span>  <span class="va">output_dir</span>,</span>
+<span>  <span class="va">dockerfile_dest</span>,</span>
+<span>  config <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  manifests <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
+    <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
+
+
+<dl><dt id="arg-manifests">manifests<a class="anchor" aria-label="anchor" href="#arg-manifests"></a></dt>
+<dd><p>List of parsed dependency files, or <code>NULL</code> to read
+<code>src/app/dependencies.json</code>.</p></dd>
+
+</dl></div>
+    <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>For R apps the base image is <code>rocker/r-ver</code>, which pre-wires P3M
-binaries; packages are therefore installed via <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code>.</p>
+binaries; packages are therefore installed via <code><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages()</a></code>.
+Bioconductor packages install from Package Manager's Linux builds of
+their release (see <code><a href="bioc_p3m_repo_url.html">bioc_p3m_repo_url()</a></code>).</p>
+<p>A suite passes the dependency files of its container apps as <code>manifests</code>.
+The image installs the packages, repositories and index addresses of all of
+them, once each.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

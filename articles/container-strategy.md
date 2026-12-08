@@ -117,15 +117,21 @@ The eight underlying steps:
     `~/.colima/docker.sock`) or Windows named pipes.
 3.  It **reads the engine** from the configuration written into the app
     (set via `engine:` in `_shinyelectron.yml`; default is `docker`).
-4.  If the image is missing, it is **built from an embedded Dockerfile**
-    or **pulled from a registry**.
-5.  `docker run -d` starts the container. The host port is mapped
+4.  It **makes the image available**. An app with `container.image` set
+    **pulls it from a registry**, at each launch while `pull_on_start`
+    is true. Otherwise the app **builds its own image** from the
+    Dockerfile inside it, the first time it opens and again after an
+    update that changes that Dockerfile or the entrypoint beside it.
+5.  `docker run -d --rm` starts the container. The host port is mapped
     through; the app directory is bind-mounted to `/app` so the
     container reads your files live.
 6.  The backend **polls** the Shiny server until it answers, for up to
-    `lifecycle.startup_timeout` milliseconds (3 minutes by default).
+    `lifecycle.startup_timeout` milliseconds (3 minutes by default). A
+    container that stops before then, as when the app fails to load, is
+    reported at once, with the last lines of its log.
 7.  Electron loads `http://localhost:<port>`.
-8.  On quit, the container is stopped and removed.
+8.  On quit, the container is stopped, and the engine removes it, since
+    it runs with `--rm`.
 
 ## Configuration
 
@@ -144,7 +150,7 @@ build:
 container:
   engine: "docker"         # "docker" or "podman"
   image: null              # null = use embedded Dockerfile
-  tag: "latest"
+  tag: null                # null = the R or Python version
   pull_on_start: true
   volumes: {}              # extra host:container volume mounts
   env: {}                  # extra environment variables
@@ -153,9 +159,36 @@ server:
   port: 3838
 ```
 
-`image: null` (the default) embeds a Dockerfile in the package and
-builds locally on first launch. Set `image` to a registry reference like
-`ghcr.io/myorg/myapp` to pull instead.
+`image: null` (the default) puts the built-in Dockerfile in the app. At
+first launch the app builds an image of its own from it on the user’s
+computer, named after the app’s slug and tagged with `container.tag`,
+which defaults to the R or Python version:
+`shinyelectron/my-containerized-app:4.6.2`, for example. Two apps share
+an image only when they have the same slug, so give each app a slug of
+its own. The image records which files it was built from, the Dockerfile
+and the entrypoint beside it, and the Dockerfile lists the app’s
+packages, so when an update of the app changes them, the next launch
+builds the image again under the same name. If that build fails, for
+example offline, the app starts from the image it built before and
+writes the error to its log. If the app then fails to start, the error
+screen shows the build error as well. Set `image` to a registry
+reference like `ghcr.io/myorg/myapp` to pull instead.
+
+Images left behind take space on the user’s computer, 1 to 2 GB each.
+Apps built with shinyelectron 0.3.0 or earlier shared one image per R or
+Python version, such as `shinyelectron/r-shiny:4.6.2`, which apps built
+now do not use. Each rebuild also leaves the previous image behind,
+without a name. To list the images that shinyelectron apps have built
+and remove the ones no app needs:
+
+``` bash
+docker image ls 'shinyelectron/*'
+docker image rm shinyelectron/r-shiny:4.6.2
+docker image prune
+```
+
+`docker image prune` removes the images that have no name. With Podman,
+run the same commands with `podman` in place of `docker`.
 
 ## Where the image comes from
 
@@ -261,9 +294,13 @@ The image’s `ENTRYPOINT` is the bundled `entrypoint.sh`. It honors
 launches the app via `Rscript`. R package dependencies are installed in
 the image at build time via
 [`install.packages()`](https://rdrr.io/r/utils/install.packages.html)
-using the P3M binary repository. System libraries (detected
-automatically via the Posit Package Manager system-requirements service)
-are also installed as apt packages at build time.
+using the P3M binary repository. Bioconductor packages come from Posit
+Package Manager too, which has ready-made Linux builds of Bioconductor’s
+software packages, from the release that goes with the image’s R. System
+libraries (detected automatically via the Posit Package Manager
+system-requirements service, for Bioconductor packages as well, and for
+the Ubuntu release that the image’s R is built on) are also installed as
+apt packages at build time.
 
 ``` bash
 #!/bin/bash
@@ -358,7 +395,7 @@ echo "Starting Shiny app on $HOST:$PORT..."
 exec python3 -m shiny run --port "$PORT" --host "$HOST" --app-dir /app --no-dev-mode app:app
 ```
 
-### System dependency baking
+### System dependencies in the image
 
 When `runtime_strategy` is `"container"`, shinyelectron installs both
 R/Python packages and their system dependencies into the image at build
@@ -507,7 +544,8 @@ reach for `bundled` or `auto-download`. Those ask nothing of the host.
 
 **First launch is slow.** Pulling or building a fresh image takes a
 minute or two. Every launch after that is seconds, since the image is
-cached.
+cached. An update that changes the app’s packages builds the image again
+at its next launch.
 
 **Docker inside another VM is touchy.** Docker Desktop running under
 Parallels or VMware on macOS sometimes refuses to cooperate, and rarely

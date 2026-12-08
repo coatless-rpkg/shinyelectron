@@ -259,6 +259,27 @@ Manifest-file and YAML packages merge. Set
 `dependencies.auto_detect: false` to skip reading the manifest and
 install only the YAML list.
 
+### Container apps
+
+A suite is one desktop app, so its `container` apps share one image,
+named after the suite’s slug as described in [Container
+Strategy](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/container-strategy.md).
+The image installs the packages of every container app in the suite,
+from all of their repositories together.
+
+An image holds one language. When the suite’s container apps mix R and
+Python, the image is for the language of `build.type` if a container app
+uses it, and otherwise for the language of the first container app. The
+image runs apps of that language only, so the container apps of the
+other language cannot start from it.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+warns and names them. Give those apps another strategy, or put them in a
+suite of their own.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+also warns when Python container apps list one package with different
+requirements, such as `pandas==2.2.3` and `pandas==2.3.1`, since the
+image passes every one to pip.
+
 ## Exporting a suite
 
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
@@ -286,6 +307,20 @@ strategies](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/runtim
 exactly as they do with single apps. Per-app overrides let one suite mix
 them, subject to the one-native-strategy-per-language rule described
 above.
+
+To check a suite before you build it, run
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+on its root, as you would on a single app. It reports problems in the
+`apps` list first, such as a missing `path` or two native strategies for
+one language. It then checks each app in its own folder with its own
+type and runtime strategy, and lists the result for each app under its
+id. The check fails when any app fails.
+
+``` r
+
+result <- app_check(r_suite)
+result$apps$dashboard$pass
+```
 
 ## Launcher and app switching
 

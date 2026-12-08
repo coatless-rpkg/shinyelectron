@@ -66,8 +66,34 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="shinyelectron-development-version">shinyelectron (development version)<a class="anchor" aria-label="anchor" href="#shinyelectron-development-version"></a></h2>
-<ul><li>The troubleshooting guide is now two articles: Troubleshooting for App Users, which explains each error screen an installed app can show, and Troubleshooting for Developers (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/73" class="external-link">#73</a>).</li>
+<div class="section level3">
+<h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
+<ul><li><p>Bioconductor packages now work with no setup. <code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/app_check.html">app_check()</a></code> find a package that is not on <code>dependencies.r.repos</code> on the Bioconductor release for the app’s R, and every runtime strategy installs it from there. <code>system</code> apps choose the release for each user’s R at first launch (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>New <code>dependencies.r.bioconductor</code> pins a Bioconductor release, such as <code>"3.24"</code>, or turns the lookup off with <code>false</code> (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code><a href="../reference/app_check.html">app_check()</a></code> now checks a multi-app suite from its root, with a result for each app (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code>container</code> apps without <code>container.image</code> now get an image of their own, named after the app, and rebuild it when an update changes the app’s packages (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
 </ul></div>
+<div class="section level3">
+<h3 id="minor-improvements-and-fixes-development-version">Minor improvements and fixes<a class="anchor" aria-label="anchor" href="#minor-improvements-and-fixes-development-version"></a></h3>
+<ul><li><p>Bioconductor addresses in <code>dependencies.r.repos</code> now follow the release for the app’s R (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/app_check.html">app_check()</a></code> now also check the packages that the app’s packages need (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>The error for a package that cannot be found now shows the <code>_shinyelectron.yml</code> lines that add its source, such as its r-universe (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code><a href="../reference/export.html">export()</a></code> and <code><a href="../reference/app_check.html">app_check()</a></code> now find the packages of an app in a folder that an enclosing git repository ignores (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code><a href="../reference/app_check.html">app_check()</a></code> now fails on every dependency error that stops <code><a href="../reference/export.html">export()</a></code> (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>First-launch installs in <code>auto-download</code> and <code>system</code> apps are faster: they skip suggested packages, download the repository indexes once, and install each package once (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>First-launch installs now build a package from source when it has no ready-made build, so they also work with Homebrew’s R on macOS (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>First-launch installs now update an installed package that another package needs in a newer version (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>First-launch installs now stop with R’s own error when a package does not install or load, instead of the app failing when it opens (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code>auto-download</code> apps now retry a runtime download that stalls or loses its connection, up to three tries in all (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code>bundled</code> builds now stop when any package the app needs fails to install (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>A <code>container</code> app whose container stops before the app is ready now fails at once, with the container’s last log lines (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>A <code>container</code> app whose image cannot be built or pulled now shows the error screen instead of staying on the progress screen (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>Quitting a <code>container</code> app now removes its container (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p><code>container</code> images now install Bioconductor packages from Posit Package Manager’s ready-made Linux builds (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>A suite’s <code>container</code> image now holds the packages of all its container apps (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/74" class="external-link">#74</a>).</p></li>
+<li><p>The troubleshooting guide is now two articles, one for app users and one for developers (<a href="https://github.com/coatless-rpkg/shinyelectron/issues/73" class="external-link">#73</a>).</p></li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0" id="shinyelectron-030">shinyelectron 0.3.0<a class="anchor" aria-label="anchor" href="#shinyelectron-030"></a></h2><p class="text-muted">CRAN release: 2026-12-03</p>
 <div class="section level3">

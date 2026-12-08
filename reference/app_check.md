@@ -22,16 +22,22 @@ app_check(
 
 - appdir:
 
-  Character string. Path to the app directory. Default ".".
+  Character string. Path to the app directory, or to the root of a
+  multi-app suite. Default ".".
 
 - app_type:
 
   Character string or NULL. App type override. If NULL, reads from
-  config or autodetects from files in `appdir`.
+  config or autodetects from files in `appdir`. Not used for a suite,
+  whose apps take their type from their `apps` entries and `build.type`,
+  as in
+  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md).
 
 - runtime_strategy:
 
-  Character string or NULL. Runtime strategy override.
+  Character string or NULL. Runtime strategy override. For a suite, the
+  strategy of each app that sets none of its own, as in
+  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md).
 
 - platform:
 
@@ -70,6 +76,14 @@ Invisible list with:
 
   Character vector of informational notes.
 
+- apps:
+
+  For a suite only. A list named by app id, with one entry for each app
+  whose `apps` entry gives a `path`. Each entry holds the app's `type`
+  and `runtime_strategy`, and its own `pass`, `errors`, `warnings` and
+  `info`. The top-level `errors`, `warnings` and `info` also hold these,
+  each starting with "App" and the app's id.
+
 ## Details
 
 Files named in `_shinyelectron.yml`, such as `icon` or `splash.image`,
@@ -83,11 +97,30 @@ image, since that platform's build shows the default Electron icon, and
 an `icons` entry that the build leaves out, since it gives one icon to
 every target platform.
 
-An R package the app uses that is not on `dependencies.r.repos`, or a
-Python requirement that points at a URL, a git repository, or a path, is
-an error too, since
+A dependency problem that
 [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
-stops on it. Other dependency problems are warnings.
+stops on is an error too: an R package the app uses that is on neither
+`dependencies.r.repos` nor the Bioconductor release, a Bioconductor
+release that does not suit the app's R, or a Python requirement that
+points at a URL, a git repository, or a path. So are
+`dependencies.r.local_packages` entries that cannot be read, and any
+such entries when no R app uses the `bundled` strategy. Other dependency
+problems are warnings.
+
+## Suites
+
+When `appdir` holds a `_shinyelectron.yml` with an `apps` list, it is
+the root of a multi-app suite, as for
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md).
+The check then reports on the suite's configuration first: each entry
+needs an `id`, a `name` and a `path`, the ids must differ, the list
+needs at least two apps, and the native apps of one language must share
+a runtime strategy. The settings that apply to the whole suite, such as
+its build targets, icon, signing and slug, are checked once, as for a
+single app. Each app is then checked in its own folder with its own type
+and runtime strategy: its structure, the runtime it needs, and its
+dependencies. The report lists each app's result under its id, and the
+check fails when any app fails.
 
 ## Examples
 

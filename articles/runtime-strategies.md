@@ -38,8 +38,9 @@ runtime. Auto-download includes Electron plus a small downloader,
 fetches and caches the runtime on first launch, and then starts the
 cached runtime. System includes Electron only, finds Rscript or python3
 on PATH at first launch, and starts the system runtime. Container
-includes Electron plus container config, pulls the image and starts a
-container on first launch, and then talks to the containerized app over
+includes Electron plus container config, pulls the configured image or
+builds the app's own and starts a container on first launch, and then
+talks to the containerized app over
 localhost.](../reference/figures/strategy-comparison.svg)![Five-row
 matrix comparing the shinylive, bundled, auto-download, system, and
 container runtime strategies across three columns: what the exported
@@ -51,8 +52,9 @@ runtime. Auto-download includes Electron plus a small downloader,
 fetches and caches the runtime on first launch, and then starts the
 cached runtime. System includes Electron only, finds Rscript or python3
 on PATH at first launch, and starts the system runtime. Container
-includes Electron plus container config, pulls the image and starts a
-container on first launch, and then talks to the containerized app over
+includes Electron plus container config, pulls the configured image or
+builds the app's own and starts a container on first launch, and then
+talks to the containerized app over
 localhost.](../reference/figures/strategy-comparison-dark.svg)
 
 The five runtime strategies side by side: what each one includes in the
@@ -91,7 +93,7 @@ needs on their machine.
 |  | Shinylive | System | Bundled | Auto-download | Container |
 |----|----|----|----|----|----|
 | **App size** | 50 to 100 MB | ~5 MB | 150 to 300 MB | ~5 MB | ~5 MB |
-| **First launch** | Fast | Fast | Fast | Slow (downloads runtime) | Medium (pulls image) |
+| **First launch** | Fast | Fast | Fast | Slow (downloads runtime) | Medium (pulls or builds image) |
 | **Offline support** | Full | Full | Full | First launch needs internet | First launch needs internet |
 | **User requirements** | None | R or Python installed | None | Internet on first run | Docker or Podman |
 | **Dependency isolation** | WebR/Pyodide sandbox | None | Full | Full | Full |
@@ -419,30 +421,32 @@ local port.
 ![Three-column diagram for the container strategy. Includes column shows
 the Electron shell with the app source and container configuration
 (engine, image, tag from \_shinyelectron.yml plus container.js), with
-the container image pulled later rather than included. First launch
-column shows three numbered steps: detect Docker or Podman, pull image
-if pull_on_start is true, and start container with a mapped port, plus a
-note that Docker or Podman is required. Running column shows the
-Electron window connecting over localhost on a mapped host port into a
-Docker or Podman container holding R or Python with system dependencies,
-which is stopped on window
+the container image pulled or built later rather than included. First
+launch column shows three numbered steps: detect Docker or Podman, pull
+the configured image if pull_on_start is true or build the app's own
+image, and start container with a mapped port, plus a note that Docker
+or Podman is required. Running column shows the Electron window
+connecting over localhost on a mapped host port into a Docker or Podman
+container holding R or Python with system dependencies, which is stopped
+on window
 close.](../reference/figures/strategy-container.svg)![Three-column
 diagram for the container strategy. Includes column shows the Electron
 shell with the app source and container configuration (engine, image,
 tag from \_shinyelectron.yml plus container.js), with the container
-image pulled later rather than included. First launch column shows three
-numbered steps: detect Docker or Podman, pull image if pull_on_start is
-true, and start container with a mapped port, plus a note that Docker or
-Podman is required. Running column shows the Electron window connecting
-over localhost on a mapped host port into a Docker or Podman container
+image pulled or built later rather than included. First launch column
+shows three numbered steps: detect Docker or Podman, pull the configured
+image if pull_on_start is true or build the app's own image, and start
+container with a mapped port, plus a note that Docker or Podman is
+required. Running column shows the Electron window connecting over
+localhost on a mapped host port into a Docker or Podman container
 holding R or Python with system dependencies, which is stopped on window
 close.](../reference/figures/strategy-container-dark.svg)
 
 Container includes the Electron shell with the app source and container
-config; on first launch it detects Docker or Podman, pulls the image if
-configured, and starts a container. At steady state, Electron talks to
-the containerized Shiny app over a mapped localhost port and stops the
-container when the window closes.
+config; on first launch it detects Docker or Podman, pulls the
+configured image or builds the app’s own, and starts a container. At
+steady state, Electron talks to the containerized Shiny app over a
+mapped localhost port and stops the container when the window closes.
 
 ``` r
 
@@ -472,8 +476,10 @@ container:
 1.  [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
     packages the app and includes the `container.js` backend.
 2.  At launch, Electron detects Docker or Podman.
-3.  It pulls the image if `pull_on_start` is true, then starts a
-    container with the app directory mounted.
+3.  It pulls the configured image if `pull_on_start` is true, or, for an
+    app without `container.image`, builds the app’s own image from the
+    Dockerfile inside it. Then it starts a container with the app
+    directory mounted.
 4.  The Shiny server runs inside the container. Electron connects to the
     exposed port.
 5.  When the Electron window closes, the container is stopped and
@@ -487,9 +493,9 @@ libraries, database drivers, geospatial tools) that are awkward or
 impossible to bundle portably. Reproducibility is exact across machines.
 
 In return, the end user must have Docker or Podman installed and
-running, first launch can be slow while the image pulls, and images tend
-to be large. Docker Desktop also requires a commercial license at larger
-organizations.
+running, first launch can be slow while the image is pulled or built,
+and images tend to be large. Docker Desktop also requires a commercial
+license at larger organizations.
 
 Reach for containers when the dependencies demand it, or when your team
 already distributes software this way.

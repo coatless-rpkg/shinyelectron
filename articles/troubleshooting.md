@@ -258,14 +258,113 @@ below add what it leaves out.
   locks `electron.exe` and its DLLs. Close it, end `electron.exe` in
   Task Manager if it lingers, and build again.
 
+### An R package is not on the repositories
+
+    A package the app uses is not on dependencies.r.repos:
+    ✖ mypkg: installed here from GitHub (jdoe/mypkg)
+    ℹ mypkg is installed here from jdoe/mypkg. If jdoe has an r-universe, add its
+      address (https://jdoe.r-universe.dev) to dependencies.r.repos. Otherwise list
+      its source under dependencies.r.local_packages.
+    ℹ If the app runs without it, set dependencies.auto_detect to "false" and list
+      the packages it needs under dependencies.r.packages.
+
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+stops, and
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+fails, when a package the app uses is on neither `dependencies.r.repos`
+nor the Bioconductor release for the app’s R. Bioconductor packages are
+found without any setup, so this is usually a package from GitHub, an
+r-universe, or a folder on your computer. The message names each package
+and where your installed copy came from, and says what to do for that
+source. For a repository address, such as an r-universe, it gives the
+`_shinyelectron.yml` lines to paste. For GitHub, GitLab, or Bitbucket,
+it suggests the owner’s r-universe, or `dependencies.r.local_packages`
+in a `bundled` build. When your copy came from Bioconductor, the package
+has left Bioconductor or your copy is from another release: update it,
+or set `dependencies.r.version` to an R whose Bioconductor release has
+the package. [R packages that are not on the
+repositories](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/configuration.html#r-packages-that-are-not-on-the-repositories)
+in the Configuration Guide has the details.
+
+A package that only another package needs gets the same advice in a
+warning, headed
+`A package the app needs through other packages is not on dependencies.r.repos`,
+which names the package that needs it. The export goes on, and the app
+may fail when it uses that package.
+
+### The Bioconductor release does not go with the app’s R
+
+    dependencies.r.bioconductor is "3.22", the Bioconductor release for R 4.5,
+    but the app uses R 4.6.
+    ℹ Remove the setting to use the release for R 4.6, or set
+      dependencies.r.version to an R 4.5 version.
+
+Each Bioconductor release goes with one R version. Without
+`dependencies.r.bioconductor`, the export picks the release for the
+app’s R itself, so these messages come from a pinned release, or from an
+R that Bioconductor has no finished release for.
+[`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+stops on the errors, and
+[`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+fails on them.
+
+- **A pinned release for another R**, as above. Remove
+  `dependencies.r.bioconductor`, or set `dependencies.r.version` to the
+  R version the message names. A pin that is not a Bioconductor release
+  at all stops with `which is not a Bioconductor release`.
+- **A pinned release in a `system` app**:
+  `under the "system" strategy each user's R decides the Bioconductor release`.
+  The app picks the release for each user’s R when it first starts, so
+  remove the setting, or build with a strategy that provides R, such as
+  `bundled`.
+- **`Bioconductor has no release for R 4.8.`** Bioconductor has nothing
+  for the app’s R, not even its development version. This stops the
+  export when `dependencies.r.repos` lists a Bioconductor address.
+  Otherwise the error for a package that is not on the repositories says
+  that Bioconductor was not searched for it. Set
+  `dependencies.r.version` to an R version that Bioconductor supports.
+- **A warning that the release
+  `is Bioconductor's development version, whose packages can change from day to day`.**
+  Bioconductor has only its development version for the app’s R, as in
+  the weeks between a new version of R and Bioconductor’s matching
+  release. The export goes on with it. To build against a finished
+  release, set `dependencies.r.version` to an earlier R.
+
+### A package with compiled code has no ready-made build
+
+    Package which is only available in source form, and may need
+      compilation of C/C++/Fortran: ‘newpkg’
+      These will not be installed
+
+On macOS and Windows, a `bundled` build and the install at an app’s
+first launch take ready-made builds of packages and do not compile any.
+A package with C, C++, or Fortran code that has only its source on the
+repositories, such as a Bioconductor package that is new in its release
+and not yet built for the platform, is left out with the message above.
+A `bundled` build then stops with
+`Failed to install bundled R packages: newpkg`. At first launch, the app
+shows Package installation failed, ending with
+`Packages that did not install: newpkg`. Wait until the repository has a
+ready-made build, then build again, or click Retry in the app. In a
+`bundled` or `auto-download` build you can also pin the earlier
+Bioconductor release for the same R, if it has the package, such as
+`dependencies.r.bioconductor: "3.23"` for R 4.6.
+
 ### Container image pull failure
 
     Error: ... manifest unknown ... or image not found
 
-Check `container.image` and `container.tag` in `_shinyelectron.yml`,
-then pull the image by hand to rule out the network or a login:
-`docker pull shinyelectron/r-shiny:latest`. For a private registry, run
-`docker login` first.
+An app with `container.image` set pulls that image. Check
+`container.image` and `container.tag` in `_shinyelectron.yml`, then pull
+that image and tag by hand to rule out the network or a login, for
+example `docker pull ghcr.io/myorg/myapp:v1.2.0`. For a private
+registry, run `docker login` first.
+
+An app with `image: null` does not pull an image of its own: it builds
+one from the Dockerfile inside it (see [Container
+Strategy](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/container-strategy.md)),
+and pulls only the base image that Dockerfile starts from, such as
+`rocker/r-ver:4.6.2`. Pull that one by hand to check it.
 
 ### GNU `tar` versus `bsdtar` on Windows
 

@@ -13,7 +13,8 @@ generate_dependency_manifest(
   repos = NULL,
   index_urls = NULL,
   local_packages = character(0),
-  requirements = NULL
+  requirements = NULL,
+  bioconductor = NULL
 )
 ```
 
@@ -48,6 +49,15 @@ generate_dependency_manifest(
   Character vector. For Python, the requirement specs to install, with
   their versions and environment markers. `NULL` installs `packages` by
   name.
+
+- bioconductor:
+
+  `NULL` or the `bioconductor` list that
+  [`resolve_app_dependencies()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/resolve_app_dependencies.md)
+  returns. When its `per_user` is `TRUE`, the file lists the
+  Bioconductor releases and their R versions, so each user's R can pick
+  its release. Its `release` tells the system-requirements lookup which
+  packages are on Bioconductor.
 
 ## Value
 

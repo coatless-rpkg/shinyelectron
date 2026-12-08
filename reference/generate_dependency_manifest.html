@@ -83,7 +83,8 @@ auto-download and container strategies to install packages at runtime.</p>
 <span>  repos <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  index_urls <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  local_packages <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>,</span>
-<span>  requirements <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  requirements <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  bioconductor <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -118,6 +119,14 @@ packages and rejects the whole query when one name is unknown.</p></dd>
 <dd><p>Character vector. For Python, the requirement specs to
 install, with their versions and environment markers. <code>NULL</code> installs
 <code>packages</code> by name.</p></dd>
+
+
+<dt id="arg-bioconductor">bioconductor<a class="anchor" aria-label="anchor" href="#arg-bioconductor"></a></dt>
+<dd><p><code>NULL</code> or the <code>bioconductor</code> list that
+<code><a href="resolve_app_dependencies.html">resolve_app_dependencies()</a></code> returns. When its <code>per_user</code> is <code>TRUE</code>, the
+file lists the Bioconductor releases and their R versions, so each user's
+R can pick its release. Its <code>release</code> tells the system-requirements
+lookup which packages are on Bioconductor.</p></dd>
 
 </dl></div>
     <div class="section level2">
