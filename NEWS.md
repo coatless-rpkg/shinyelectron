@@ -3,13 +3,13 @@
 ## New features
 
 * The launcher and the startup, progress and error screens now take their
-  colours and font from `_brand.yml` (#75).
+  colours and font from `_brand.yml` (#76).
 
 * A Bootswatch theme named under `defaults: shiny: theme: preset` in
-  `_brand.yml` fills in the colours and font the brand leaves out (#75).
+  `_brand.yml` fills in the colours and font the brand leaves out (#76).
 
 * In a suite, each app's own `_brand.yml` sets its launcher card and startup
-  screens (#75).
+  screens (#76).
 
 * Bioconductor packages now work with no setup. `export()` and `app_check()`
   find a package that is not on `dependencies.r.repos` on the Bioconductor
@@ -30,7 +30,7 @@
 
 * `splash.background`, `splash.text_color` and `preloader.background` must now
   be CSS colours. Any other value is left out with a warning, since it could
-  break the startup page (#75).
+  break the startup page (#76).
 
 * Bioconductor addresses in `dependencies.r.repos` now follow the release for
   the app's R (#74).
