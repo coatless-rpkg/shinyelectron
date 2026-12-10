@@ -104,6 +104,11 @@
     apps.forEach(function(app) {
       var card = document.createElement('div');
       card.className = 'app-card';
+      // Each card's accent is its app's primary colour.
+      if (app.theme) {
+        card.style.setProperty('--se-primary', app.theme.primary);
+        card.style.setProperty('--se-on-primary', app.theme.on_primary);
+      }
       card.onclick = function() {
         if (launching) return;
         launching = true;

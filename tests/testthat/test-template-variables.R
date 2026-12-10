@@ -308,7 +308,7 @@ test_that("templates put config strings into JavaScript only through escaped var
     expect_equal(setdiff(vars[!triple], safe_double), character(0), info = file)
   }
   # The scan reaches main.js and the script blocks of both HTML pages.
-  expect_true(all(c("app_name_js", "apps_json") %in% triple_seen))
+  expect_true(all(c("app_name_js", "app_themes_json", "apps_json") %in% triple_seen))
 })
 
 test_that("*_js values sit inside single-quoted strings in template scripts", {

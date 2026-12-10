@@ -187,7 +187,10 @@ generate_template_variables <- function(app_name, app_slug, app_type,
 
     # Multi-app
     is_multi_app = is_multi_app,
-    apps_json = if (is_multi_app) json_for_script(apps_manifest) else "[]"
+    apps_json = if (is_multi_app) json_for_script(apps_manifest) else "[]",
+    # Each suite app's startup colours by app id, which the startup page picks
+    # from by the ?app= in its address.
+    app_themes_json = if (is_multi_app) json_for_script(app_themes(apps_manifest)) else "{}"
   )
 }
 
@@ -257,4 +260,11 @@ json_for_script <- function(x) {
 #' @keywords internal
 is_nonempty_string <- function(x) {
   is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+}
+
+# The theme of each app in a suite's manifest, by app id. An app without one
+# is left out, and the startup page keeps the suite's colours for it.
+app_themes <- function(apps_manifest) {
+  themed <- Filter(function(a) !is.null(a$theme), apps_manifest)
+  stats::setNames(lapply(themed, `[[`, "theme"), vapply(themed, `[[`, character(1), "id"))
 }

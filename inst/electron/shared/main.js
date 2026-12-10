@@ -140,9 +140,15 @@ function loadApp(url) {
 }
 
 // Show one of the shell's own pages (lifecycle.html or launcher.html) in the
-// main window.
+// main window. In a suite, the startup page is told which app it is starting,
+// so that it shows that app's colours. A query, unlike a #fragment, reloads
+// the page when the same app is retried.
 function loadShellPage(page) {
-  return mainWindow.loadURL(shellPageUrl(page));
+  let url = shellPageUrl(page);
+  if (page === 'lifecycle.html' && lastSelectedAppId) {
+    url += '?app=' + encodeURIComponent(lastSelectedAppId);
+  }
+  return mainWindow.loadURL(url);
 }
 
 // Leave a suite's app for its launcher. The shared shinylive server keeps

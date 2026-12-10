@@ -1341,3 +1341,103 @@ test_that("the conflicting-requirements warning names the right apps when one ha
   expect_match(conditionMessage(cnd), "gamma (pandas==2.0.0)", fixed = TRUE)
   expect_no_match(conditionMessage(cnd), "alpha", fixed = TRUE)
 })
+
+# A suite of two apps, a and b. App a has a _brand.yml of its own; the suite's
+# root has a dark one unless `root_brand` is FALSE.
+local_branded_suite <- function(root_brand = TRUE, env = parent.frame()) {
+  appdir <- withr::local_tempdir(.local_envir = env)
+  for (id in c("a", "b")) {
+    dir.create(file.path(appdir, "apps", id), recursive = TRUE)
+    writeLines("library(shiny)\nshinyApp(ui=fluidPage(), server=function(i,o){})",
+               file.path(appdir, "apps", id, "app.R"))
+  }
+  if (root_brand) {
+    yaml::write_yaml(
+      list(color = list(background = "#222222", foreground = "#ffffff", primary = "#375a7f")),
+      file.path(appdir, "_brand.yml")
+    )
+  }
+  yaml::write_yaml(list(color = list(primary = "#ff6600")),
+                   file.path(appdir, "apps", "a", "_brand.yml"))
+  appdir
+}
+
+branded_suite_config <- function() {
+  list(
+    app = list(name = "Suite", version = "1.0.0"),
+    build = list(type = "r-shiny", runtime_strategy = "system"),
+    apps = list(
+      list(id = "a", name = "A", path = "./apps/a"),
+      list(id = "b", name = "B", path = "./apps/b")
+    )
+  )
+}
+
+# Export a branded suite with the Electron build stubbed, then render its
+# launcher with the brand and apps the build was given.
+render_branded_launcher <- function(appdir, env = parent.frame()) {
+  destdir <- file.path(withr::local_tempdir(.local_envir = env), "out")
+  seen <- new.env()
+  mockery::stub(export_multi_app, "build_multi_app", function(...) {
+    args <- list(...)
+    seen$brand <- args$brand
+    seen$apps <- args$apps_manifest
+    d <- file.path(destdir, "electron-app")
+    fs::dir_create(d)
+    d
+  })
+  export_multi_app(appdir = appdir, destdir = destdir, config = branded_suite_config(),
+                   app_name = "Suite", runtime_strategy = "system",
+                   build = TRUE, overwrite = TRUE, verbose = FALSE)
+  out <- withr::local_tempdir(.local_envir = env)
+  process_templates(out, "Suite", "r-shiny", runtime_strategy = "system",
+                    config = list(app = list(version = "1.0.0")),
+                    is_multi_app = TRUE, apps_manifest = seen$apps,
+                    brand = seen$brand, verbose = FALSE)
+  paste(readLines(file.path(out, "launcher.html")), collapse = "\n")
+}
+
+test_that("each app's theme comes from its own brand, else the suite's", {
+  appdir <- local_branded_suite()
+  destdir <- file.path(withr::local_tempdir(), "out")
+  export_multi_app(appdir = appdir, destdir = destdir, config = branded_suite_config(),
+                   app_name = "Suite", runtime_strategy = "system",
+                   build = FALSE, overwrite = TRUE, verbose = FALSE)
+  apps <- jsonlite::read_json(file.path(destdir, "apps-manifest.json"))$apps
+  # App a's own brand sets only a primary colour, so its neutrals are today's.
+  expect_identical(apps[[1]]$theme$primary, "#ff6600")
+  expect_identical(apps[[1]]$theme$background, "#f8fafc")
+  expect_identical(apps[[2]]$theme$primary, "#375a7f")
+  expect_identical(apps[[2]]$theme$background, "#222222")
+  expect_identical(apps[[2]]$theme$splash_background, "#222222")
+})
+
+test_that("the launcher uses the suite root's brand, else the first app's", {
+  launcher <- render_branded_launcher(local_branded_suite())
+  expect_match(launcher, "--se-background: #222222;", fixed = TRUE)
+  expect_match(launcher, "--se-primary: #375a7f;", fixed = TRUE)
+
+  launcher <- render_branded_launcher(local_branded_suite(root_brand = FALSE))
+  expect_match(launcher, "--se-background: #f8fafc;", fixed = TRUE)
+  expect_match(launcher, "--se-primary: #ff6600;", fixed = TRUE)
+})
+
+test_that("a suite's startup page gets every app's theme by id", {
+  vars <- generate_template_variables(
+    app_name = "Suite", app_slug = "suite", app_type = "r-shiny",
+    runtime_strategy = "system", icon = NULL, backend_module = "native-r.js",
+    brand = NULL, config = list(app = list(version = "1.0.0")), is_multi_app = TRUE,
+    apps_manifest = list(
+      list(id = "a", name = "A", theme = list(primary = "#ff6600")),
+      list(id = "b", name = "B", theme = list(primary = "#375a7f"))
+    )
+  )
+  expect_identical(vars$app_themes_json, '{"a":{"primary":"#ff6600"},"b":{"primary":"#375a7f"}}')
+
+  single <- generate_template_variables(
+    app_name = "App", app_slug = "app", app_type = "r-shiny",
+    runtime_strategy = "system", icon = NULL, backend_module = "native-r.js",
+    brand = NULL, config = list(app = list(version = "1.0.0"))
+  )
+  expect_identical(single$app_themes_json, "{}")
+})

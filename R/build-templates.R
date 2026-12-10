@@ -14,13 +14,16 @@
 #' @param platform Character vector of target platforms, used to check that
 #'   the tray can read its icon (see [check_tray_icon()]). `NULL` means the
 #'   current platform.
+#' @param brand A parsed `_brand.yml` for the shell's pages, or `NULL` to read
+#'   the one the build holds (see [resolve_brand_yml()]). A suite passes its
+#'   own, read from its source folders.
 #' @param verbose Logical whether to show progress
 #' @keywords internal
 process_templates <- function(output_dir, app_name, app_type,
                               runtime_strategy = "shinylive",
                               icon = NULL, config = NULL, sign = FALSE,
                               is_multi_app = FALSE, apps_manifest = NULL,
-                              platform = NULL, verbose = TRUE) {
+                              platform = NULL, brand = NULL, verbose = TRUE) {
   if (verbose) cli::cli_alert_info("Processing Electron templates...")
 
   # export() has already dropped missing files. This catches a config passed
@@ -40,7 +43,7 @@ process_templates <- function(output_dir, app_name, app_type,
 
   backend_module <- resolve_backend_module(app_type, runtime_strategy)
 
-  brand <- resolve_brand_yml(output_dir, is_multi_app, apps_manifest)
+  brand <- brand %||% resolve_brand_yml(output_dir, is_multi_app, apps_manifest)
 
   template_vars <- generate_template_variables(
     app_name = app_name, app_slug = app_slug, app_type = app_type,

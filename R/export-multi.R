@@ -220,6 +220,13 @@ export_multi_app <- function(appdir, destdir, config,
     # app's detected deps; Python: the shared suite list).
     bundled <- list(r = list(), py = list())
 
+    # Each app's own _brand.yml, read from its source folder. The suite's brand
+    # styles the launcher: the one at the suite's root, else the first app's.
+    # An app without a brand of its own starts up in the suite's colours.
+    app_brands <- lapply(config$apps, function(a) read_brand_yml(resolve_config_path(a$path, appdir)))
+    names(app_brands) <- vapply(config$apps, function(a) a$id, character(1))
+    suite_brand <- read_brand_yml(appdir) %||% app_brands[[1]]
+
     for (app_entry in config$apps) {
       app_id <- app_entry$id
       app_src <- resolve_config_path(app_entry$path, appdir)
@@ -284,7 +291,8 @@ export_multi_app <- function(appdir, destdir, config,
         type = this_type,
         runtime_strategy = this_strategy,
         icon = app_icon,
-        serve = serve
+        serve = serve,
+        theme = shell_theme_vars(app_brands[[app_id]] %||% suite_brand, config)
       )))
     }
 
@@ -329,6 +337,7 @@ export_multi_app <- function(appdir, destdir, config,
         arch = targets$arch,
         icon = icon,
         config = config,
+        brand = suite_brand,
         overwrite = TRUE,
         verbose = verbose,
         r_packages = sort(unique(as.character(r_deps$packages))),
@@ -393,7 +402,7 @@ build_multi_app <- function(apps_dir, output_dir, app_name,
                              icon, config, overwrite, verbose,
                              r_packages = NULL, r_repos = NULL,
                              py_packages = NULL, py_index_urls = NULL,
-                             shinylive_site_dir = NULL) {
+                             shinylive_site_dir = NULL, brand = NULL) {
 
   if (is.null(platform)) platform <- detect_current_platform()
   if (is.null(arch)) arch <- detect_current_arch()
@@ -512,6 +521,7 @@ build_multi_app <- function(apps_dir, output_dir, app_name,
                     icon = icon, config = config, sign = sign,
                     is_multi_app = TRUE,
                     apps_manifest = apps_manifest,
+                    brand = brand,
                     platform = platform,
                     verbose = verbose)
 
