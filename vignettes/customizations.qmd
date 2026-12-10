@@ -85,7 +85,7 @@ preloader:
 |--------|-------------|---------|
 | `message` | Headline shown above the phase detail | `"Loading application..."` |
 | `style` | Loading indicator: `"spinner"`, `"bar"`, or `"dots"` | `"spinner"` |
-| `background` | Background colour during the preloader phase | `null` (inherit from `_brand.yml`) |
+| `background` | Background colour during the preloader phase (hex or CSS colour) | `null` (inherit from `_brand.yml`) |
 
 The three styles render differently above the progress bar:
 
@@ -165,7 +165,7 @@ defaults:
       preset: darkly
 ```
 
-shinyelectron reads the theme's colours and font from bslib when you export, so bslib must be installed on the machine that builds the app. Colours set under `color` win over the theme's. If bslib is not installed, or does not know the name, the export says so and the screens keep their default colours.
+shinyelectron reads the theme's colours and font from bslib when you export, so bslib must be installed on the machine that builds the app. Colours set under `color` win over the theme's. If bslib is not installed, or does not know the name, the export says so and leaves the theme out, so the screens use the colours under `color`, or the default colours when there are none.
 
 ### Which setting wins
 
@@ -174,7 +174,7 @@ shinyelectron reads the theme's colours and font from bslib when you export, so 
 3. The Bootswatch theme named in `_brand.yml`.
 4. The default light colours.
 
-With a brand and no `splash.text_color`, the splash's loading text uses the brand's grey text. Without a `_brand.yml`, every screen keeps its default colours.
+With a brand and no `splash.text_color`, the splash's loading text uses the brand's grey text. When the brand's text would not read on `splash.background` or `preloader.background`, those screens use white or dark text instead. A value that is not a CSS colour is left out with a warning. Without a `_brand.yml`, every screen keeps its default colours.
 
 ::: {.callout-note}
 The shell does not download fonts. Name a font installed on your users' computers; where it is missing, the system font shows instead.

@@ -75,10 +75,14 @@ hostile_apps <- function() {
 
 # Render a suite with the hostile settings; returns the output directory.
 render_html_pages <- function(app_name = "Test App", env = parent.frame()) {
-  main_path <- render_main_js(
-    list(preloader = list(background = hostile_background)),
-    app_name = app_name, is_multi_app = TRUE, apps_manifest = hostile_apps(),
-    env = env
+  # The hostile background is not a CSS colour, so the config check drops it.
+  expect_warning(
+    main_path <- render_main_js(
+      list(preloader = list(background = hostile_background)),
+      app_name = app_name, is_multi_app = TRUE, apps_manifest = hostile_apps(),
+      env = env
+    ),
+    "preloader.background"
   )
   dirname(main_path)
 }
@@ -256,7 +260,7 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
       app = list(version = 2, log_level = "info", log_dir = "C:\\logs"),
       tray = list(icon = "icons/Bob's tray.png"),
       menu = list(help_url = "https://example.org/?a=1&b=it's"),
-      preloader = list(background = "url('bg.png') #fff")
+      preloader = list(background = "rgb(255, 255, 255)")
     ),
     is_multi_app = TRUE,
     apps_manifest = list(list(id = "a", name = "<A>", description = "", path = "p", type = "r-shiny"))
@@ -275,7 +279,7 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
   )
   # The plain entries stay as they are for the HTML templates.
   expect_identical(vars$app_name, "Bob's App")
-  expect_identical(vars$preloader_background, "url('bg.png') #fff")
+  expect_identical(vars$preloader_background, "rgb(255, 255, 255)")
 })
 
 test_that("templates put config strings into JavaScript only through escaped variables", {

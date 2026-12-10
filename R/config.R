@@ -453,6 +453,24 @@ validate_config <- function(config) {
     }
   }
 
+  # The startup page's colours go into its stylesheet, so only a CSS colour
+  # is used; anything else falls back to the default.
+  for (key in list(c("splash", "background"), c("splash", "text_color"),
+                   c("preloader", "background"))) {
+    section <- config[[key[1]]]
+    if (!is.list(section) || is.null(section[[key[2]]])) next
+    color <- css_color(section[[key[2]]])
+    default <- SHINYELECTRON_DEFAULTS[[key[1]]][[key[2]]]
+    if (is.null(color)) {
+      cli::cli_warn(c(
+        "Invalid {.field {paste(key, collapse = '.')}} in config: {.val {section[[key[2]]]}}",
+        "i" = "Must be a CSS colour, such as {.val #1a1a2e}, {.val darkslategray} or {.val rgb(26, 26, 46)}.",
+        "i" = if (is.null(default)) "Using the {.file _brand.yml} colour." else "Using the default: {.val {default}}."
+      ))
+    }
+    config[[key[1]]][[key[2]]] <- color %||% default
+  }
+
   # Validate updates provider
   if (!is.null(config$updates) && !is.null(config$updates$provider)) {
     valid_providers <- c("github", "s3", "generic")

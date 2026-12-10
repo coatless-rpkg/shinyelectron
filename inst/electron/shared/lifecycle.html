@@ -10,7 +10,7 @@
     body {
       font-family: var(--se-font);
       background: var(--se-splash-background);
-      color: var(--se-foreground);
+      color: var(--se-splash-foreground);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -19,6 +19,8 @@
       user-select: none;
       transition: background 0.4s ease;
     }
+    /* Without a splash, the page opens straight in the preloader's colours. */
+    body.no-splash { background: var(--se-preloader-background); color: var(--se-foreground); }
     .container { text-align: center; max-width: 480px; padding: 40px; -webkit-app-region: no-drag; }
 
     .logo-placeholder {
@@ -121,7 +123,7 @@
     })();
   </script>
 </head>
-<body>
+<body class="{{^splash_enabled}}no-splash{{/splash_enabled}}">
   <div class="container">
     <div id="state-splash" class="state {{#splash_enabled}}active{{/splash_enabled}}">
       {{#has_custom_splash}}
@@ -257,6 +259,7 @@
       if (splashStillActive && name !== 'splash') {
         splashStillActive = false;
         document.body.style.background = 'var(--se-preloader-background)';
+        document.body.style.color = 'var(--se-foreground)';
       }
 
       applyState(name);

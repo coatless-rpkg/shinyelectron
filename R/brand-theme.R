@@ -122,6 +122,40 @@ readable_blend <- function(bg, fg, from, ratio, against) {
   fg
 }
 
+# `color` itself when it reaches `ratio` against every colour in `against`,
+# else the least blend of it toward `target` that does; `target` when none
+# does.
+readable_toward <- function(color, target, ratio, against) {
+  for (amount in seq(0, 1, by = 0.05)) {
+    blended <- mix_colors(color, target, amount)
+    if (all(vapply(against, contrast_ratio, numeric(1), b = blended) >= ratio)) {
+      return(blended)
+    }
+  }
+  target
+}
+
+# White or black, whichever contrasts more with `color`: one of them always
+# reaches 4.5:1.
+extreme_on <- function(color) best_contrast(color, c("#ffffff", "#000000"))
+
+# Text for a background: today's slate text or off-white when it reads,
+# else white or black.
+readable_text_on <- function(bg) {
+  text <- best_contrast(bg, c(SHELL_THEME_DEFAULT$background, SHELL_THEME_DEFAULT$foreground))
+  if (contrast_ratio(text, bg) >= 4.5) text else extreme_on(bg)
+}
+
+# `x[[name]]` for each name in turn, or NULL as soon as a step is not a list,
+# so a misshapen _brand.yml reads as one that leaves the value out.
+pluck_list <- function(x, ...) {
+  for (name in c(...)) {
+    if (!is.list(x)) return(NULL)
+    x <- x[[name]]
+  }
+  x
+}
+
 bslib_installed <- function() requireNamespace("bslib", quietly = TRUE)
 
 #' Read a Bootswatch preset's colours and font from bslib
@@ -134,10 +168,14 @@ bslib_installed <- function() requireNamespace("bslib", quietly = TRUE)
 #' @noRd
 brand_preset_colors <- function(preset) {
   cached <- brand_preset_cache[[preset]]
-  if (!is.null(cached)) return(if (isFALSE(cached)) NULL else cached)
+  # A theme left out because bslib was missing is read again once bslib is
+  # installed, without restarting R.
+  if (identical(cached, "no bslib") && bslib_installed()) cached <- NULL
+  if (!is.null(cached)) return(if (is.list(cached)) cached)
 
   colors <- read_bslib_preset(preset)
-  assign(preset, colors %||% FALSE, envir = brand_preset_cache)
+  assign(preset, colors %||% if (bslib_installed()) FALSE else "no bslib",
+         envir = brand_preset_cache)
   colors
 }
 
@@ -204,14 +242,12 @@ brand_font_stack <- function(family) {
 #' @keywords internal
 #' @noRd
 brand_theme <- function(brand) {
-  if (!is.list(brand)) brand <- list()
-  color <- if (is.list(brand$color)) brand$color else list()
-  bg <- parse_brand_color(color$background)
-  fg <- parse_brand_color(color$foreground)
-  primary <- parse_brand_color(color$primary)
-  family <- brand$typography$base
+  bg <- parse_brand_color(pluck_list(brand, "color", "background"))
+  fg <- parse_brand_color(pluck_list(brand, "color", "foreground"))
+  primary <- parse_brand_color(pluck_list(brand, "color", "primary"))
+  family <- pluck_list(brand, "typography", "base")
 
-  preset <- brand$defaults$shiny$theme$preset
+  preset <- pluck_list(brand, "defaults", "shiny", "theme", "preset")
   if (is.character(preset) && length(preset) == 1L && !is.na(preset) && nzchar(preset)) {
     filled <- brand_preset_colors(preset)
     bg <- bg %||% filled$background
@@ -226,65 +262,127 @@ brand_theme <- function(brand) {
   theme$font <- brand_font_stack(family)
   if (is.null(bg) && is.null(fg)) return(theme)
 
-  bg <- bg %||% best_contrast(fg, c(SHELL_THEME_DEFAULT$background, SHELL_THEME_DEFAULT$foreground))
-  fg <- fg %||% best_contrast(bg, c(SHELL_THEME_DEFAULT$background, SHELL_THEME_DEFAULT$foreground))
+  bg <- bg %||% readable_text_on(fg)
+  fg <- fg %||% readable_text_on(bg)
+  c(theme_colors(bg, fg, theme$primary), list(font = theme$font))
+}
+
+#' The shell's colours for a background and text colour
+#'
+#' The cards, borders and grey text are blended from the two. Error and
+#' warning text, and the secondary button's label, start from today's colours
+#' and move toward white or black until they read at 4.5:1, so they stay
+#' readable on a mid-tone background too.
+#'
+#' @param bg,fg,primary Colours as `"#rrggbb"`.
+#' @return A list with the names of `SHELL_THEME_DEFAULT` but `font`.
+#' @keywords internal
+#' @noRd
+theme_colors <- function(bg, fg, primary) {
+  dark <- is_dark_color(bg)
   surface <- mix_colors(bg, fg, 0.06)
-
-  theme$background <- bg
-  theme$foreground <- fg
-  theme$surface <- surface
-  theme$tag <- mix_colors(bg, fg, 0.10)
-  theme$border <- mix_colors(bg, fg, 0.16)
-  theme$border_strong <- mix_colors(bg, fg, 0.28)
-  theme$subtle <- readable_blend(bg, fg, 0.50, 3, bg)
-  theme$muted <- readable_blend(bg, fg, 0.70, 4.5, c(bg, surface))
-  theme$fg_soft <- mix_colors(bg, fg, 0.85)
-
-  if (is_dark_color(bg)) {
-    theme$error_title <- "#fca5a5"
-    theme$error_text <- "#fecaca"
-    theme$error_surface <- mix_colors(bg, "#ef4444", 0.18)
-    theme$warning_text <- "#fde68a"
-    theme$warning_surface <- mix_colors(bg, "#f59e0b", 0.18)
-  }
-  theme
+  border <- mix_colors(bg, fg, 0.16)
+  error_surface <- if (dark) mix_colors(bg, "#ef4444", 0.18) else SHELL_THEME_DEFAULT$error_surface
+  warning_surface <- if (dark) mix_colors(bg, "#f59e0b", 0.18) else SHELL_THEME_DEFAULT$warning_surface
+  list(
+    background = bg,
+    foreground = fg,
+    muted = readable_blend(bg, fg, 0.70, 4.5, c(bg, surface)),
+    subtle = readable_blend(bg, fg, 0.50, 3, bg),
+    surface = surface,
+    tag = mix_colors(bg, fg, 0.10),
+    border = border,
+    border_strong = mix_colors(bg, fg, 0.28),
+    fg_soft = readable_toward(mix_colors(bg, fg, 0.85), extreme_on(border), 4.5, border),
+    primary = primary,
+    on_primary = best_contrast(primary, ON_PRIMARY_CHOICES),
+    error_title = readable_toward(if (dark) "#fca5a5" else "#991b1b", extreme_on(bg), 4.5, bg),
+    error_text = readable_toward(if (dark) "#fecaca" else "#7f1d1d", extreme_on(bg), 4.5,
+                                 c(bg, error_surface)),
+    error_surface = error_surface,
+    warning_text = readable_toward(if (dark) "#fde68a" else "#92400e", extreme_on(warning_surface),
+                                   4.5, warning_surface),
+    warning_surface = warning_surface
+  )
 }
 
-# A colour the developer set in _shinyelectron.yml (splash or preloader). It
-# may be any CSS value, such as rgb() or a url() with a colour, as the docs
-# allow; anything that could end the declaration or the <style> block is
-# dropped.
-config_css_value <- function(x) {
+# The CSS colour functions a splash or preloader setting may use. Inside the
+# parentheses only letters, digits, spaces and . , % / + - are allowed, so a
+# value can neither leave its declaration nor open a comment or a string.
+CSS_COLOR_FUNCTION <- "^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\([-+0-9A-Za-z.,%/ ]*\\)$"
+
+#' Read a splash or preloader colour from _shinyelectron.yml
+#'
+#' @param x The value as written: a hex colour, a colour name, or one CSS
+#'   colour function such as `rgb(26, 26, 46)`. A trailing `;` is dropped.
+#' @return The colour as written, or `NULL` for anything else.
+#' @keywords internal
+#' @noRd
+css_color <- function(x) {
   if (!is.character(x) || length(x) != 1L || is.na(x)) return(NULL)
-  x <- trimws(x)
-  if (!nzchar(x) || grepl("[<>{};\\\\\n\r]", x)) return(NULL)
-  x
+  value <- trimws(sub(";+\\s*$", "", trimws(x)))
+  if (!is.null(parse_brand_color(value)) || grepl("^[A-Za-z]+$", value) ||
+      grepl(CSS_COLOR_FUNCTION, value)) {
+    return(value)
+  }
+  NULL
 }
 
-#' Everything the shell's pages style themselves with
+#' Everything the startup page styles itself with
+#'
+#' The splash and preloader settings win over the brand. When the brand's
+#' text does not read on one of their colours, that part of the page gets
+#' text colours worked out for it instead.
 #'
 #' @param brand A parsed `_brand.yml`, or `NULL`.
 #' @param config The app's configuration, for its `splash` and `preloader`
-#'   settings, which win over the brand.
-#' @return The entries of `brand_theme()` plus `splash_background`,
-#'   `preloader_background` and `splash_text`.
+#'   settings.
+#' @return The entries of `brand_theme()`, for the screens after the splash,
+#'   plus `splash_background`, `splash_foreground`, `preloader_background` and
+#'   `splash_text`.
 #' @keywords internal
 #' @noRd
 shell_theme_vars <- function(brand, config) {
-  theme <- brand_theme(brand)
+  base <- brand_theme(brand)
+  theme <- base
+
+  # Every screen after the splash sits on the preloader's background.
+  preloader_bg <- css_color(config$preloader$background)
+  preloader_hex <- parse_brand_color(preloader_bg)
+  if (!is.null(preloader_hex) && contrast_ratio(base$foreground, preloader_hex) < 4.5) {
+    theme <- c(theme_colors(preloader_hex, readable_text_on(preloader_hex), base$primary),
+               list(font = base$font))
+  }
+
+  splash_bg <- css_color(config$splash$background) %||% base$background
+  splash_hex <- parse_brand_color(splash_bg)
+  splash_fg <- if (is.null(splash_hex) || contrast_ratio(base$foreground, splash_hex) >= 4.5) {
+    base$foreground
+  } else {
+    readable_text_on(splash_hex)
+  }
+
   # The config is merged with the defaults, so the default text colour means
   # that none was set.
   default_text <- SHINYELECTRON_DEFAULTS$splash$text_color
   text_color <- config$splash$text_color
-  splash_text <- if (!identical(text_color, default_text)) config_css_value(text_color)
+  splash_text <- if (!identical(text_color, default_text)) css_color(text_color)
   if (is.null(splash_text)) {
-    unbranded <- identical(theme$background, SHELL_THEME_DEFAULT$background) &&
-      identical(theme$foreground, SHELL_THEME_DEFAULT$foreground)
-    splash_text <- if (unbranded) default_text else theme$muted
+    unbranded <- identical(base$background, SHELL_THEME_DEFAULT$background) &&
+      identical(base$foreground, SHELL_THEME_DEFAULT$foreground)
+    splash_text <- if (unbranded && (is.null(splash_hex) || contrast_ratio(default_text, splash_hex) >= 4.5)) {
+      default_text
+    } else if (is.null(splash_hex) || identical(splash_hex, base$background)) {
+      base$muted
+    } else {
+      readable_blend(splash_hex, splash_fg, 0.70, 4.5, splash_hex)
+    }
   }
+
   c(theme, list(
-    splash_background = config_css_value(config$splash$background) %||% theme$background,
-    preloader_background = config_css_value(config$preloader$background) %||% theme$background,
+    splash_background = splash_bg,
+    splash_foreground = splash_fg,
+    preloader_background = preloader_bg %||% base$background,
     splash_text = splash_text
   ))
 }

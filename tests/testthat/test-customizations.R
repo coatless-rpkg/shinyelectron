@@ -118,9 +118,12 @@ test_that("with no brand the pages render today's colours", {
       value <- paste0(SHELL_THEME_DEFAULT[[name]], ";")
       expect_true(.has_property(root, gsub("_", "-", name), value), info = paste(page, name))
     }
-    expect_true(.has_property(root, "splash-background", "#f8fafc;"), info = page)
-    expect_true(.has_property(root, "preloader-background", "#f8fafc;"), info = page)
-    expect_true(.has_property(root, "splash-text", "#333333;"), info = page)
+    if (page == "lifecycle.html") {
+      expect_true(.has_property(root, "splash-background", "#f8fafc;"))
+      expect_true(.has_property(root, "splash-foreground", "#1e293b;"))
+      expect_true(.has_property(root, "preloader-background", "#f8fafc;"))
+      expect_true(.has_property(root, "splash-text", "#333333;"))
+    }
 
     # Every other colour on the page comes from those properties, but for the
     # error icon's red and white and the cards' shadows.
@@ -144,10 +147,11 @@ test_that("a brand's colours and font reach the pages", {
     root <- .root_rule(.render_page(page, vars))
     expect_true(.has_property(root, "background", "#222222;"), info = page)
     expect_true(.has_property(root, "font", "\"Lato\", system-ui"), info = page)
-    expect_true(.has_property(root, "splash-background", "#222222;"), info = page)
-    # Without a splash text colour of its own, the splash text is the brand's grey.
-    expect_true(.has_property(root, "splash-text", paste0(brand_theme(brand)$muted, ";")), info = page)
   }
+  root <- .root_rule(.render_page("lifecycle.html", vars))
+  expect_true(.has_property(root, "splash-background", "#222222;"))
+  # Without a splash text colour of its own, the splash text is the brand's grey.
+  expect_true(.has_property(root, "splash-text", paste0(brand_theme(brand)$muted, ";")))
 })
 
 test_that("a brand cannot inject into the pages", {
@@ -165,7 +169,6 @@ test_that("a brand cannot inject into the pages", {
     expect_false(grepl("body { display:none", html, fixed = TRUE), info = page)
     root <- .root_rule(html)
     expect_true(.has_property(root, "background", "#f8fafc;"), info = page)
-    expect_true(.has_property(root, "splash-background", "#f8fafc;"), info = page)
     expect_true(.has_property(root, "font", paste0(SHELL_THEME_DEFAULT$font, ";")), info = page)
   }
 })
@@ -180,6 +183,75 @@ test_that("splash and preloader settings still win over the brand", {
   expect_true(.has_property(root, "splash-background", "#1a1a2e;"))
   expect_true(.has_property(root, "preloader-background", "#ffffff;"))
   expect_true(.has_property(root, "splash-text", "#eaeaea;"))
+})
+
+# The value of one of the page's custom properties.
+.property <- function(root, name) {
+  found <- regmatches(root, regexpr(paste0("--se-", name, ": [^;]+;"), root))
+  sub(paste0("^--se-", name, ": (.*);$"), "\\1", found)
+}
+
+test_that("a splash or preloader colour that could break the page is not used", {
+  for (bad in c("rgb(30, 30, 30", "#123456 /* dark", "url('bg.png #111111", "red; }")) {
+    vars <- .cust_template_vars(
+      splash = list(background = bad, text_color = bad),
+      preloader = list(background = bad)
+    )
+    root <- .root_rule(.render_page("lifecycle.html", vars))
+    expect_identical(.property(root, "splash-background"), "#f8fafc", info = bad)
+    expect_identical(.property(root, "preloader-background"), "#f8fafc", info = bad)
+    expect_identical(.property(root, "splash-text"), "#333333", info = bad)
+  }
+})
+
+test_that("validate_config drops a splash or preloader colour that is not a CSS colour", {
+  for (bad in c("rgb(30, 30, 30", "#123456 /* dark", "url('bg.png #111111", "red; }", "12")) {
+    expect_warning(v <- validate_config(list(splash = list(background = bad))), "splash.background")
+    expect_null(v$splash$background)
+    expect_warning(v <- validate_config(list(preloader = list(background = bad))), "preloader.background")
+    expect_null(v$preloader$background)
+    expect_warning(v <- validate_config(list(splash = list(text_color = bad))), "splash.text_color")
+    expect_identical(v$splash$text_color, SHINYELECTRON_DEFAULTS$splash$text_color)
+  }
+})
+
+test_that("CSS colours in splash and preloader settings are kept", {
+  for (good in c("#1a1a2e", "darkslategray", "rebeccapurple", "transparent",
+                 "rgb(30 30 30 / 50%)", "hsl(220, 20%, 10%)")) {
+    expect_no_warning(v <- validate_config(list(splash = list(background = good))))
+    expect_identical(v$splash$background, good)
+  }
+  # A trailing semicolon, as in CSS, is forgiven.
+  expect_no_warning(v <- validate_config(list(preloader = list(background = "#1a1a2e;"))))
+  expect_identical(v$preloader$background, "#1a1a2e")
+})
+
+test_that("text stays readable on a splash or preloader colour unlike the brand's", {
+  dark <- list(color = list(background = "#222222", foreground = "#ffffff"))
+  cases <- list(
+    list(brand = dark, bg = "#ffffff"),
+    list(brand = NULL, bg = "#1a1a2e"),
+    list(brand = list(color = list(background = "#ffffff", foreground = "#212529")), bg = "#000000")
+  )
+  for (case in cases) {
+    vars <- .cust_template_vars(
+      splash = list(background = case$bg),
+      preloader = list(background = case$bg),
+      brand = case$brand
+    )
+    root <- .root_rule(.render_page("lifecycle.html", vars))
+    for (text in c("splash-foreground", "splash-text", "foreground", "muted", "error-title")) {
+      ratio <- contrast_ratio(.property(root, text), case$bg)
+      expect_true(ratio >= 4.5, info = paste(case$bg, text, round(ratio, 2)))
+    }
+  }
+})
+
+test_that("with splash off, the startup page opens in the preloader's colours", {
+  page <- .render_page("lifecycle.html", .cust_template_vars(splash = list(enabled = FALSE)))
+  expect_match(page, '<body class="no-splash">', fixed = TRUE)
+  page <- .render_page("lifecycle.html", .cust_template_vars())
+  expect_match(page, '<body class="">', fixed = TRUE)
 })
 
 test_that("preloader_style booleans are mutually exclusive and match preloader.style", {

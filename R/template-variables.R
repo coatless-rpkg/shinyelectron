@@ -116,9 +116,11 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     backend_module = backend_module,
     backend_config_json = json_for_script(backend_config),
 
-    # The pages' colours and font, as CSS custom properties, from _brand.yml
-    # and the splash and preloader settings.
+    # The pages' colours and font, as CSS custom properties: the startup page's
+    # from _brand.yml and the splash and preloader settings, the launcher's
+    # from _brand.yml alone.
     theme_css = theme_css_vars(theme_vars),
+    launcher_theme_css = theme_css_vars(brand_theme(brand)),
     app_name_initial = substr(app_name, 1, 1),
 
     # Lifecycle
