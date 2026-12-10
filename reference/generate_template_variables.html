@@ -154,6 +154,11 @@ literal also has an escaped <code>*_js</code> entry (see <code><a href="js_str.h
 template renders with a triple mustache, as in <code>'{{{app_name_js}}}'</code>.
 JSON inlined into a script is built with <code><a href="json_for_script.html">json_for_script()</a></code>. The plain
 entries are HTML-escaped by a double mustache and belong in HTML markup.</p>
+<p>The pages' colours and font reach them only as <code>theme_css</code> and
+<code>launcher_theme_css</code>, one <code>--se-&lt;name&gt;: &lt;value&gt;;</code> line per entry, which
+each page places unescaped in its <code>:root</code> rule. Every value in them is a
+parsed hex colour, a CSS colour checked by <code>css_color()</code>, or a font list
+checked by <code>brand_font_stack()</code>.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

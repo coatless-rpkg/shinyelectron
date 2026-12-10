@@ -91,6 +91,7 @@ assets. Each step is a focused helper in this file.</p>
 <span>  is_multi_app <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  apps_manifest <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  platform <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  brand <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -127,6 +128,12 @@ assets. Each step is a focused helper in this file.</p>
 <dd><p>Character vector of target platforms, used to check that
 the tray can read its icon (see <code><a href="check_tray_icon.html">check_tray_icon()</a></code>). <code>NULL</code> means the
 current platform.</p></dd>
+
+
+<dt id="arg-brand">brand<a class="anchor" aria-label="anchor" href="#arg-brand"></a></dt>
+<dd><p>A parsed <code>_brand.yml</code> for the shell's pages, or <code>NULL</code> to read
+the one the build holds (see <code><a href="resolve_brand_yml.html">resolve_brand_yml()</a></code>). A suite passes its
+own, read from its source folders.</p></dd>
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>

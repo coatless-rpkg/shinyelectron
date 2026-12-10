@@ -337,7 +337,7 @@ Anatomy of a splash screen with each part labelled. The sample window shows a ye
 </tr>
 <tr class="odd">
 <td><code>background</code></td>
-<td>Background colour during the preloader phase</td>
+<td>Background colour during the preloader phase (hex or CSS colour)</td>
 <td>
 <code>null</code> (inherit from <code>_brand.yml</code>)</td>
 </tr>
@@ -432,6 +432,75 @@ Three preloader styles side by side, each in a sample lifecycle window with the 
 </tbody>
 </table>
 <p><code>custom_splash_html</code> and <code>custom_error_html</code> replace the full inner content of the corresponding state <code>&lt;div&gt;</code>. Any HTML is accepted; inline styles are allowed by the lifecycle window’s Content Security Policy. Leave both <code>null</code> to use the branded defaults driven by your other splash and preloader settings.</p>
+</section></section><section class="level2"><h2 id="brand">Brand<a class="anchor" aria-label="anchor" href="#brand"></a>
+</h2>
+<p>A <code>_brand.yml</code> next to your app sets the colours and font of the shell’s own screens: the splash, the progress, error and closing screens, and a suite’s launcher. shinyelectron reads four values from it, using the <a href="https://posit-dev.github.io/brand-yml/" class="external-link">brand.yml</a> format:</p>
+<table class="table caption-top">
+<colgroup>
+<col style="width: 52%">
+<col style="width: 47%">
+</colgroup>
+<thead><tr class="header">
+<th>
+<code>_brand.yml</code> key</th>
+<th>Where it shows</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>color.background</code></td>
+<td>The page behind every screen</td>
+</tr>
+<tr class="even">
+<td><code>color.foreground</code></td>
+<td>Titles and text</td>
+</tr>
+<tr class="odd">
+<td><code>color.primary</code></td>
+<td>The logo tile, progress bars, buttons and launcher icons</td>
+</tr>
+<tr class="even">
+<td><code>typography.base</code></td>
+<td>The font, with the system font after it</td>
+</tr>
+</tbody>
+</table>
+<p>The other colours, such as cards, grey text, tags, borders and the progress track, are blended from the background and the foreground. A dark brand gets light text on slightly lighter cards, and a light brand the reverse. Text on the primary colour is white or near-black, whichever reads better, and error and warning messages keep a red or amber tint that stays readable on both.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># _brand.yml</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">color</span><span class="kw">:</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">background</span><span class="kw">:</span><span class="at"> </span><span class="st">"#222222"</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">foreground</span><span class="kw">:</span><span class="at"> </span><span class="st">"#ffffff"</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">primary</span><span class="kw">:</span><span class="at"> </span><span class="st">"#375a7f"</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="fu">typography</span><span class="kw">:</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">base</span><span class="kw">:</span><span class="at"> Lato</span></span></code></pre></div>
+<p>Colours are hex values, such as <code>"#375a7f"</code>, or colour names, such as <code>darkslategray</code>. A key can also name a colour from <code>color.palette</code>. Anything else is ignored, so a <code>_brand.yml</code> cannot change the screens’ layout.</p>
+<figure><img class="only-light" src="../reference/figures/brand-roles.svg" alt="A dark launcher and a dark startup screen side by side, with labels joined to their parts by thin dashed lines. The page behind both is color.background. The title and app names are color.foreground, and the text uses typography.base.family. The card icons, the logo tile and the progress bar are color.primary, with white or near-black text on them. The cards, grey text, tags and the progress track are blended from the background and foreground. A note says that a Bootswatch theme under defaults: shiny: theme: preset fills any colour or font left out." style="width: 100%;"><img class="only-dark" src="../reference/figures/brand-roles-dark.svg" alt="A dark launcher and a dark startup screen side by side, with labels joined to their parts by thin dashed lines. The page behind both is color.background. The title and app names are color.foreground, and the text uses typography.base.family. The card icons, the logo tile and the progress bar are color.primary, with white or near-black text on them. The cards, grey text, tags and the progress track are blended from the background and foreground. A note says that a Bootswatch theme under defaults: shiny: theme: preset fills any colour or font left out." style="width: 100%;"><figcaption>
+Where each part of a _brand.yml shows on a dark launcher and startup screen.
+</figcaption></figure><section class="level3"><h3 id="bootswatch-themes">Bootswatch themes<a class="anchor" aria-label="anchor" href="#bootswatch-themes"></a>
+</h3>
+<p>If your app uses a Bootswatch theme through bslib, name it in <code>_brand.yml</code> where bslib reads it, and the shell’s screens follow it too:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># _brand.yml</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="fu">defaults</span><span class="kw">:</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">shiny</span><span class="kw">:</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">theme</span><span class="kw">:</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">preset</span><span class="kw">:</span><span class="at"> darkly</span></span></code></pre></div>
+<p>shinyelectron reads the theme’s colours and font from bslib when you export, so bslib must be installed on the machine that builds the app. Colours set under <code>color</code> win over the theme’s. If bslib is not installed, or does not know the name, the export says so and leaves the theme out, so the screens use the colours under <code>color</code>, or the default colours when there are none.</p>
+</section><section class="level3"><h3 id="which-setting-wins">Which setting wins<a class="anchor" aria-label="anchor" href="#which-setting-wins"></a>
+</h3>
+<ol type="1">
+<li>
+<code>splash.background</code>, <code>splash.text_color</code> and <code>preloader.background</code> in <code>_shinyelectron.yml</code>.</li>
+<li>The colours and font in <code>_brand.yml</code>.</li>
+<li>The Bootswatch theme named in <code>_brand.yml</code>.</li>
+<li>The default light colours.</li>
+</ol>
+<p>With a brand and no <code>splash.text_color</code>, the splash’s loading text uses the brand’s grey text. When the brand’s text would not read on <code>splash.background</code> or <code>preloader.background</code>, those screens use white or dark text instead. A value that is not a CSS colour is left out with a warning. Without a <code>_brand.yml</code>, every screen keeps its default colours.</p>
+<div>
+<blockquote>
+<p><strong>Note</strong></p>
+<p>The shell does not download fonts. Name a font installed on your users’ computers; where it is missing, the system font shows instead.</p>
+</blockquote>
+</div>
+<p>These settings style the shell’s screens. Your app’s own pages are styled by Shiny’s theming, not by shinyelectron, and it needs a package that shinyelectron does not add on its own. In R, bslib reads <code>_brand.yml</code> only when the brand.yml package is installed with the app: load it in the app with <code><a href="https://posit-dev.github.io/brand-yml/pkg/r/" class="external-link">library(brand.yml)</a></code> so that it is found as a dependency. In Python, <code>ui.Theme.from_brand()</code> needs <code>shiny[theme]</code> in <code>requirements.txt</code>.</p>
 </section></section><section class="level2"><h2 id="system-tray">System tray<a class="anchor" aria-label="anchor" href="#system-tray"></a>
 </h2>
 <p>The system tray (the menu bar on macOS, the system tray on Windows, the system area on Linux) lets your app live between window appearances. An icon sits in the tray, a click brings the window back, and the runtime keeps going whether the window is open or not.</p>
@@ -444,15 +513,15 @@ Three preloader styles side by side, each in a sample lifecycle window with the 
 <figure><img class="only-light" src="../reference/figures/tray-anatomy.svg" alt="A stylised macOS-style menu bar at the top right shows three faded system icons (battery, wifi, bluetooth) followed by a highlighted yellow tray icon labelled M and a clock reading 10:42 AM. Below the bar, a dark tooltip reads My Dashboard. Underneath the tooltip, a white drop-down menu has two items separated by a thin divider: Show window and Quit. Three labels on the left, each connected by a thin dashed line to the corresponding visual: Tray icon (your app's icon by default; override with tray.icon), Tooltip on hover (tray.tooltip, defaults to the app name), Right-click menu (built in: Show window, Quit; opens with left-click on macOS). A caption at the bottom reads: The tray icon keeps the app reachable when no window is open. minimize_to_tray and close_to_tray decide when the window hides there." style="width: 100%;"><img class="only-dark" src="../reference/figures/tray-anatomy-dark.svg" alt="A stylised macOS-style menu bar at the top right shows three faded system icons (battery, wifi, bluetooth) followed by a highlighted yellow tray icon labelled M and a clock reading 10:42 AM. Below the bar, a dark tooltip reads My Dashboard. Underneath the tooltip, a white drop-down menu has two items separated by a thin divider: Show window and Quit. Three labels on the left, each connected by a thin dashed line to the corresponding visual: Tray icon (your app's icon by default; override with tray.icon), Tooltip on hover (tray.tooltip, defaults to the app name), Right-click menu (built in: Show window, Quit; opens with left-click on macOS). A caption at the bottom reads: The tray icon keeps the app reachable when no window is open. minimize_to_tray and close_to_tray decide when the window hides there." style="width: 100%;"><figcaption>
 Anatomy of a shinyelectron tray icon: a stylised OS bar at the top right shows the highlighted app icon next to the system battery, wifi, and bluetooth icons; on hover, a dark tooltip shows the app name; a right-click opens a small menu with Show window and Quit. Annotations point to each part.
 </figcaption></figure><p>The simplest configuration enables the tray and inherits everything else:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
 <p>Everything else defaults sensibly: the icon comes from the top-level <code>icon</code> key, the tooltip from <code>app.name</code>, and the buttons behave as users expect. To override:</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">minimize_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span><span class="co">   # Minimize button hides to tray</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">close_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">     # Close button still quits</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tooltip</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span><span class="co">  # Hover text on the icon</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">icon</span><span class="kw">:</span><span class="at"> </span><span class="st">"tray-icon.png"</span><span class="co">    # Custom tray icon (optional)</span></span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">minimize_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span><span class="co">   # Minimize button hides to tray</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">close_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">     # Close button still quits</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tooltip</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span><span class="co">  # Hover text on the icon</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">icon</span><span class="kw">:</span><span class="at"> </span><span class="st">"tray-icon.png"</span><span class="co">    # Custom tray icon (optional)</span></span></code></pre></div>
 <table class="table caption-top">
 <colgroup>
 <col style="width: 26%">
@@ -575,15 +644,15 @@ Three tray button configurations side by side: default (minimize hides to tray, 
 </h2>
 <p>Users expect File, Edit, View, and Help menus and the keyboard shortcuts their OS provides. Electron does not give you these by default. shinyelectron generates one for you and follows each platform’s conventions.</p>
 <p>The default template is on automatically, so the simplest configuration is no configuration. To switch to the minimal template, or wire a documentation URL, set only the keys you need:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"minimal"</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com"</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"minimal"</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com"</span></span></code></pre></div>
 <p>The full set of options:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"default"</span><span class="co">        # "default" or "minimal"</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">show_dev_tools</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">      # Adds "Toggle Developer Tools" to View</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com"</span></span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"default"</span><span class="co">        # "default" or "minimal"</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">show_dev_tools</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">      # Adds "Toggle Developer Tools" to View</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com"</span></span></code></pre></div>
 <table class="table caption-top">
 <colgroup>
 <col style="width: 26%">
@@ -684,13 +753,13 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 </section><section class="level3"><h3 id="about-dialog">About dialog<a class="anchor" aria-label="anchor" href="#about-dialog"></a>
 </h3>
 <p>Help &gt; About shows the app name and version, plus whatever metadata you set under <code>app</code>: the description, the author’s name, and the copyright notice.</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"Sales Dashboard"</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"sales-dashboard"</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">"Quarterly sales explorer"</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">author</span><span class="kw">:</span><span class="at"> </span><span class="st">"Jane Doe &lt;jane@example.org&gt;"</span></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">homepage</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://example.org/sales"</span></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">copyright</span><span class="kw">:</span><span class="at"> </span><span class="st">"Copyright 2026 Example Inc."</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"Sales Dashboard"</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"sales-dashboard"</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">"Quarterly sales explorer"</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">author</span><span class="kw">:</span><span class="at"> </span><span class="st">"Jane Doe &lt;jane@example.org&gt;"</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">homepage</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://example.org/sales"</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">copyright</span><span class="kw">:</span><span class="at"> </span><span class="st">"Copyright 2026 Example Inc."</span></span></code></pre></div>
 <p>Buttons appear for the settings that apply:</p>
 <table class="table caption-top">
 <colgroup>
@@ -732,36 +801,36 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 </section></section><section class="level2"><h2 id="wiring-it-all-together">Wiring it all together<a class="anchor" aria-label="anchor" href="#wiring-it-all-together"></a>
 </h2>
 <p>A complete config that uses all three knobs at once. Drop this into <code>_shinyelectron.yml</code> and adjust to taste:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"my-dashboard"</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"1.0.0"</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="fu">splash</span><span class="kw">:</span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">text</span><span class="kw">:</span><span class="at"> </span><span class="st">"Loading dashboard..."</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">image</span><span class="kw">:</span><span class="at"> </span><span class="st">"assets/logo.png"</span></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">background</span><span class="kw">:</span><span class="at"> </span><span class="st">"#1a1a2e"</span></span>
-<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">text_color</span><span class="kw">:</span><span class="at"> </span><span class="st">"#eaeaea"</span></span>
-<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">duration</span><span class="kw">:</span><span class="at"> </span><span class="dv">2000</span></span>
-<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="fu">preloader</span><span class="kw">:</span></span>
-<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">message</span><span class="kw">:</span><span class="at"> </span><span class="st">"Starting your dashboard..."</span></span>
-<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">style</span><span class="kw">:</span><span class="at"> </span><span class="st">"spinner"</span></span>
-<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
-<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">close_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tooltip</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard (running)"</span></span>
-<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
-<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"minimal"</span></span>
-<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com/my-dashboard"</span></span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">app</span><span class="kw">:</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">name</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard"</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">slug</span><span class="kw">:</span><span class="at"> </span><span class="st">"my-dashboard"</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">version</span><span class="kw">:</span><span class="at"> </span><span class="st">"1.0.0"</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="fu">splash</span><span class="kw">:</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">text</span><span class="kw">:</span><span class="at"> </span><span class="st">"Loading dashboard..."</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">image</span><span class="kw">:</span><span class="at"> </span><span class="st">"assets/logo.png"</span></span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">background</span><span class="kw">:</span><span class="at"> </span><span class="st">"#1a1a2e"</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">text_color</span><span class="kw">:</span><span class="at"> </span><span class="st">"#eaeaea"</span></span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">duration</span><span class="kw">:</span><span class="at"> </span><span class="dv">2000</span></span>
+<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a><span class="fu">preloader</span><span class="kw">:</span></span>
+<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">message</span><span class="kw">:</span><span class="at"> </span><span class="st">"Starting your dashboard..."</span></span>
+<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">style</span><span class="kw">:</span><span class="at"> </span><span class="st">"spinner"</span></span>
+<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-17"><a href="#cb11-17" aria-hidden="true" tabindex="-1"></a><span class="fu">tray</span><span class="kw">:</span></span>
+<span id="cb11-18"><a href="#cb11-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enabled</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb11-19"><a href="#cb11-19" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">close_to_tray</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb11-20"><a href="#cb11-20" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">tooltip</span><span class="kw">:</span><span class="at"> </span><span class="st">"My Dashboard (running)"</span></span>
+<span id="cb11-21"><a href="#cb11-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
+<span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"minimal"</span></span>
+<span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com/my-dashboard"</span></span></code></pre></div>
 <p>That gives you a dark branded splash that lingers for two seconds, a spinner during runtime startup, a tray icon that holds onto the app when the user closes the window, and a clean three-menu bar with a Help &gt; Documentation entry pointing at your docs. Every other key uses its default.</p>
 </section><section class="level2"><h2 id="editing-config-from-r">Editing config from R<a class="anchor" aria-label="anchor" href="#editing-config-from-r"></a>
 </h2>
 <p><code>_shinyelectron.yml</code> is just a YAML file. To edit it from R, read it with <code><a href="https://yaml.r-lib.org/reference/read_yaml.html" class="external-link">yaml::read_yaml()</a></code>, mutate the list, and write it back:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">config_path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="st">"path/to/app"</span>, <span class="st">"_shinyelectron.yml"</span><span class="op">)</span></span>
 <span><span class="va">config</span> <span class="op">&lt;-</span> <span class="fu">yaml</span><span class="fu">::</span><span class="fu"><a href="https://yaml.r-lib.org/reference/read_yaml.html" class="external-link">read_yaml</a></span><span class="op">(</span><span class="va">config_path</span><span class="op">)</span></span>
 <span></span>

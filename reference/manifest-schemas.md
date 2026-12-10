@@ -75,6 +75,7 @@ launcher UI.
           "type": "r-shiny",
           "runtime_strategy": "auto-download",
           "icon": null,
+          "theme": { "background": "#222222", "foreground": "#ffffff", "primary": "#375a7f", "...": "..." },
           "serve": { "kind": "native", "path": "src/apps/dashboard", "runtime_strategy": "auto-download" }
         },
         {
@@ -97,3 +98,9 @@ launcher UI.
         }
       ]
     }
+
+Each app's `theme` holds its shell colours and font, from its own
+`_brand.yml` or else the suite's, with the names `shell_theme_vars()`
+gives. The launcher colours the app's card from `primary` and
+`on_primary`, and the startup page sets every entry as a `--se-<name>`
+CSS property when it opens for that app.

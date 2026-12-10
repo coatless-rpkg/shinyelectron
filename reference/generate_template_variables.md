@@ -87,3 +87,9 @@ which the template renders with a triple mustache, as in
 [`json_for_script()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/json_for_script.md).
 The plain entries are HTML-escaped by a double mustache and belong in
 HTML markup.
+
+The pages' colours and font reach them only as `theme_css` and
+`launcher_theme_css`, one `--se-<name>: <value>;` line per entry, which
+each page places unescaped in its `:root` rule. Every value in them is a
+parsed hex colour, a CSS colour checked by `css_color()`, or a font list
+checked by `brand_font_stack()`.

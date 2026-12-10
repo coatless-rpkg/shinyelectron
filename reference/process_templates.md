@@ -19,6 +19,7 @@ process_templates(
   is_multi_app = FALSE,
   apps_manifest = NULL,
   platform = NULL,
+  brand = NULL,
   verbose = TRUE
 )
 ```
@@ -55,6 +56,13 @@ process_templates(
   read its icon (see
   [`check_tray_icon()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/check_tray_icon.md)).
   `NULL` means the current platform.
+
+- brand:
+
+  A parsed `_brand.yml` for the shell's pages, or `NULL` to read the one
+  the build holds (see
+  [`resolve_brand_yml()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/resolve_brand_yml.md)).
+  A suite passes its own, read from its source folders.
 
 - verbose:
 

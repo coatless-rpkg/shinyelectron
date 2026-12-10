@@ -143,7 +143,7 @@ preloader:
 |----|----|----|
 | `message` | Headline shown above the phase detail | `"Loading application..."` |
 | `style` | Loading indicator: `"spinner"`, `"bar"`, or `"dots"` | `"spinner"` |
-| `background` | Background colour during the preloader phase | `null` (inherit from `_brand.yml`) |
+| `background` | Background colour during the preloader phase (hex or CSS colour) | `null` (inherit from `_brand.yml`) |
 
 The three styles render differently above the progress bar:
 
@@ -211,6 +211,114 @@ content of the corresponding state `<div>`. Any HTML is accepted; inline
 styles are allowed by the lifecycle window’s Content Security Policy.
 Leave both `null` to use the branded defaults driven by your other
 splash and preloader settings.
+
+## Brand
+
+A `_brand.yml` next to your app sets the colours and font of the shell’s
+own screens: the splash, the progress, error and closing screens, and a
+suite’s launcher. shinyelectron reads four values from it, using the
+[brand.yml](https://posit-dev.github.io/brand-yml/) format:
+
+| `_brand.yml` key | Where it shows |
+|----|----|
+| `color.background` | The page behind every screen |
+| `color.foreground` | Titles and text |
+| `color.primary` | The logo tile, progress bars, buttons and launcher icons |
+| `typography.base` | The font, with the system font after it |
+
+The other colours, such as cards, grey text, tags, borders and the
+progress track, are blended from the background and the foreground. A
+dark brand gets light text on slightly lighter cards, and a light brand
+the reverse. Text on the primary colour is white or near-black,
+whichever reads better, and error and warning messages keep a red or
+amber tint that stays readable on both.
+
+``` yaml
+# _brand.yml
+color:
+  background: "#222222"
+  foreground: "#ffffff"
+  primary: "#375a7f"
+typography:
+  base: Lato
+```
+
+Colours are hex values, such as `"#375a7f"`, or colour names, such as
+`darkslategray`. A key can also name a colour from `color.palette`.
+Anything else is ignored, so a `_brand.yml` cannot change the screens’
+layout.
+
+![A dark launcher and a dark startup screen side by side, with labels
+joined to their parts by thin dashed lines. The page behind both is
+color.background. The title and app names are color.foreground, and the
+text uses typography.base.family. The card icons, the logo tile and the
+progress bar are color.primary, with white or near-black text on them.
+The cards, grey text, tags and the progress track are blended from the
+background and foreground. A note says that a Bootswatch theme under
+defaults: shiny: theme: preset fills any colour or font left
+out.](../reference/figures/brand-roles.svg)![A dark launcher and a dark
+startup screen side by side, with labels joined to their parts by thin
+dashed lines. The page behind both is color.background. The title and
+app names are color.foreground, and the text uses
+typography.base.family. The card icons, the logo tile and the progress
+bar are color.primary, with white or near-black text on them. The cards,
+grey text, tags and the progress track are blended from the background
+and foreground. A note says that a Bootswatch theme under defaults:
+shiny: theme: preset fills any colour or font left
+out.](../reference/figures/brand-roles-dark.svg)
+
+Where each part of a \_brand.yml shows on a dark launcher and startup
+screen.
+
+### Bootswatch themes
+
+If your app uses a Bootswatch theme through bslib, name it in
+`_brand.yml` where bslib reads it, and the shell’s screens follow it
+too:
+
+``` yaml
+# _brand.yml
+defaults:
+  shiny:
+    theme:
+      preset: darkly
+```
+
+shinyelectron reads the theme’s colours and font from bslib when you
+export, so bslib must be installed on the machine that builds the app.
+Colours set under `color` win over the theme’s. If bslib is not
+installed, or does not know the name, the export says so and leaves the
+theme out, so the screens use the colours under `color`, or the default
+colours when there are none.
+
+### Which setting wins
+
+1.  `splash.background`, `splash.text_color` and `preloader.background`
+    in `_shinyelectron.yml`.
+2.  The colours and font in `_brand.yml`.
+3.  The Bootswatch theme named in `_brand.yml`.
+4.  The default light colours.
+
+With a brand and no `splash.text_color`, the splash’s loading text uses
+the brand’s grey text. When the brand’s text would not read on
+`splash.background` or `preloader.background`, those screens use white
+or dark text instead. A value that is not a CSS colour is left out with
+a warning. Without a `_brand.yml`, every screen keeps its default
+colours.
+
+> **Note**
+>
+> The shell does not download fonts. Name a font installed on your
+> users’ computers; where it is missing, the system font shows instead.
+
+These settings style the shell’s screens. Your app’s own pages are
+styled by Shiny’s theming, not by shinyelectron, and it needs a package
+that shinyelectron does not add on its own. In R, bslib reads
+`_brand.yml` only when the brand.yml package is installed with the app:
+load it in the app with
+[`library(brand.yml)`](https://posit-dev.github.io/brand-yml/pkg/r/) so
+that it is found as a dependency. In Python, `ui.Theme.from_brand()`
+needs `shiny[theme]` in `requirements.txt`.
 
 ## System tray
 

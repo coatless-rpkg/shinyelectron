@@ -432,7 +432,24 @@ The launcher hands off to one backend at a time; picking a different app returns
 <li>Start a fresh backend for that app.</li>
 </ol>
 <p>Only one app runs at a time. No parallel runtimes, no duplicated processes, no extra installs.</p>
-</section></section><section class="level2"><h2 id="building-your-own-suite">Building your own suite<a class="anchor" aria-label="anchor" href="#building-your-own-suite"></a>
+</section></section><section class="level2"><h2 id="theming-a-suite">Theming a suite<a class="anchor" aria-label="anchor" href="#theming-a-suite"></a>
+</h2>
+<p>A <code>_brand.yml</code> at the suite’s root sets the colours and font of the launcher, and of the startup, progress and error screens of every app. An app with a <code>_brand.yml</code> of its own uses that one instead, for its launcher card and its startup screens. Back at the launcher, the suite’s colours return.</p>
+<pre><code>my-suite/
+├── _shinyelectron.yml
+├── _brand.yml          # the launcher, beta and gamma
+└── apps/
+    ├── alpha/
+    │   ├── app.R
+    │   └── _brand.yml  # alpha's card and startup screens
+    ├── beta/
+    │   └── app.R
+    └── gamma/
+        └── app.R</code></pre>
+<p>Without a <code>_brand.yml</code> at the root, the first app’s styles the launcher, and the apps without one of their own use it too. See <a href="customizations.html#brand">Brand</a> for the keys that are read, Bootswatch themes, and the settings that win over a brand.</p>
+<figure><img class="only-light" src="../reference/figures/brand-sources.svg" alt="A suite folder with a dark _brand.yml at its root and three apps. Alpha has a navy _brand.yml of its own; Beta and Gamma have none. Arrows show the root brand styling the launcher and the startup screens of Beta and Gamma, and Alpha's brand styling Alpha's startup screen. In the dark grey launcher, Alpha's card has a pink icon and Beta's and Gamma's have blue ones. Notes say that without a root _brand.yml, the first app's styles the launcher." style="width: 100%;"><img class="only-dark" src="../reference/figures/brand-sources-dark.svg" alt="A suite folder with a dark _brand.yml at its root and three apps. Alpha has a navy _brand.yml of its own; Beta and Gamma have none. Arrows show the root brand styling the launcher and the startup screens of Beta and Gamma, and Alpha's brand styling Alpha's startup screen. In the dark grey launcher, Alpha's card has a pink icon and Beta's and Gamma's have blue ones. Notes say that without a root _brand.yml, the first app's styles the launcher." style="width: 100%;"><figcaption>
+An app’s own _brand.yml styles its card and startup screens; the suite’s styles everything else.
+</figcaption></figure></section><section class="level2"><h2 id="building-your-own-suite">Building your own suite<a class="anchor" aria-label="anchor" href="#building-your-own-suite"></a>
 </h2>
 <p>From scratch:</p>
 <ol type="1">
@@ -443,7 +460,7 @@ The launcher hands off to one backend at a time; picking a different app returns
 <li>Run <code><a href="../reference/export.html">export()</a></code> on the suite directory.</li>
 </ol>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Minimal example: create suite structure, then export</span></span>
 <span><span class="fu"><a href="../reference/export.html">export</a></span><span class="op">(</span>appdir <span class="op">=</span> <span class="st">"my-suite"</span>, destdir <span class="op">=</span> <span class="st">"my-suite-output"</span><span class="op">)</span></span></code></pre></div>
 </div>
