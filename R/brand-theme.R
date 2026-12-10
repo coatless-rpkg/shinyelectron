@@ -249,3 +249,53 @@ brand_theme <- function(brand) {
   }
   theme
 }
+
+# A colour the developer set in _shinyelectron.yml (splash or preloader). It
+# may be any CSS value, such as rgb() or a url() with a colour, as the docs
+# allow; anything that could end the declaration or the <style> block is
+# dropped.
+config_css_value <- function(x) {
+  if (!is.character(x) || length(x) != 1L || is.na(x)) return(NULL)
+  x <- trimws(x)
+  if (!nzchar(x) || grepl("[<>{};\\\\\n\r]", x)) return(NULL)
+  x
+}
+
+#' Everything the shell's pages style themselves with
+#'
+#' @param brand A parsed `_brand.yml`, or `NULL`.
+#' @param config The app's configuration, for its `splash` and `preloader`
+#'   settings, which win over the brand.
+#' @return The entries of [brand_theme()] plus `splash_background`,
+#'   `preloader_background` and `splash_text`.
+#' @keywords internal
+#' @noRd
+shell_theme_vars <- function(brand, config) {
+  theme <- brand_theme(brand)
+  # The config is merged with the defaults, so the default text colour means
+  # that none was set.
+  default_text <- SHINYELECTRON_DEFAULTS$splash$text_color
+  text_color <- config$splash$text_color
+  splash_text <- if (!identical(text_color, default_text)) config_css_value(text_color)
+  if (is.null(splash_text)) {
+    unbranded <- identical(theme$background, SHELL_THEME_DEFAULT$background) &&
+      identical(theme$foreground, SHELL_THEME_DEFAULT$foreground)
+    splash_text <- if (unbranded) default_text else theme$muted
+  }
+  c(theme, list(
+    splash_background = config_css_value(config$splash$background) %||% theme$background,
+    preloader_background = config_css_value(config$preloader$background) %||% theme$background,
+    splash_text = splash_text
+  ))
+}
+
+#' Write a theme as CSS custom properties
+#'
+#' @param vars A named list of CSS values, such as [shell_theme_vars()] gives.
+#' @return One `--se-<name>: <value>;` line per entry, with `_` in a name
+#'   written as `-`.
+#' @keywords internal
+#' @noRd
+theme_css_vars <- function(vars) {
+  paste0("--se-", gsub("_", "-", names(vars)), ": ", unlist(vars), ";", collapse = "\n")
+}

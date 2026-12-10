@@ -269,7 +269,6 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
   expect_identical(vars$help_url_js, "https://example.org/?a=1&b=it\\'s")
   expect_identical(vars$log_dir_js, "C:\\\\logs")
   expect_identical(vars$log_level_js, "info")
-  expect_identical(vars$preloader_background_js, "url(\\'bg.png\\') #fff")
   expect_identical(
     vars$apps_json,
     '[{"id":"a","name":"\\u003CA>","description":"","path":"p","type":"r-shiny"}]'
@@ -309,7 +308,7 @@ test_that("templates put config strings into JavaScript only through escaped var
     expect_equal(setdiff(vars[!triple], safe_double), character(0), info = file)
   }
   # The scan reaches main.js and the script blocks of both HTML pages.
-  expect_true(all(c("app_name_js", "preloader_background_js", "apps_json") %in% triple_seen))
+  expect_true(all(c("app_name_js", "apps_json") %in% triple_seen))
 })
 
 test_that("*_js values sit inside single-quoted strings in template scripts", {
@@ -380,12 +379,10 @@ test_that("lifecycle and launcher scripts keep hostile settings inside their val
       )
     }
   }
+  # A preloader background that could end the <style> block is not used.
   lifecycle <- readLines(file.path(out, "lifecycle.html"))
-  expect_true(any(grepl(
-    paste0("var preloaderBackground = '", js_str(hostile_background), "';"),
-    lifecycle, fixed = TRUE
-  )))
-  expect_false(any(grepl("&amp;", lifecycle, fixed = TRUE)))
+  expect_true(any(grepl("--se-preloader-background: #f8fafc;", lifecycle, fixed = TRUE)))
+  expect_false(any(grepl("it's.png", lifecycle, fixed = TRUE)))
   launcher <- readLines(file.path(out, "launcher.html"))
   expect_true(any(grepl(
     paste0("var apps = ", json_for_script(hostile_apps()), ";"),
@@ -447,8 +444,6 @@ test_that("lifecycle and launcher scripts parse and keep their values", {
     expect_equal(check$status, 0L, info = paste0(page, ": ", check$stderr))
   }
 
-  lifecycle <- readLines(file.path(out, "lifecycle.html"))
-  expect_equal(js_values(lifecycle, "var preloaderBackground = "), hostile_background)
 
   launcher <- readLines(file.path(out, "launcher.html"))
   apps <- node_values(js_assignment(launcher, "var apps = "), simplify = FALSE)[[1]]
@@ -1114,4 +1109,11 @@ test_that("usage.html keeps the lifecycle page's policy and only listens for rea
   script <- withr::local_tempfile(lines = body, fileext = ".js")
   check <- processx::run("node", c("--check", script), error_on_status = FALSE)
   expect_equal(check$status, 0L, info = check$stderr)
+})
+
+test_that("theme_css_vars writes one custom property per entry", {
+  expect_identical(
+    theme_css_vars(list(background = "#222222", on_primary = "#ffffff")),
+    "--se-background: #222222;\n--se-on-primary: #ffffff;"
+  )
 })

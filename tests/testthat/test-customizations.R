@@ -95,6 +95,93 @@ test_that("preloader.background falls back to brand background, then to a litera
   expect_equal(override$preloader_background, "#222222")
 })
 
+# Render one of the shell's pages the way render_shared_templates() does.
+.render_page <- function(page, vars) {
+  path <- system.file("electron", "shared", page, package = "shinyelectron")
+  whisker::whisker.render(paste(readLines(path, warn = FALSE), collapse = "\n"), vars)
+}
+
+# The page's :root rule, which holds the theme's custom properties.
+.root_rule <- function(html) regmatches(html, regexpr(":root \\{[^}]*\\}", html))
+
+.has_property <- function(root, name, value) {
+  grepl(paste0("--se-", name, ": ", value), root, fixed = TRUE)
+}
+
+test_that("with no brand the pages render today's colours", {
+  vars <- .cust_template_vars()
+  for (page in c("launcher.html", "lifecycle.html")) {
+    html <- .render_page(page, vars)
+    root <- .root_rule(html)
+    expect_length(root, 1)
+    for (name in names(SHELL_THEME_DEFAULT)) {
+      value <- paste0(SHELL_THEME_DEFAULT[[name]], ";")
+      expect_true(.has_property(root, gsub("_", "-", name), value), info = paste(page, name))
+    }
+    expect_true(.has_property(root, "splash-background", "#f8fafc;"), info = page)
+    expect_true(.has_property(root, "preloader-background", "#f8fafc;"), info = page)
+    expect_true(.has_property(root, "splash-text", "#333333;"), info = page)
+
+    # Every other colour on the page comes from those properties, but for the
+    # error icon's red and white and the cards' shadows.
+    rest <- sub(root, "", html, fixed = TRUE)
+    hexes <- regmatches(rest, gregexpr("#[0-9A-Fa-f]{3,8}\\b", rest))[[1]]
+    expect_equal(setdiff(hexes, "#ef4444"), character(0), info = page)
+    whites <- regmatches(rest, gregexpr(":\\s*white\\b", rest))[[1]]
+    expect_length(whites, if (page == "lifecycle.html") 1L else 0L)
+    rgba_lines <- grep("rgba\\(", strsplit(rest, "\n")[[1]], value = TRUE)
+    expect_true(all(grepl("box-shadow", rgba_lines)), info = page)
+  }
+})
+
+test_that("a brand's colours and font reach the pages", {
+  brand <- list(
+    color = list(background = "#222222", foreground = "#ffffff"),
+    typography = list(base = list(family = "Lato"))
+  )
+  vars <- .cust_template_vars(brand = brand)
+  for (page in c("launcher.html", "lifecycle.html")) {
+    root <- .root_rule(.render_page(page, vars))
+    expect_true(.has_property(root, "background", "#222222;"), info = page)
+    expect_true(.has_property(root, "font", "\"Lato\", system-ui"), info = page)
+    expect_true(.has_property(root, "splash-background", "#222222;"), info = page)
+    # Without a splash text colour of its own, the splash text is the brand's grey.
+    expect_true(.has_property(root, "splash-text", paste0(brand_theme(brand)$muted, ";")), info = page)
+  }
+})
+
+test_that("a brand cannot inject into the pages", {
+  vars <- .cust_template_vars(
+    splash = list(background = "#000; } body { display:none }"),
+    brand = list(
+      color = list(background = "</style><script>x</script>"),
+      typography = list(base = list(family = "x; } body { display:none"))
+    )
+  )
+  for (page in c("launcher.html", "lifecycle.html")) {
+    html <- .render_page(page, vars)
+    expect_false(grepl("</style><script>", html, fixed = TRUE), info = page)
+    expect_false(grepl("display:none }", html, fixed = TRUE), info = page)
+    expect_false(grepl("body { display:none", html, fixed = TRUE), info = page)
+    root <- .root_rule(html)
+    expect_true(.has_property(root, "background", "#f8fafc;"), info = page)
+    expect_true(.has_property(root, "splash-background", "#f8fafc;"), info = page)
+    expect_true(.has_property(root, "font", paste0(SHELL_THEME_DEFAULT$font, ";")), info = page)
+  }
+})
+
+test_that("splash and preloader settings still win over the brand", {
+  vars <- .cust_template_vars(
+    splash = list(background = "#1a1a2e", text_color = "#eaeaea"),
+    preloader = list(background = "#ffffff"),
+    brand = list(color = list(background = "#222222", foreground = "#ffffff"))
+  )
+  root <- .root_rule(.render_page("lifecycle.html", vars))
+  expect_true(.has_property(root, "splash-background", "#1a1a2e;"))
+  expect_true(.has_property(root, "preloader-background", "#ffffff;"))
+  expect_true(.has_property(root, "splash-text", "#eaeaea;"))
+})
+
 test_that("preloader_style booleans are mutually exclusive and match preloader.style", {
   spinner <- .cust_template_vars(preloader = list(style = "spinner"))
   expect_true(spinner$preloader_style_spinner)
