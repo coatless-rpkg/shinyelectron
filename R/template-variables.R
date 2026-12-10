@@ -18,6 +18,12 @@
 #' JSON inlined into a script is built with [json_for_script()]. The plain
 #' entries are HTML-escaped by a double mustache and belong in HTML markup.
 #'
+#' The pages' colours and font reach them only as `theme_css` and
+#' `launcher_theme_css`, one `--se-<name>: <value>;` line per entry, which
+#' each page places unescaped in its `:root` rule. Every value in them is a
+#' parsed hex colour, a CSS colour checked by `css_color()`, or a font list
+#' checked by `brand_font_stack()`.
+#'
 #' @param app_name Character. Display name of the app.
 #' @param app_slug Character. Path-safe slug derived from app_name.
 #' @param app_type Character. `"r-shiny"` or `"py-shiny"`.
@@ -160,9 +166,7 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     # Splash screen
     splash_enabled = config$splash$enabled %||% SHINYELECTRON_DEFAULTS$splash$enabled,
     splash_duration = config$splash$duration %||% SHINYELECTRON_DEFAULTS$splash$duration,
-    splash_background = theme_vars$splash_background,
     splash_text = config$splash$text %||% SHINYELECTRON_DEFAULTS$splash$text,
-    splash_text_color = theme_vars$splash_text,
     has_splash_image = !is.null(config$splash$image),
     splash_image = if (!is.null(config$splash$image)) "assets/splash-image.png" else "",
 
@@ -172,7 +176,6 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     preloader_style_bar = identical(config$preloader$style %||% "spinner", "bar"),
     preloader_style_dots = identical(config$preloader$style %||% "spinner", "dots"),
     preloader_message = config$preloader$message %||% SHINYELECTRON_DEFAULTS$preloader$message,
-    preloader_background = theme_vars$preloader_background,
 
     # Custom lifecycle HTML
     has_custom_splash = !is.null(config$lifecycle$custom_splash_html),

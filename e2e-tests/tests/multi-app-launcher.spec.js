@@ -358,7 +358,8 @@ test.describe('Multi-App Launcher - brand', () => {
     await window.waitForSelector('.app-card', { timeout: 10000 });
     await window.locator('.app-card').nth(0).click();
 
-    // The startup screen shows for at least the splash's 1.5 seconds.
+    // The startup screen stays up while the app's R process starts, which
+    // takes seconds, so its colours can be read before the app loads.
     await window.waitForURL(/lifecycle\.html/, { timeout: 30000 });
     expect(await bodyColors(window)).toEqual({
       background: 'rgb(26, 26, 46)', text: 'rgb(238, 238, 238)',

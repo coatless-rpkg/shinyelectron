@@ -29,6 +29,12 @@
   )
 }
 
+# The value of one of the page's custom properties.
+.property <- function(root, name) {
+  found <- regmatches(root, regexpr(paste0("--se-", name, ": [^;]+;"), root))
+  sub(paste0("^--se-", name, ": (.*);$"), "\\1", found)
+}
+
 test_that("SHINYELECTRON_DEFAULTS$splash matches the wired schema", {
   defaults <- SHINYELECTRON_DEFAULTS$splash
   expect_true(defaults$enabled)
@@ -54,7 +60,17 @@ test_that("splash defaults flow through to template variables", {
   expect_true(vars$splash_enabled)
   expect_equal(vars$splash_duration, 1500L)
   expect_equal(vars$splash_text, "Loading...")
-  expect_equal(vars$splash_text_color, "#333333")
+  expect_equal(.property(vars$theme_css, "splash-text"), "#333333")
+})
+
+test_that("colours reach the templates only through the theme's CSS properties", {
+  vars <- .cust_template_vars(
+    splash = list(background = "#000000", text_color = "#ffffff"),
+    preloader = list(background = "#222222")
+  )
+  expect_null(vars$splash_background)
+  expect_null(vars$splash_text_color)
+  expect_null(vars$preloader_background)
 })
 
 test_that("splash.enabled FALSE flows through to template variables", {
@@ -69,30 +85,30 @@ test_that("splash.duration overrides flow through to template variables", {
 
 test_that("splash.background falls back to brand background, then to a literal default", {
   no_brand <- .cust_template_vars()
-  expect_equal(no_brand$splash_background, "#f8fafc")
+  expect_equal(.property(no_brand$theme_css, "splash-background"), "#f8fafc")
 
   with_brand <- .cust_template_vars(brand = list(color = list(background = "#1a1a2e")))
-  expect_equal(with_brand$splash_background, "#1a1a2e")
+  expect_equal(.property(with_brand$theme_css, "splash-background"), "#1a1a2e")
 
   override <- .cust_template_vars(
     splash = list(background = "#000000"),
     brand = list(color = list(background = "#1a1a2e"))
   )
-  expect_equal(override$splash_background, "#000000")
+  expect_equal(.property(override$theme_css, "splash-background"), "#000000")
 })
 
 test_that("preloader.background falls back to brand background, then to a literal default", {
   no_brand <- .cust_template_vars()
-  expect_equal(no_brand$preloader_background, "#f8fafc")
+  expect_equal(.property(no_brand$theme_css, "preloader-background"), "#f8fafc")
 
   with_brand <- .cust_template_vars(brand = list(color = list(background = "#1a1a2e")))
-  expect_equal(with_brand$preloader_background, "#1a1a2e")
+  expect_equal(.property(with_brand$theme_css, "preloader-background"), "#1a1a2e")
 
   override <- .cust_template_vars(
     preloader = list(background = "#222222"),
     brand = list(color = list(background = "#1a1a2e"))
   )
-  expect_equal(override$preloader_background, "#222222")
+  expect_equal(.property(override$theme_css, "preloader-background"), "#222222")
 })
 
 # Render one of the shell's pages the way render_shared_templates() does.
@@ -184,12 +200,6 @@ test_that("splash and preloader settings still win over the brand", {
   expect_true(.has_property(root, "preloader-background", "#ffffff;"))
   expect_true(.has_property(root, "splash-text", "#eaeaea;"))
 })
-
-# The value of one of the page's custom properties.
-.property <- function(root, name) {
-  found <- regmatches(root, regexpr(paste0("--se-", name, ": [^;]+;"), root))
-  sub(paste0("^--se-", name, ": (.*);$"), "\\1", found)
-}
 
 test_that("a splash or preloader colour that could break the page is not used", {
   for (bad in c("rgb(30, 30, 30", "#123456 /* dark", "url('bg.png #111111", "red; }")) {

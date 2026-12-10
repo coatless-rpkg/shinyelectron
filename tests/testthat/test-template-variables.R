@@ -259,8 +259,7 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
     config = list(
       app = list(version = 2, log_level = "info", log_dir = "C:\\logs"),
       tray = list(icon = "icons/Bob's tray.png"),
-      menu = list(help_url = "https://example.org/?a=1&b=it's"),
-      preloader = list(background = "rgb(255, 255, 255)")
+      menu = list(help_url = "https://example.org/?a=1&b=it's")
     ),
     is_multi_app = TRUE,
     apps_manifest = list(list(id = "a", name = "<A>", description = "", path = "p", type = "r-shiny"))
@@ -279,7 +278,6 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
   )
   # The plain entries stay as they are for the HTML templates.
   expect_identical(vars$app_name, "Bob's App")
-  expect_identical(vars$preloader_background, "rgb(255, 255, 255)")
 })
 
 test_that("templates put config strings into JavaScript only through escaped variables", {
