@@ -437,11 +437,14 @@ test_that("lifecycle and launcher scripts parse and keep their values", {
 
   out <- render_html_pages()
   for (page in c("lifecycle.html", "launcher.html")) {
+    # The startup page sets its app's colours in a script of its own, in <head>.
     bodies <- script_bodies(read_text(file.path(out, page)))
-    expect_length(bodies, 1)
-    script <- withr::local_tempfile(lines = bodies, fileext = ".js")
-    check <- processx::run("node", c("--check", script), error_on_status = FALSE)
-    expect_equal(check$status, 0L, info = paste0(page, ": ", check$stderr))
+    expect_length(bodies, if (page == "lifecycle.html") 2L else 1L)
+    for (body in bodies) {
+      script <- withr::local_tempfile(lines = body, fileext = ".js")
+      check <- processx::run("node", c("--check", script), error_on_status = FALSE)
+      expect_equal(check$status, 0L, info = paste0(page, ": ", check$stderr))
+    }
   }
 
 

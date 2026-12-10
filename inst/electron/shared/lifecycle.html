@@ -105,6 +105,21 @@
     @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
+  <script>
+    // In a suite, show the colours of the app being started, named by the
+    // ?app= in this page's address. Its theme replaces the suite's. This runs
+    // before the body exists, so the page never shows the suite's colours
+    // first.
+    (function() {
+      var appThemes = {{{app_themes_json}}};
+      var appId = new URLSearchParams(location.search).get('app');
+      var theme = appId !== null && Object.prototype.hasOwnProperty.call(appThemes, appId) ? appThemes[appId] : null;
+      if (!theme) return;
+      Object.keys(theme).forEach(function(key) {
+        document.documentElement.style.setProperty('--se-' + key.replace(/_/g, '-'), theme[key]);
+      });
+    })();
+  </script>
 </head>
 <body>
   <div class="container">
@@ -207,18 +222,6 @@
   </div>
 
   <script>
-    // In a suite, show the colours of the app being started, named by the
-    // ?app= in this page's address. Its theme replaces the suite's.
-    (function() {
-      var appThemes = {{{app_themes_json}}};
-      var appId = new URLSearchParams(location.search).get('app');
-      var theme = appId !== null && Object.prototype.hasOwnProperty.call(appThemes, appId) ? appThemes[appId] : null;
-      if (!theme) return;
-      Object.keys(theme).forEach(function(key) {
-        document.documentElement.style.setProperty('--se-' + key.replace(/_/g, '-'), theme[key]);
-      });
-    })();
-
     var splashEnabled = {{#splash_enabled}}true{{/splash_enabled}}{{^splash_enabled}}false{{/splash_enabled}};
     var splashStartTime = Date.now();
     var splashMinDuration = {{splash_duration}};
