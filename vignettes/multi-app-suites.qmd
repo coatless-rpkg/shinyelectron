@@ -229,6 +229,28 @@ A suite runs a single R or Python process. Switching apps follows four steps:
 
 Only one app runs at a time. No parallel runtimes, no duplicated processes, no extra installs.
 
+## Theming a suite
+
+A `_brand.yml` at the suite's root sets the colours and font of the launcher, and of the startup, progress and error screens of every app. An app with a `_brand.yml` of its own uses that one instead, for its launcher card and its startup screens. Back at the launcher, the suite's colours return.
+
+```
+my-suite/
+├── _shinyelectron.yml
+├── _brand.yml          # the launcher, beta and gamma
+└── apps/
+    ├── alpha/
+    │   ├── app.R
+    │   └── _brand.yml  # alpha's card and startup screens
+    ├── beta/
+    │   └── app.R
+    └── gamma/
+        └── app.R
+```
+
+Without a `_brand.yml` at the root, the first app's styles the launcher, and the apps without one of their own use it too. See [Brand](customizations.html#brand) for the keys that are read, Bootswatch themes, and the settings that win over a brand.
+
+<figure><img class="only-light" src="../man/figures/brand-sources.svg" alt="A suite folder with a dark _brand.yml at its root and three apps. Alpha has a navy _brand.yml of its own; Beta and Gamma have none. Arrows show the root brand styling the launcher and the startup screens of Beta and Gamma, and Alpha's brand styling Alpha's startup screen. In the dark grey launcher, Alpha's card has a pink icon and Beta's and Gamma's have blue ones. Notes say that without a root _brand.yml, the first app's styles the launcher." style="width: 100%;" /><img class="only-dark" src="../man/figures/brand-sources-dark.svg" alt="A suite folder with a dark _brand.yml at its root and three apps. Alpha has a navy _brand.yml of its own; Beta and Gamma have none. Arrows show the root brand styling the launcher and the startup screens of Beta and Gamma, and Alpha's brand styling Alpha's startup screen. In the dark grey launcher, Alpha's card has a pink icon and Beta's and Gamma's have blue ones. Notes say that without a root _brand.yml, the first app's styles the launcher." style="width: 100%;" /><figcaption>An app's own _brand.yml styles its card and startup screens; the suite's styles everything else.</figcaption></figure>
+
 ## Building your own suite
 
 From scratch:

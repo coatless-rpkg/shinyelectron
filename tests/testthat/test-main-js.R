@@ -316,3 +316,37 @@ test_that("the shell reads a development update feed only when unpackaged", {
   expect_no_match(paste(readLines(render_main_js(cfg)), collapse = "\n"),
                   "dev-app-update.yml", fixed = TRUE)
 })
+
+test_that("the startup page is opened with the picked app's id", {
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.which("node")), "Node.js not available")
+  main <- paste(readLines(render_main_js(default_config(), is_multi_app = TRUE)), collapse = "\n")
+  fn <- regmatches(main, regexpr("function loadShellPage\\(page\\) \\{[\\s\\S]*?\\n\\}\\n", main, perl = TRUE))
+  expect_length(fn, 1)
+  script <- withr::local_tempfile(fileext = ".js", lines = c(
+    "let lastSelectedAppId = 'my app';",
+    "const shellPageUrl = (page) => 'file:///opt/app/' + page;",
+    "const loaded = [];",
+    "const mainWindow = { loadURL: (url) => { loaded.push(url); return Promise.resolve(); } };",
+    fn,
+    "loadShellPage('lifecycle.html');",
+    "loadShellPage('launcher.html');",
+    "lastSelectedAppId = null;",
+    "loadShellPage('lifecycle.html');",
+    "console.log(JSON.stringify(loaded));"
+  ))
+  run <- processx::run(Sys.which("node"), script)
+  expect_identical(
+    jsonlite::fromJSON(run$stdout),
+    c("file:///opt/app/lifecycle.html?app=my%20app", "file:///opt/app/launcher.html",
+      "file:///opt/app/lifecycle.html")
+  )
+})
+
+test_that("only Back to Launcher forgets the picked app, so retry keeps its colours", {
+  main <- readLines(render_main_js(default_config(), is_multi_app = TRUE))
+  clears <- grep("^\\s+lastSelectedAppId = null;", main)
+  expect_length(clears, 1)
+  starts <- grep("^function ", main)
+  expect_match(main[max(starts[starts < clears])], "^function backToLauncher\\(")
+})

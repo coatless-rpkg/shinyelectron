@@ -75,10 +75,14 @@ hostile_apps <- function() {
 
 # Render a suite with the hostile settings; returns the output directory.
 render_html_pages <- function(app_name = "Test App", env = parent.frame()) {
-  main_path <- render_main_js(
-    list(preloader = list(background = hostile_background)),
-    app_name = app_name, is_multi_app = TRUE, apps_manifest = hostile_apps(),
-    env = env
+  # The hostile background is not a CSS colour, so the config check drops it.
+  expect_warning(
+    main_path <- render_main_js(
+      list(preloader = list(background = hostile_background)),
+      app_name = app_name, is_multi_app = TRUE, apps_manifest = hostile_apps(),
+      env = env
+    ),
+    "preloader.background"
   )
   dirname(main_path)
 }
@@ -255,8 +259,7 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
     config = list(
       app = list(version = 2, log_level = "info", log_dir = "C:\\logs"),
       tray = list(icon = "icons/Bob's tray.png"),
-      menu = list(help_url = "https://example.org/?a=1&b=it's"),
-      preloader = list(background = "url('bg.png') #fff")
+      menu = list(help_url = "https://example.org/?a=1&b=it's")
     ),
     is_multi_app = TRUE,
     apps_manifest = list(list(id = "a", name = "<A>", description = "", path = "p", type = "r-shiny"))
@@ -269,14 +272,12 @@ test_that("config strings used in JavaScript literals get escaped *_js entries",
   expect_identical(vars$help_url_js, "https://example.org/?a=1&b=it\\'s")
   expect_identical(vars$log_dir_js, "C:\\\\logs")
   expect_identical(vars$log_level_js, "info")
-  expect_identical(vars$preloader_background_js, "url(\\'bg.png\\') #fff")
   expect_identical(
     vars$apps_json,
     '[{"id":"a","name":"\\u003CA>","description":"","path":"p","type":"r-shiny"}]'
   )
   # The plain entries stay as they are for the HTML templates.
   expect_identical(vars$app_name, "Bob's App")
-  expect_identical(vars$preloader_background, "url('bg.png') #fff")
 })
 
 test_that("templates put config strings into JavaScript only through escaped variables", {
@@ -309,7 +310,7 @@ test_that("templates put config strings into JavaScript only through escaped var
     expect_equal(setdiff(vars[!triple], safe_double), character(0), info = file)
   }
   # The scan reaches main.js and the script blocks of both HTML pages.
-  expect_true(all(c("app_name_js", "preloader_background_js", "apps_json") %in% triple_seen))
+  expect_true(all(c("app_name_js", "app_themes_json", "apps_json") %in% triple_seen))
 })
 
 test_that("*_js values sit inside single-quoted strings in template scripts", {
@@ -380,12 +381,10 @@ test_that("lifecycle and launcher scripts keep hostile settings inside their val
       )
     }
   }
+  # A preloader background that could end the <style> block is not used.
   lifecycle <- readLines(file.path(out, "lifecycle.html"))
-  expect_true(any(grepl(
-    paste0("var preloaderBackground = '", js_str(hostile_background), "';"),
-    lifecycle, fixed = TRUE
-  )))
-  expect_false(any(grepl("&amp;", lifecycle, fixed = TRUE)))
+  expect_true(any(grepl("--se-preloader-background: #f8fafc;", lifecycle, fixed = TRUE)))
+  expect_false(any(grepl("it's.png", lifecycle, fixed = TRUE)))
   launcher <- readLines(file.path(out, "launcher.html"))
   expect_true(any(grepl(
     paste0("var apps = ", json_for_script(hostile_apps()), ";"),
@@ -440,15 +439,16 @@ test_that("lifecycle and launcher scripts parse and keep their values", {
 
   out <- render_html_pages()
   for (page in c("lifecycle.html", "launcher.html")) {
+    # The startup page sets its app's colours in a script of its own, in <head>.
     bodies <- script_bodies(read_text(file.path(out, page)))
-    expect_length(bodies, 1)
-    script <- withr::local_tempfile(lines = bodies, fileext = ".js")
-    check <- processx::run("node", c("--check", script), error_on_status = FALSE)
-    expect_equal(check$status, 0L, info = paste0(page, ": ", check$stderr))
+    expect_length(bodies, if (page == "lifecycle.html") 2L else 1L)
+    for (body in bodies) {
+      script <- withr::local_tempfile(lines = body, fileext = ".js")
+      check <- processx::run("node", c("--check", script), error_on_status = FALSE)
+      expect_equal(check$status, 0L, info = paste0(page, ": ", check$stderr))
+    }
   }
 
-  lifecycle <- readLines(file.path(out, "lifecycle.html"))
-  expect_equal(js_values(lifecycle, "var preloaderBackground = "), hostile_background)
 
   launcher <- readLines(file.path(out, "launcher.html"))
   apps <- node_values(js_assignment(launcher, "var apps = "), simplify = FALSE)[[1]]
@@ -1114,4 +1114,11 @@ test_that("usage.html keeps the lifecycle page's policy and only listens for rea
   script <- withr::local_tempfile(lines = body, fileext = ".js")
   check <- processx::run("node", c("--check", script), error_on_status = FALSE)
   expect_equal(check$status, 0L, info = check$stderr)
+})
+
+test_that("theme_css_vars writes one custom property per entry", {
+  expect_identical(
+    theme_css_vars(list(background = "#222222", on_primary = "#ffffff")),
+    "--se-background: #222222;\n--se-on-primary: #ffffff;"
+  )
 })

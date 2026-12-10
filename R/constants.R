@@ -92,7 +92,7 @@ SHINYELECTRON_DEFAULTS <- list(
   splash = list(
     enabled = TRUE,
     duration = 1500L,    # minimum display time in ms before transitioning out
-    background = NULL,   # null falls back to brand_background
+    background = NULL,   # null falls back to the _brand.yml background
     image = NULL,
     text = "Loading...",
     text_color = "#333333"
@@ -141,7 +141,7 @@ SHINYELECTRON_DEFAULTS <- list(
   preloader = list(
     style = "spinner",  # "spinner", "bar", "dots"
     message = "Loading application...",
-    background = NULL   # null falls back to brand_background
+    background = NULL   # null falls back to the _brand.yml background
   ),
 
   # Container defaults

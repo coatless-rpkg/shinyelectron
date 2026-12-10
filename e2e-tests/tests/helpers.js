@@ -134,9 +134,12 @@ function createTestApp(tmpDir, appCode) {
 /**
  * Create a temporary multi-app project.
  * @param {string} tmpDir - Temp directory path.
- * @param {object[]} apps - Array of { id, name, description, code }.
+ * @param {object[]} apps - Array of { id, name, description, code, brand },
+ *   where brand, if given, is the text of the app's own _brand.yml.
+ * @param {object} [options]
+ * @param {string} [options.brand] - The text of a _brand.yml for the suite's root.
  */
-function createMultiAppProject(tmpDir, apps) {
+function createMultiAppProject(tmpDir, apps, options = {}) {
   fs.mkdirSync(tmpDir, { recursive: true });
 
   const config = {
@@ -156,12 +159,18 @@ function createMultiAppProject(tmpDir, apps) {
     yamlStr += `  - id: "${a.id}"\n    name: "${a.name}"\n    description: "${a.description}"\n    path: "${a.path}"\n`;
   }
   fs.writeFileSync(path.join(tmpDir, '_shinyelectron.yml'), yamlStr);
+  if (options.brand) {
+    fs.writeFileSync(path.join(tmpDir, '_brand.yml'), options.brand);
+  }
 
   // Create each app
   for (const a of apps) {
     const appDir = path.join(tmpDir, 'apps', a.id);
     fs.mkdirSync(appDir, { recursive: true });
     fs.writeFileSync(path.join(appDir, 'app.R'), a.code);
+    if (a.brand) {
+      fs.writeFileSync(path.join(appDir, '_brand.yml'), a.brand);
+    }
   }
 }
 

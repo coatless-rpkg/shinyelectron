@@ -18,6 +18,12 @@
 #' JSON inlined into a script is built with [json_for_script()]. The plain
 #' entries are HTML-escaped by a double mustache and belong in HTML markup.
 #'
+#' The pages' colours and font reach them only as `theme_css` and
+#' `launcher_theme_css`, one `--se-<name>: <value>;` line per entry, which
+#' each page places unescaped in its `:root` rule. Every value in them is a
+#' parsed hex colour, a CSS colour checked by `css_color()`, or a font list
+#' checked by `brand_font_stack()`.
+#'
 #' @param app_name Character. Display name of the app.
 #' @param app_slug Character. Path-safe slug derived from app_name.
 #' @param app_type Character. `"r-shiny"` or `"py-shiny"`.
@@ -82,8 +88,7 @@ generate_template_variables <- function(app_name, app_slug, app_type,
   help_url <- config$menu$help_url %||% ""
   log_level <- config$app$log_level %||% SHINYELECTRON_DEFAULTS$logging$log_level
   log_dir <- config$app$log_dir %||% ""
-  preloader_background <- config$preloader$background %||%
-    (brand$color$background %||% "#f8fafc")
+  theme_vars <- shell_theme_vars(brand, config)
 
   list(
     app_name = app_name,
@@ -117,10 +122,11 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     backend_module = backend_module,
     backend_config_json = json_for_script(backend_config),
 
-    # Brand variables (from _brand.yml or defaults)
-    brand_primary = brand$color$primary %||% "#2563eb",
-    brand_background = brand$color$background %||% "#f8fafc",
-    brand_font = brand$typography$base$family %||% "",
+    # The pages' colours and font, as CSS custom properties: the startup page's
+    # from _brand.yml and the splash and preloader settings, the launcher's
+    # from _brand.yml alone.
+    theme_css = theme_css_vars(theme_vars),
+    launcher_theme_css = theme_css_vars(brand_theme(brand)),
     app_name_initial = substr(app_name, 1, 1),
 
     # Lifecycle
@@ -160,9 +166,7 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     # Splash screen
     splash_enabled = config$splash$enabled %||% SHINYELECTRON_DEFAULTS$splash$enabled,
     splash_duration = config$splash$duration %||% SHINYELECTRON_DEFAULTS$splash$duration,
-    splash_background = config$splash$background %||% (brand$color$background %||% "#f8fafc"),
     splash_text = config$splash$text %||% SHINYELECTRON_DEFAULTS$splash$text,
-    splash_text_color = config$splash$text_color %||% SHINYELECTRON_DEFAULTS$splash$text_color,
     has_splash_image = !is.null(config$splash$image),
     splash_image = if (!is.null(config$splash$image)) "assets/splash-image.png" else "",
 
@@ -172,8 +176,6 @@ generate_template_variables <- function(app_name, app_slug, app_type,
     preloader_style_bar = identical(config$preloader$style %||% "spinner", "bar"),
     preloader_style_dots = identical(config$preloader$style %||% "spinner", "dots"),
     preloader_message = config$preloader$message %||% SHINYELECTRON_DEFAULTS$preloader$message,
-    preloader_background = preloader_background,
-    preloader_background_js = js_str(preloader_background),
 
     # Custom lifecycle HTML
     has_custom_splash = !is.null(config$lifecycle$custom_splash_html),
@@ -190,7 +192,10 @@ generate_template_variables <- function(app_name, app_slug, app_type,
 
     # Multi-app
     is_multi_app = is_multi_app,
-    apps_json = if (is_multi_app) json_for_script(apps_manifest) else "[]"
+    apps_json = if (is_multi_app) json_for_script(apps_manifest) else "[]",
+    # Each suite app's startup colours by app id, which the startup page picks
+    # from by the ?app= in its address.
+    app_themes_json = if (is_multi_app) json_for_script(app_themes(apps_manifest)) else "{}"
   )
 }
 
@@ -260,4 +265,11 @@ json_for_script <- function(x) {
 #' @keywords internal
 is_nonempty_string <- function(x) {
   is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+}
+
+# The theme of each app in a suite's manifest, by app id. An app without one
+# is left out, and the startup page keeps the suite's colours for it.
+app_themes <- function(apps_manifest) {
+  themed <- Filter(function(a) !is.null(a$theme), apps_manifest)
+  stats::setNames(lapply(themed, `[[`, "theme"), vapply(themed, `[[`, character(1), "id"))
 }

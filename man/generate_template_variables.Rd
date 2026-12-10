@@ -61,5 +61,11 @@ literal also has an escaped \verb{*_js} entry (see \code{\link[=js_str]{js_str()
 template renders with a triple mustache, as in \code{'{{{app_name_js}}}'}.
 JSON inlined into a script is built with \code{\link[=json_for_script]{json_for_script()}}. The plain
 entries are HTML-escaped by a double mustache and belong in HTML markup.
+
+The pages' colours and font reach them only as \code{theme_css} and
+\code{launcher_theme_css}, one \verb{--se-<name>: <value>;} line per entry, which
+each page places unescaped in its \verb{:root} rule. Every value in them is a
+parsed hex colour, a CSS colour checked by \code{css_color()}, or a font list
+checked by \code{brand_font_stack()}.
 }
 \keyword{internal}

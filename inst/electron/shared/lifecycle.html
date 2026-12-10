@@ -5,11 +5,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
   <title>{{app_name}}</title>
   <style>
+    :root { {{{theme_css}}} }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      background: {{splash_background}};
-      color: #1e293b;
+      font-family: var(--se-font);
+      background: var(--se-splash-background);
+      color: var(--se-splash-foreground);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -18,39 +19,41 @@
       user-select: none;
       transition: background 0.4s ease;
     }
+    /* Without a splash, the page opens straight in the preloader's colours. */
+    body.no-splash { background: var(--se-preloader-background); color: var(--se-foreground); }
     .container { text-align: center; max-width: 480px; padding: 40px; -webkit-app-region: no-drag; }
 
     .logo-placeholder {
-      width: 72px; height: 72px; background: {{brand_primary}};
+      width: 72px; height: 72px; background: var(--se-primary);
       border-radius: 16px; margin: 0 auto 20px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 28px; font-weight: 700; color: white;
+      font-size: 28px; font-weight: 700; color: var(--se-on-primary);
     }
     .splash-image { max-width: 128px; max-height: 128px; margin: 0 auto 20px; }
     .app-name { font-size: 22px; font-weight: 600; margin-bottom: 24px; }
-    .splash-text { font-size: 14px; color: {{splash_text_color}}; margin-bottom: 16px; }
+    .splash-text { font-size: 14px; color: var(--se-splash-text); margin-bottom: 16px; }
     .pulse-bar {
-      width: 40px; height: 3px; background: {{brand_primary}};
+      width: 40px; height: 3px; background: var(--se-primary);
       border-radius: 2px; margin: 0 auto;
       animation: pulse 1.5s ease-in-out infinite;
     }
     .dots::after { content: ''; animation: dots 1.5s steps(4, end) infinite; }
     @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 
-    .status-message { font-size: 14px; color: #64748b; margin-bottom: 8px; }
+    .status-message { font-size: 14px; color: var(--se-muted); margin-bottom: 8px; }
     .phase-detail { font-size: 15px; font-weight: 500; margin-bottom: 16px; }
     .progress-bar-track {
-      width: 240px; height: 6px; background: #e2e8f0;
+      width: 240px; height: 6px; background: var(--se-border);
       border-radius: 3px; margin: 0 auto 8px; overflow: hidden;
     }
     .progress-bar-fill {
-      height: 100%; background: {{brand_primary}};
+      height: 100%; background: var(--se-primary);
       border-radius: 3px; transition: width 0.3s ease; width: 0%;
     }
     .progress-bar-indeterminate .progress-bar-fill {
       width: 30%; animation: indeterminate 1.5s ease-in-out infinite;
     }
-    .progress-sub { font-size: 12px; color: #94a3b8; }
+    .progress-sub { font-size: 12px; color: var(--se-subtle); }
 
     .error-icon {
       width: 48px; height: 48px; background: #ef4444;
@@ -58,24 +61,24 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 24px; color: white;
     }
-    .error-title { font-size: 16px; font-weight: 600; color: #991b1b; margin-bottom: 8px;
+    .error-title { font-size: 16px; font-weight: 600; color: var(--se-error-title); margin-bottom: 8px;
       user-select: text; -webkit-user-select: text; -webkit-app-region: no-drag; }
     /* A message can run over several lines, such as R's last lines: keep its
        line breaks, and break a long word, such as a path, to fit. */
-    .error-message { font-size: 13px; color: #7f1d1d; margin-bottom: 16px;
+    .error-message { font-size: 13px; color: var(--se-error-text); margin-bottom: 16px;
       white-space: pre-wrap; overflow-wrap: anywhere;
       user-select: text; -webkit-user-select: text; -webkit-app-region: no-drag; }
     .error-logs {
-      text-align: left; background: #fee2e2; padding: 12px;
+      text-align: left; background: var(--se-error-surface); padding: 12px;
       border-radius: 6px; font-family: monospace; font-size: 11px;
-      color: #7f1d1d; max-height: 200px; overflow-y: auto;
+      color: var(--se-error-text); max-height: 200px; overflow-y: auto;
       margin-bottom: 16px; white-space: pre-wrap; word-break: break-all;
       /* Error text must be selectable/copyable even though the shell is a drag region. */
       user-select: text; -webkit-user-select: text; cursor: text;
       -webkit-app-region: no-drag;
     }
     .error-logs-toggle {
-      font-size: 12px; color: #64748b; cursor: pointer;
+      font-size: 12px; color: var(--se-muted); cursor: pointer;
       margin-bottom: 12px; text-decoration: underline;
     }
     .buttons { display: flex; gap: 8px; justify-content: center; }
@@ -84,18 +87,18 @@
       font-weight: 500; cursor: pointer; border: none;
       -webkit-app-region: no-drag;
     }
-    .btn-primary { background: {{brand_primary}}; color: white; }
-    .btn-secondary { background: #e2e8f0; color: #475569; }
+    .btn-primary { background: var(--se-primary); color: var(--se-on-primary); }
+    .btn-secondary { background: var(--se-border); color: var(--se-fg-soft); }
     .btn:hover { opacity: 0.9; }
 
     .spinner {
       width: 24px; height: 24px;
-      border: 3px solid #e2e8f0; border-top-color: {{brand_primary}};
+      border: 3px solid var(--se-border); border-top-color: var(--se-primary);
       border-radius: 50%; margin: 0 auto 12px;
       animation: spin 0.8s linear infinite;
     }
-    .shutdown-message { font-size: 14px; color: #64748b; }
-    .shutdown-sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    .shutdown-message { font-size: 14px; color: var(--se-muted); }
+    .shutdown-sub { font-size: 12px; color: var(--se-subtle); margin-top: 4px; }
 
     .state { display: none; }
     .state.active { display: block; }
@@ -104,8 +107,23 @@
     @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
+  <script>
+    // In a suite, show the colours of the app being started, named by the
+    // ?app= in this page's address. Its theme replaces the suite's. This runs
+    // before the body exists, so the page never shows the suite's colours
+    // first.
+    (function() {
+      var appThemes = {{{app_themes_json}}};
+      var appId = new URLSearchParams(location.search).get('app');
+      var theme = appId !== null && Object.prototype.hasOwnProperty.call(appThemes, appId) ? appThemes[appId] : null;
+      if (!theme) return;
+      Object.keys(theme).forEach(function(key) {
+        document.documentElement.style.setProperty('--se-' + key.replace(/_/g, '-'), theme[key]);
+      });
+    })();
+  </script>
 </head>
-<body>
+<body class="{{^splash_enabled}}no-splash{{/splash_enabled}}">
   <div class="container">
     <div id="state-splash" class="state {{#splash_enabled}}active{{/splash_enabled}}">
       {{#has_custom_splash}}
@@ -140,7 +158,7 @@
     <div id="state-deps-confirm" class="state">
       <div class="app-name" style="font-size:18px; margin-bottom:16px;">Packages Required</div>
       <div class="status-message" id="deps-message">The following packages need to be installed:</div>
-      <div id="deps-list" style="text-align:left; background:#f1f5f9; padding:12px; border-radius:6px; margin:12px 0; font-size:13px; max-height:150px; overflow-y:auto;"></div>
+      <div id="deps-list" style="text-align:left; background:var(--se-tag); padding:12px; border-radius:6px; margin:12px 0; font-size:13px; max-height:150px; overflow-y:auto;"></div>
       <div style="text-align:left; margin:12px 0;">
         <div class="status-message" style="margin-bottom:6px;">Install to:</div>
         <label style="display:block; padding:4px 0; font-size:13px; cursor:pointer;">
@@ -152,9 +170,9 @@
         <label style="display:block; padding:4px 0; font-size:13px; cursor:pointer;">
           <input type="radio" name="lib-path" value="custom"> Custom path...
         </label>
-        <input type="text" id="custom-lib-path" placeholder="/path/to/library" style="display:none; width:100%; padding:4px 8px; margin-top:4px; font-size:12px; border:1px solid #cbd5e1; border-radius:4px;">
+        <input type="text" id="custom-lib-path" placeholder="/path/to/library" style="display:none; width:100%; padding:4px 8px; margin-top:4px; font-size:12px; border:1px solid var(--se-border-strong); border-radius:4px;">
       </div>
-      <div id="deps-sysdeps-warning" style="display:none; text-align:left; background:#fef3c7; padding:8px 12px; border-radius:6px; margin:8px 0; font-size:12px; color:#92400e;"></div>
+      <div id="deps-sysdeps-warning" style="display:none; text-align:left; background:var(--se-warning-surface); padding:8px 12px; border-radius:6px; margin:8px 0; font-size:12px; color:var(--se-warning-text);"></div>
       <div class="buttons">
         <button class="btn btn-primary" id="btn-install">Install</button>
         <button class="btn btn-secondary" id="btn-skip-install">Skip</button>
@@ -211,7 +229,6 @@
     var splashMinDuration = {{splash_duration}};
     var splashStillActive = splashEnabled;
     var pendingTransition = null;
-    var preloaderBackground = '{{{preloader_background_js}}}';
 
     function applyState(name) {
       document.querySelectorAll('.state').forEach(function(s) { s.classList.remove('active'); });
@@ -241,7 +258,8 @@
       // First non-splash transition: swap the body background to preloader.
       if (splashStillActive && name !== 'splash') {
         splashStillActive = false;
-        document.body.style.background = preloaderBackground;
+        document.body.style.background = 'var(--se-preloader-background)';
+        document.body.style.color = 'var(--se-foreground)';
       }
 
       applyState(name);
@@ -338,7 +356,7 @@
                   label.appendChild(document.createTextNode('Version ' + v.version + ' \u2014 '));
                 }
                 var pathSpan = document.createElement('span');
-                pathSpan.style.cssText = 'font-size:11px; color:#64748b;';
+                pathSpan.style.cssText = 'font-size:11px; color:var(--se-muted);';
                 pathSpan.textContent = v.path;
                 label.appendChild(pathSpan);
                 list.appendChild(label);

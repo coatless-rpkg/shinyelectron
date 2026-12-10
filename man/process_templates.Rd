@@ -15,6 +15,7 @@ process_templates(
   is_multi_app = FALSE,
   apps_manifest = NULL,
   platform = NULL,
+  brand = NULL,
   verbose = TRUE
 )
 }
@@ -34,6 +35,10 @@ process_templates(
 \item{platform}{Character vector of target platforms, used to check that
 the tray can read its icon (see \code{\link[=check_tray_icon]{check_tray_icon()}}). \code{NULL} means the
 current platform.}
+
+\item{brand}{A parsed \verb{_brand.yml} for the shell's pages, or \code{NULL} to read
+the one the build holds (see \code{\link[=resolve_brand_yml]{resolve_brand_yml()}}). A suite passes its
+own, read from its source folders.}
 
 \item{verbose}{Logical whether to show progress}
 }
