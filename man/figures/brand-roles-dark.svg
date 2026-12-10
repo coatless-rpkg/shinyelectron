@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 340" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Where each part of a _brand.yml shows on the shell's screens, drawn on a dark launcher and a dark startup screen side by side. The launcher has a dark grey page, the title My Suite, a grey line of text, and two slightly lighter cards, Alpha and Beta, each with a blue icon, white name, grey description and a small tag. The startup screen has the same dark page, a blue logo square with a white letter, the name Alpha, the grey text Starting R, and a blue progress bar on a lighter track. Labels with thin dashed lines name each part: the page is color.background; the title and names are color.foreground; the font is typography.base.family; the icons, logo and progress bar are color.primary, with white or near-black text on them, whichever reads better; the cards, grey text, tags and the progress track are blended from the background and foreground. A note at the bottom says that a Bootswatch theme named under defaults: shiny: theme: preset fills any colour or font that color and typography leave out.">
+  <defs>
+    <filter id="br-shadow">
+      <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+
+  <!-- A dark launcher -->
+  <g transform="translate(40,80)" filter="url(#br-shadow)">
+    <rect width="300" height="180" rx="8" fill="#222222" stroke="#334155" stroke-width="1.5"/>
+    <text x="150" y="30" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">My Suite</text>
+    <text x="150" y="46" text-anchor="middle" font-size="9.5" fill="#bdbdbd">Select an application to launch</text>
+    <g transform="translate(24,62)">
+      <rect width="120" height="96" rx="8" fill="#2f2f2f"/>
+      <rect x="12" y="12" width="26" height="26" rx="6" fill="#375a7f"/>
+      <text x="25" y="30" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">A</text>
+      <text x="12" y="56" font-size="11" font-weight="600" fill="#ffffff">Alpha</text>
+      <text x="12" y="70" font-size="9" fill="#bdbdbd">Sales dashboard</text>
+      <rect x="12" y="78" width="38" height="12" rx="3" fill="#393939"/>
+      <text x="31" y="87" text-anchor="middle" font-size="6.5" fill="#909090">R-SHINY</text>
+    </g>
+    <g transform="translate(156,62)">
+      <rect width="120" height="96" rx="8" fill="#2f2f2f"/>
+      <rect x="12" y="12" width="26" height="26" rx="6" fill="#375a7f"/>
+      <text x="25" y="30" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">B</text>
+      <text x="12" y="56" font-size="11" font-weight="600" fill="#ffffff">Beta</text>
+      <text x="12" y="70" font-size="9" fill="#bdbdbd">Forecasts</text>
+      <rect x="12" y="78" width="38" height="12" rx="3" fill="#393939"/>
+      <text x="31" y="87" text-anchor="middle" font-size="6.5" fill="#909090">R-SHINY</text>
+    </g>
+  </g>
+
+  <!-- A dark startup screen -->
+  <g transform="translate(440,80)" filter="url(#br-shadow)">
+    <rect width="300" height="180" rx="8" fill="#222222" stroke="#334155" stroke-width="1.5"/>
+    <rect x="126" y="24" width="48" height="48" rx="10" fill="#375a7f"/>
+    <text x="150" y="56" text-anchor="middle" font-size="20" font-weight="700" fill="#ffffff">A</text>
+    <text x="150" y="96" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff">Alpha</text>
+    <text x="150" y="114" text-anchor="middle" font-size="10" fill="#bdbdbd">Starting R...</text>
+    <rect x="90" y="128" width="120" height="5" rx="2.5" fill="#454545"/>
+    <rect x="90" y="128" width="54" height="5" rx="2.5" fill="#375a7f"/>
+    <text x="150" y="150" text-anchor="middle" font-size="9" fill="#909090">Installing packages, 3 of 7</text>
+  </g>
+
+  <!-- Above -->
+  <g transform="translate(40,24)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">background</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">color.background</text>
+  </g>
+  <line x1="60" y1="44" x2="60" y2="98" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+  <g transform="translate(190,24)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">font</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">typography.base.family</text>
+  </g>
+  <line x1="212" y1="44" x2="210" y2="98" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+  <g transform="translate(450,24)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">foreground</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">color.foreground</text>
+  </g>
+  <line x1="472" y1="44" x2="562" y2="168" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+  <g transform="translate(640,24)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">primary</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">color.primary, with white or</text>
+    <text x="0" y="26" font-size="9" fill="#94a3b8">near-black text on it</text>
+  </g>
+  <line x1="660" y1="56" x2="615" y2="112" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+
+  <!-- Below -->
+  <g transform="translate(40,286)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">Blended from the two</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">cards, grey text, tags and tracks</text>
+  </g>
+  <line x1="110" y1="276" x2="110" y2="240" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+  <g transform="translate(470,286)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#cbd5e1">Progress bar</text>
+    <text x="0" y="14" font-size="9" fill="#94a3b8">color.primary on a blended track</text>
+  </g>
+  <line x1="560" y1="276" x2="560" y2="214" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+
+  <text x="390" y="332" text-anchor="middle" font-size="10" fill="#cbd5e1">A Bootswatch theme under defaults: shiny: theme: preset fills any colour or font left out.</text>
+</svg>

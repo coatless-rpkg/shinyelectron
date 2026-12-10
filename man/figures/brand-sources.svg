@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 320" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" role="img" aria-label="Which _brand.yml styles each screen of a suite. On the left, a suite folder named my-suite holds _shinyelectron.yml, a dark _brand.yml at its root, and three apps: alpha, which has a navy _brand.yml of its own, and beta and gamma, which have none. Dashed arrows lead from the root brand to the launcher and to the startup screens of Beta and Gamma, and from Alpha's brand to Alpha's startup screen. The launcher is dark grey; its Alpha card has a pink icon and its Beta and Gamma cards have blue ones. Alpha's startup screen is navy with pink accents; Beta's and Gamma's are dark grey with blue accents. Notes on the right say that the suite's brand styles the launcher and the apps without a brand of their own, that Alpha's own brand styles its card and startup screen, and that without a root brand the first app's brand styles the launcher. A caption reads: An app's own _brand.yml wins; otherwise the suite's.">
+  <defs>
+    <filter id="bs-shadow">
+      <feDropShadow dx="0" dy="1" stdDeviation="3" flood-opacity="0.07"/>
+    </filter>
+    <clipPath id="bs-folder-clip"><rect width="230" height="214" rx="8"/></clipPath>
+  </defs>
+
+  <!-- The suite's folder -->
+  <g transform="translate(30,40)" filter="url(#bs-shadow)">
+    <rect width="230" height="214" rx="8" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+    <rect width="230" height="3" fill="#8b5cf6" clip-path="url(#bs-folder-clip)"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+      <text x="16" y="30" font-size="13" font-weight="600" fill="#1e293b">my-suite/</text>
+      <text x="16" y="58" font-size="11" fill="#64748b">_shinyelectron.yml</text>
+      <text x="16" y="84" font-size="11" font-weight="600" fill="#1e293b">_brand.yml</text>
+      <text x="16" y="114" font-size="11" fill="#475569">apps/alpha/</text>
+      <text x="32" y="138" font-size="11" font-weight="600" fill="#1e293b">_brand.yml</text>
+      <text x="16" y="168" font-size="11" fill="#475569">apps/beta/</text>
+      <text x="16" y="194" font-size="11" fill="#475569">apps/gamma/</text>
+    </g>
+    <!-- The two brands' colours -->
+    <rect x="150" y="73" width="52" height="16" rx="4" fill="#222222" stroke="#cbd5e1" stroke-width="0.75"/>
+    <circle cx="164" cy="81" r="4" fill="#375a7f"/>
+    <rect x="150" y="127" width="52" height="16" rx="4" fill="#1a1a2e" stroke="#cbd5e1" stroke-width="0.75"/>
+    <circle cx="164" cy="135" r="4" fill="#e94560"/>
+  </g>
+
+  <!-- Launcher -->
+  <text x="435" y="30" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">Launcher</text>
+  <g transform="translate(330,40)" filter="url(#bs-shadow)">
+    <rect width="210" height="122" rx="8" fill="#222222" stroke="#e2e8f0" stroke-width="1.5"/>
+    <g transform="translate(12,22)">
+      <rect width="58" height="86" rx="6" fill="#2f2f2f"/>
+      <rect x="16" y="12" width="26" height="26" rx="6" fill="#e94560"/>
+      <text x="29" y="58" text-anchor="middle" font-size="9" font-weight="600" fill="#ffffff">Alpha</text>
+      <rect x="12" y="66" width="34" height="3" rx="1.5" fill="#8a8a8a"/>
+      <rect x="16" y="73" width="26" height="3" rx="1.5" fill="#5c5c5c"/>
+    </g>
+    <g transform="translate(76,22)">
+      <rect width="58" height="86" rx="6" fill="#2f2f2f"/>
+      <rect x="16" y="12" width="26" height="26" rx="6" fill="#375a7f"/>
+      <text x="29" y="58" text-anchor="middle" font-size="9" font-weight="600" fill="#ffffff">Beta</text>
+      <rect x="12" y="66" width="34" height="3" rx="1.5" fill="#8a8a8a"/>
+      <rect x="16" y="73" width="26" height="3" rx="1.5" fill="#5c5c5c"/>
+    </g>
+    <g transform="translate(140,22)">
+      <rect width="58" height="86" rx="6" fill="#2f2f2f"/>
+      <rect x="16" y="12" width="26" height="26" rx="6" fill="#375a7f"/>
+      <text x="29" y="58" text-anchor="middle" font-size="9" font-weight="600" fill="#ffffff">Gamma</text>
+      <rect x="12" y="66" width="34" height="3" rx="1.5" fill="#8a8a8a"/>
+      <rect x="16" y="73" width="26" height="3" rx="1.5" fill="#5c5c5c"/>
+    </g>
+  </g>
+
+  <!-- Startup screens -->
+  <text x="435" y="286" text-anchor="middle" font-size="12" font-weight="600" fill="#1e293b">Startup screens</text>
+  <g transform="translate(330,206)" filter="url(#bs-shadow)">
+    <g transform="translate(0,0)">
+      <rect width="64" height="60" rx="6" fill="#1a1a2e" stroke="#e2e8f0" stroke-width="1"/>
+      <rect x="22" y="10" width="20" height="20" rx="5" fill="#e94560"/>
+      <text x="32" y="44" text-anchor="middle" font-size="8.5" font-weight="600" fill="#eeeeee">Alpha</text>
+      <rect x="20" y="51" width="24" height="3" rx="1.5" fill="#e94560"/>
+    </g>
+    <g transform="translate(73,0)">
+      <rect width="64" height="60" rx="6" fill="#222222" stroke="#e2e8f0" stroke-width="1"/>
+      <rect x="22" y="10" width="20" height="20" rx="5" fill="#375a7f"/>
+      <text x="32" y="44" text-anchor="middle" font-size="8.5" font-weight="600" fill="#ffffff">Beta</text>
+      <rect x="20" y="51" width="24" height="3" rx="1.5" fill="#375a7f"/>
+    </g>
+    <g transform="translate(146,0)">
+      <rect width="64" height="60" rx="6" fill="#222222" stroke="#e2e8f0" stroke-width="1"/>
+      <rect x="22" y="10" width="20" height="20" rx="5" fill="#375a7f"/>
+      <text x="32" y="44" text-anchor="middle" font-size="8.5" font-weight="600" fill="#ffffff">Gamma</text>
+      <rect x="20" y="51" width="24" height="3" rx="1.5" fill="#375a7f"/>
+    </g>
+  </g>
+
+  <!-- Which brand styles what -->
+  <line x1="236" y1="121" x2="318.2" y2="102.7" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <polygon points="319.1,106.6 326.0,101.0 317.3,98.8" fill="#cbd5e1"/>
+  <text x="281" y="100" text-anchor="middle" font-size="9" fill="#94a3b8">launcher</text>
+  <line x1="236" y1="125" x2="393.8" y2="200.5" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <polygon points="392.1,204.2 401.0,204.0 395.5,196.9" fill="#cbd5e1"/>
+  <text x="290" y="172" text-anchor="middle" font-size="9" fill="#94a3b8">Beta, Gamma</text>
+  <line x1="236" y1="175" x2="319.2" y2="225.8" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <polygon points="317.1,229.2 326.0,230.0 321.3,222.4" fill="#cbd5e1"/>
+  <text x="262" y="218" text-anchor="middle" font-size="9" fill="#94a3b8">Alpha</text>
+
+  <!-- Notes -->
+  <g transform="translate(575,70)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#475569">The suite's _brand.yml</text>
+    <text x="0" y="16" font-size="9.5" fill="#94a3b8">styles the launcher and the cards</text>
+    <text x="0" y="29" font-size="9.5" fill="#94a3b8">and startup screens of Beta and</text>
+    <text x="0" y="42" font-size="9.5" fill="#94a3b8">Gamma, which have none of their own.</text>
+  </g>
+  <g transform="translate(575,140)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#475569">Alpha's own _brand.yml</text>
+    <text x="0" y="16" font-size="9.5" fill="#94a3b8">styles Alpha's card and its</text>
+    <text x="0" y="29" font-size="9.5" fill="#94a3b8">startup screen.</text>
+  </g>
+  <g transform="translate(575,200)">
+    <text x="0" y="0" font-size="11" font-weight="600" fill="#475569">No _brand.yml at the root?</text>
+    <text x="0" y="16" font-size="9.5" fill="#94a3b8">The first app's styles the launcher.</text>
+  </g>
+
+  <text x="390" y="312" text-anchor="middle" font-size="11" fill="#64748b">An app's own _brand.yml wins; otherwise the suite's.</text>
+</svg>

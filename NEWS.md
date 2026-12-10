@@ -2,6 +2,11 @@
 
 ## New features
 
+* The launcher and the startup, progress and error screens now take their
+  colours and font from `_brand.yml`, including a Bootswatch theme named under
+  `defaults: shiny: theme: preset`. In a suite, an app's own `_brand.yml` sets
+  its card and startup screens (#75).
+
 * Bioconductor packages now work with no setup. `export()` and `app_check()`
   find a package that is not on `dependencies.r.repos` on the Bioconductor
   release for the app's R, and every runtime strategy installs it from there.
