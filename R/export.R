@@ -335,6 +335,12 @@ export <- function(appdir, destdir, app_name = NULL, app_type = NULL,
       converted_app_dir <- convert_app_to_shinylive(
         appdir, destdir, app_type, verbose = verbose
       )
+      # shinylive keeps the app's files inside app.json, so copy _brand.yml
+      # next to it for the shell's own screens, as a native app's copy has it.
+      brand_file <- fs::path(appdir, "_brand.yml")
+      if (fs::file_exists(brand_file)) {
+        fs::file_copy(brand_file, fs::path(converted_app_dir, "_brand.yml"), overwrite = TRUE)
+      }
       result$converted_app <- converted_app_dir
     } else {
       prep <- prepare_native_app_files(

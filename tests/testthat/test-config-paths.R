@@ -594,3 +594,17 @@ test_that("app_check() reports a missing certificate when signing Windows builds
   expect_true(any(grepl("signing.win.certificate_file file not found",
                         signed$warnings, fixed = TRUE)))
 })
+
+test_that("a single shinylive app's _brand.yml styles its startup screen", {
+  appdir <- local_config_app()
+  yaml::write_yaml(
+    list(color = list(background = "#222222", foreground = "#ffffff")),
+    fs::path(appdir, "_brand.yml")
+  )
+  local_fake_build()
+  destdir <- fs::path(withr::local_tempdir(), "out")
+  result <- export(appdir, destdir, app_type = "r-shiny", runtime_strategy = "shinylive",
+                   verbose = FALSE)
+  lifecycle <- paste(readLines(fs::path(result$electron_app, "lifecycle.html")), collapse = "\n")
+  expect_match(lifecycle, "--se-background: #222222;", fixed = TRUE)
+})
