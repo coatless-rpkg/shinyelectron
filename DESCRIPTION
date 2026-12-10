@@ -21,6 +21,7 @@ Depends: R (>= 4.5.0)
 Imports:
     cli (>= 3.6.6),
     fs (>= 2.1.0),
+    grDevices,
     jsonlite (>= 2.0.0),
     pkgcache (>= 2.2.0),
     rappdirs (>= 0.3.4),
@@ -32,6 +33,7 @@ Imports:
     utils,
     yaml (>= 2.3.12)
 Suggests:
+    bslib (>= 0.6.0),
     testthat (>= 3.3.2),
     mockery (>= 0.4.5),
     quarto (>= 1.5.1),
