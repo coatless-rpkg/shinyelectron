@@ -266,7 +266,7 @@ config_css_value <- function(x) {
 #' @param brand A parsed `_brand.yml`, or `NULL`.
 #' @param config The app's configuration, for its `splash` and `preloader`
 #'   settings, which win over the brand.
-#' @return The entries of [brand_theme()] plus `splash_background`,
+#' @return The entries of `brand_theme()` plus `splash_background`,
 #'   `preloader_background` and `splash_text`.
 #' @keywords internal
 #' @noRd
@@ -291,7 +291,7 @@ shell_theme_vars <- function(brand, config) {
 
 #' Write a theme as CSS custom properties
 #'
-#' @param vars A named list of CSS values, such as [shell_theme_vars()] gives.
+#' @param vars A named list of CSS values, such as `shell_theme_vars()` gives.
 #' @return One `--se-<name>: <value>;` line per entry, with `_` in a name
 #'   written as `-`.
 #' @keywords internal
