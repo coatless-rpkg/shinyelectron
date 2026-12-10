@@ -283,6 +283,94 @@ test.describe('Multi-App Launcher - r-shiny system', () => {
   });
 });
 
+test.describe('Multi-App Launcher - brand', () => {
+  // One R server starts in these.
+  test.setTimeout(120000);
+
+  const BRAND_DIR = path.join(os.tmpdir(), 'shinyelectron-e2e-multi-brand');
+  const BRAND_PROJECT = path.join(BRAND_DIR, 'project');
+  const BRAND_BUILD = path.join(BRAND_DIR, 'build');
+
+  // A dark brand for the whole suite, and one of Alpha's own. Beta has none,
+  // so it takes the suite's.
+  const SUITE_BRAND = 'color:\n  background: "#222222"\n  foreground: "#ffffff"\n  primary: "#375a7f"\n';
+  const ALPHA_BRAND = 'color:\n  background: "#1a1a2e"\n  foreground: "#eeeeee"\n  primary: "#e94560"\n';
+
+  /** @type {import('@playwright/test').ElectronApplication | null} */
+  let electronApp = null;
+  let electronDir;
+
+  const bodyColors = (window) => window.evaluate(() => {
+    const style = getComputedStyle(document.body);
+    return { background: style.backgroundColor, text: style.color };
+  });
+
+  test.beforeAll(async () => {
+    createMultiAppProject(
+      BRAND_PROJECT,
+      [{ ...SUITE_APPS[0], brand: ALPHA_BRAND }, SUITE_APPS[1]],
+      { brand: SUITE_BRAND },
+    );
+    electronDir = buildApp({
+      appdir: BRAND_PROJECT,
+      destdir: BRAND_BUILD,
+      app_type: 'r-shiny',
+      runtime_strategy: 'system',
+    });
+  });
+
+  test.beforeEach(async () => {
+    electronApp = await launchApp(electronDir);
+  });
+
+  test.afterEach(async () => {
+    if (electronApp) {
+      await answerQuit(electronApp);
+      await electronApp.close();
+    }
+    electronApp = null;
+  });
+
+  test.afterAll(() => {
+    if (fs.existsSync(BRAND_DIR)) {
+      fs.rmSync(BRAND_DIR, { recursive: true });
+    }
+  });
+
+  test("the launcher uses the suite's brand", async () => {
+    const window = await electronApp.firstWindow();
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+    expect(await bodyColors(window)).toEqual({
+      background: 'rgb(34, 34, 34)', text: 'rgb(255, 255, 255)',
+    });
+  });
+
+  test("each card uses its app's primary colour", async () => {
+    const window = await electronApp.firstWindow();
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+    const icons = await window.$$eval('.app-icon', (els) =>
+      els.map((el) => getComputedStyle(el).backgroundColor));
+    expect(icons).toEqual(['rgb(233, 69, 96)', 'rgb(55, 90, 127)']);
+  });
+
+  test("an app's startup screen uses its own brand", async () => {
+    const window = await electronApp.firstWindow();
+    await window.waitForSelector('.app-card', { timeout: 10000 });
+    await window.locator('.app-card').nth(0).click();
+
+    // The startup screen shows for at least the splash's 1.5 seconds.
+    await window.waitForURL(/lifecycle\.html/, { timeout: 30000 });
+    expect(await bodyColors(window)).toEqual({
+      background: 'rgb(26, 26, 46)', text: 'rgb(238, 238, 238)',
+    });
+
+    await window.waitForURL(/^http:\/\/localhost:\d+/, { timeout: 120000 });
+    await window.locator('#app-title').waitFor({ timeout: 120000 });
+    await backToLauncher(electronApp, window);
+    expect((await bodyColors(window)).background).toBe('rgb(34, 34, 34)');
+  });
+});
+
 test.describe('Multi-App Launcher - r-shiny shinylive', () => {
   // Shinylive conversion and webR startup can be slow
   test.setTimeout(180000);
