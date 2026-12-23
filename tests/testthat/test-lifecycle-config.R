@@ -41,6 +41,18 @@ test_that("read_brand_yml warns on malformed file", {
   expect_null(result)
 })
 
+test_that("read_brand_yml says that splash and preloader settings belong in _shinyelectron.yml", {
+  tmpdir <- withr::local_tempdir()
+  brand_file <- file.path(tmpdir, "_brand.yml")
+  writeLines(c("color:", "  background: '#101946'", "splash:", "  text: Opening", "preloader:", "  style: dots"),
+             brand_file)
+  expect_warning(result <- read_brand_yml(tmpdir), "splash.*preloader.*_shinyelectron.yml")
+  expect_equal(result$color$background, "#101946")
+
+  writeLines(c("color:", "  background: '#101946'"), brand_file)
+  expect_no_warning(read_brand_yml(tmpdir))
+})
+
 # 4D-3: init_config app_name escaping round-trip
 test_that("init_config round-trips an app_name containing a double quote", {
   tmp <- withr::local_tempdir()
