@@ -459,6 +459,11 @@
         }
       });
     }
+
+    // Over a shinylive app this page is a frame (see backends/shinylive.js),
+    // which hears of no phases: R or Python starts in the page below. Go on to
+    // the preloader once the splash has had its time.
+    if (window.parent !== window) showState('progress');
   </script>
 </body>
 </html>

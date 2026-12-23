@@ -1197,7 +1197,7 @@ show_config <- function(appdir = ".") {
 read_brand_yml <- function(appdir) {
   brand_file <- file.path(appdir, "_brand.yml")
   if (!file.exists(brand_file)) return(NULL)
-  tryCatch(
+  brand <- tryCatch(
     resolve_brand_palette(yaml::read_yaml(brand_file)),
     error = function(e) {
       cli::cli_warn(c(
@@ -1209,6 +1209,15 @@ read_brand_yml <- function(appdir) {
       NULL
     }
   )
+
+  misplaced <- intersect(names(brand), c("splash", "preloader"))
+  if (length(misplaced) > 0) {
+    cli::cli_warn(c(
+      "Ignoring {.field {misplaced}} in {.file {brand_file}}.",
+      "i" = "Splash and preloader settings belong in {.file _shinyelectron.yml}."
+    ))
+  }
+  brand
 }
 
 #' Resolve Posit brand.yml palette references

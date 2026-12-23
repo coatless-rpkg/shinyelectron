@@ -512,7 +512,7 @@ test.describe('Hardening - r-shiny shinylive', () => {
     await window.waitForURL(/localhost/, { timeout: 120000 });
 
     // Shinylive draws the app inside an iframe on the app's own address.
-    const link = window.frameLocator('iframe').locator('#out');
+    const link = window.frameLocator('#root iframe').locator('#out');
     await link.waitFor({ timeout: 120000 });
     const appFrame = window.mainFrame().childFrames()[0];
     await clickAt(window, link);

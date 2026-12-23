@@ -138,6 +138,9 @@ function createTestApp(tmpDir, appCode) {
  *   where brand, if given, is the text of the app's own _brand.yml.
  * @param {object} [options]
  * @param {string} [options.brand] - The text of a _brand.yml for the suite's root.
+ * @param {string} [options.config] - More text for the suite's _shinyelectron.yml.
+ * @param {Object<string, Buffer>} [options.files] - Other files for the suite's
+ *   root, by path.
  */
 function createMultiAppProject(tmpDir, apps, options = {}) {
   fs.mkdirSync(tmpDir, { recursive: true });
@@ -158,7 +161,10 @@ function createMultiAppProject(tmpDir, apps, options = {}) {
   for (const a of config.apps) {
     yamlStr += `  - id: "${a.id}"\n    name: "${a.name}"\n    description: "${a.description}"\n    path: "${a.path}"\n`;
   }
-  fs.writeFileSync(path.join(tmpDir, '_shinyelectron.yml'), yamlStr);
+  fs.writeFileSync(path.join(tmpDir, '_shinyelectron.yml'), yamlStr + (options.config || ''));
+  for (const [file, content] of Object.entries(options.files || {})) {
+    fs.writeFileSync(path.join(tmpDir, file), content);
+  }
   if (options.brand) {
     fs.writeFileSync(path.join(tmpDir, '_brand.yml'), options.brand);
   }
