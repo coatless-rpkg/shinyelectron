@@ -62,7 +62,7 @@ test.describe('R Shinylive', () => {
       http.get(url, (res) => {
         let body = '';
         res.on('data', (c) => (body += c));
-        res.on('end', () => resolve({ headers: res.headers, body }));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
       }).on('error', reject);
     });
   }
@@ -82,5 +82,18 @@ test.describe('R Shinylive', () => {
 
     const { body } = await httpGet(window.url());
     expect(body.length).toBeGreaterThan(100);
+  });
+
+  test('serves the startup page and nothing else of the shell', async () => {
+    const window = await electronApp.firstWindow();
+    await window.waitForURL(/localhost/, { timeout: 120000 });
+    const { origin } = new URL(window.url());
+
+    const { status, headers } = await httpGet(`${origin}/__startup__/lifecycle.html`);
+    expect(status).toBe(200);
+    expect(headers['cross-origin-embedder-policy']).toBe('require-corp');
+    for (const file of ['main.js', 'assets/..%2Fmain.js', 'assets/']) {
+      expect((await httpGet(`${origin}/__startup__/${file}`)).status, file).toBeGreaterThanOrEqual(400);
+    }
   });
 });

@@ -14,13 +14,7 @@ const ISOLATION_HEADERS = {
 
 // Where the server keeps the shell's startup page: a folder name that an app id
 // would not use.
-const STARTUP_PATH = '/__startup__/';
-
-const CONTENT_TYPES = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon'
-};
+const STARTUP_PATH = '/__startup__';
 
 /**
  * Take the startup page off the app once there is something to see under it.
@@ -52,60 +46,37 @@ function liftCover(document, setInterval, clearInterval, now) {
 }
 
 /**
- * Show the shell's startup page over a shinylive app until the app is up.
+ * The site's app pages, each opening under the shell's startup page.
  *
  * The server is ready at once, and the wait comes after, in the app's page,
  * while R or Python starts there. Shinylive fills it with a loader of its own
- * that no setting reaches, so each app page opens with lifecycle.html, the
- * splash and the preloader, in a frame on top.
- * @param {string} siteDir - The shinylive site.
- * @param {string} shellDir - The folder of lifecycle.html and assets.
- * @returns {Function} Middleware that answers for app pages and for the
- *   startup page, and leaves every other request to the next handler.
+ * that no setting reaches, so lifecycle.html, the splash and the preloader,
+ * goes in a frame on top until the app is up.
+ * @param {string} siteDir - The shinylive site: one app, or a folder per app.
+ * @returns {Map<string, string>} The HTML of each app page by its address.
  */
-function startupCover(siteDir, shellDir) {
-  const site = path.resolve(siteDir);
-  const assets = path.join(path.resolve(shellDir), 'assets');
-  const inside = (dir, file) => file === dir || file.startsWith(dir + path.sep);
-
-  return (req, res, next) => {
-    let pathname;
+function coveredPages(siteDir) {
+  const pages = new Map();
+  for (const id of ['', ...fs.readdirSync(siteDir)]) {
+    let html;
     try {
-      pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      html = fs.readFileSync(path.join(siteDir, id, 'index.html'), 'utf8');
     } catch {
-      return next();
+      continue; // not a folder with a page
     }
-    const send = (file, body) => {
-      res.writeHead(200, {
-        ...ISOLATION_HEADERS,
-        'Content-Type': CONTENT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': 'no-cache'
-      });
-      res.end(body);
-    };
+    if (!html.includes('runExportedApp')) continue;
 
-    if (pathname.startsWith(STARTUP_PATH)) {
-      const name = pathname.slice(STARTUP_PATH.length);
-      const file = path.resolve(shellDir, name);
-      if (name !== 'lifecycle.html' && !inside(assets, file)) return next();
-      return fs.readFile(file, (err, body) => (err ? next() : send(file, body)));
-    }
-
-    if (!/\/(index\.html)?$/.test(pathname)) return next();
-    const file = path.join(site, pathname, pathname.endsWith('/') ? 'index.html' : '');
-    if (!inside(site, file)) return next();
-    fs.readFile(file, 'utf8', (err, html) => {
-      if (err || !html.includes('runExportedApp') || !/<body[^>]*>/.test(html)) return next();
-      // An app of a suite has a folder named by its id, which picks its colours.
-      const appId = path.relative(site, path.dirname(file));
-      const query = appId ? '?app=' + encodeURIComponent(appId) : '';
-      const cover = `
-    <iframe id="shinyelectron-startup" title="Starting" src="${STARTUP_PATH}lifecycle.html${query}"
+    // An app of a suite has a folder named by its id, which picks its colours.
+    const query = id ? '?app=' + encodeURIComponent(id) : '';
+    const cover = `
+    <iframe id="shinyelectron-startup" title="Starting" src="${STARTUP_PATH}/lifecycle.html${query}"
       style="position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 2147483647"></iframe>
     <script>(${liftCover})(document, setInterval.bind(window), clearInterval.bind(window), Date.now);</script>`;
-      send(file, html.replace(/<body[^>]*>/, (body) => body + cover));
-    });
-  };
+    // Spelled as the browser asks for it, with a space as %20.
+    const address = new URL(id ? `/${id}/` : '/', 'http://localhost').pathname;
+    pages.set(address, html.replace(/<body[^>]*>/, (body) => body + cover));
+  }
+  return pages;
 }
 
 class ShinyliveBackend extends EventEmitter {
@@ -133,12 +104,22 @@ class ShinyliveBackend extends EventEmitter {
       const app = express();
 
       // This file is in the built app's backends folder, beside the shell.
-      app.use(startupCover(appPath, path.join(__dirname, '..')));
-      app.use(serveStatic(appPath, {
-        setHeaders: (res) => {
-          for (const [name, value] of Object.entries(ISOLATION_HEADERS)) res.setHeader(name, value);
-        }
-      }));
+      const shellDir = path.join(__dirname, '..');
+      const pages = coveredPages(appPath);
+
+      app.use((req, res, next) => {
+        res.set(ISOLATION_HEADERS);
+        next();
+      });
+      // Of the shell, only the startup page and its images are served.
+      app.get(`${STARTUP_PATH}/lifecycle.html`, (req, res) => res.sendFile('lifecycle.html', { root: shellDir }));
+      app.use(`${STARTUP_PATH}/assets`, serveStatic(path.join(shellDir, 'assets')));
+      app.use((req, res, next) => {
+        const page = pages.get(req.path);
+        if (page) res.type('html').send(page);
+        else next();
+      });
+      app.use(serveStatic(appPath));
 
       // Bind to port 0 so the OS assigns a guaranteed-unique port.
       // This prevents collisions when multiple shinylive apps run
@@ -183,5 +164,5 @@ class ShinyliveBackend extends EventEmitter {
 }
 
 module.exports = new ShinyliveBackend();
-module.exports.startupCover = startupCover;
+module.exports.coveredPages = coveredPages;
 module.exports.liftCover = liftCover;

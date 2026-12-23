@@ -1214,7 +1214,7 @@ read_brand_yml <- function(appdir) {
   if (length(misplaced) > 0) {
     cli::cli_warn(c(
       "Ignoring {.field {misplaced}} in {.file {brand_file}}.",
-      "i" = "{cli::qty(misplaced)}{?This setting belongs/These settings belong} in {.file _shinyelectron.yml}."
+      "i" = "Splash and preloader settings belong in {.file _shinyelectron.yml}."
     ))
   }
   brand
