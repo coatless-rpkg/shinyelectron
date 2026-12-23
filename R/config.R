@@ -937,7 +937,7 @@ nodejs:
 # Shown briefly while the runtime starts up
 # splash:
 #   enabled: true
-#   duration: 1500          # Minimum display time in ms before transitioning out
+#   duration: 1500          # Time in ms before the preloader; an app ready sooner opens at once
 #   background: null        # null = inherit from _brand.yml; or hex/CSS colour
 #   image: null             # Path to a PNG logo, relative to this file (up to 128 px square)
 #   text: "Loading..."

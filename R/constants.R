@@ -91,7 +91,7 @@ SHINYELECTRON_DEFAULTS <- list(
   # Splash screen defaults
   splash = list(
     enabled = TRUE,
-    duration = 1500L,    # minimum display time in ms before transitioning out
+    duration = 1500L,    # ms before the preloader, unless the app is ready sooner
     background = NULL,   # null falls back to the _brand.yml background
     image = NULL,
     text = "Loading...",
