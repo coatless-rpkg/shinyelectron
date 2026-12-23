@@ -387,7 +387,18 @@ test.describe('Multi-App Launcher - r-shiny shinylive', () => {
   test.beforeAll(async () => {
     test.skip(!shinyliveAvailable(), 'The shinylive R package is not installed');
 
-    createMultiAppProject(PROJECT_DIR, SUITE_APPS);
+    // A 1x1 pink PNG.
+    const splashImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    createMultiAppProject(
+      PROJECT_DIR,
+      [{ ...SUITE_APPS[0], brand: 'color:\n  background: "#1a1a2e"\n  foreground: "#eeeeee"\n' }, SUITE_APPS[1]],
+      {
+        brand: 'color:\n  background: "#222222"\n  foreground: "#ffffff"\n',
+        config: '\nsplash:\n  text: "Opening..."\n  image: "logo.png"\n  duration: 1000\n' +
+          '\npreloader:\n  message: "Starting R in the window"\n  background: "#101946"\n',
+        files: { 'logo.png': splashImage },
+      },
+    );
 
     // The argument takes the place of the strategy in the project's file.
     electronDir = buildApp({
@@ -415,13 +426,34 @@ test.describe('Multi-App Launcher - r-shiny shinylive', () => {
     if (fs.existsSync(TMP_DIR)) fs.rmSync(TMP_DIR, { recursive: true });
   });
 
+  test('every app starts under the splash and preloader, in its own colours', async () => {
+    const window = await electronApp.firstWindow();
+    const cover = window.frameLocator('#shinyelectron-startup');
+    const background = () => cover.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
+    // The second app opens on a server that is already running.
+    for (const [card, colour] of [[0, 'rgb(26, 26, 46)'], [1, 'rgb(34, 34, 34)']]) {
+      await window.waitForSelector('.app-card', { timeout: 10000 });
+      await window.locator('.app-card').nth(card).click();
+      await expect(cover.locator('.splash-image')).toBeVisible({ timeout: 30000 });
+      await expect(cover.locator('.splash-text')).toHaveText('Opening...');
+      expect(await background()).toBe(colour);
+      await expect(cover.locator('#progress-status')).toBeVisible({ timeout: 30000 });
+      await expect(cover.locator('#progress-status')).toHaveText('Starting R in the window');
+      await expect.poll(background).toBe('rgb(16, 25, 70)');
+
+      await window.frameLocator('#root iframe').locator('#app-title').waitFor({ timeout: 120000 });
+      await expect(window.locator('#shinyelectron-startup')).toHaveCount(0);
+      if (card === 0) await backToLauncher(electronApp, window);
+    }
+  });
+
   quitQuestionTests({
     app: () => electronApp,
     exited: () => { electronApp = null; },
     // Every shinylive app of a suite has its own folder on one server.
     appUrl: /^http:\/\/127\.0\.0\.1:\d+\/app-(alpha|beta)\//,
     // Shinylive draws the app inside an iframe on the app's own address.
-    appTitle: (window) => window.frameLocator('iframe').locator('#app-title'),
+    appTitle: (window) => window.frameLocator('#root iframe').locator('#app-title'),
     sharedServer: true,
   });
 });
