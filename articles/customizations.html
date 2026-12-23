@@ -307,7 +307,7 @@ Anatomy of a splash screen with each part labelled. The sample window shows a ye
 </div>
 </section><section class="level3"><h3 id="preloader">Preloader<a class="anchor" aria-label="anchor" href="#preloader"></a>
 </h3>
-<p>Once the runtime starts emitting status events (“Starting Shiny server”, “Downloading R 4.4.1”, and so on), the splash gives way to the preloader: a headline message, a phase detail line, and a progress bar. You set the headline and the visual style of the loading indicator; the phase detail and bar come from the runtime itself.</p>
+<p>Once the runtime starts emitting status events (“Starting Shiny server”, “Downloading R 4.4.1”, and so on), the splash gives way to the preloader: a headline message, a phase detail line, and a progress bar. You set the headline and the visual style of the loading indicator; the phase detail and bar come from the runtime itself. A shinylive app has no such events, so its preloader follows the splash after <code>splash.duration</code> and shows the headline alone until R or Python is ready.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">preloader</span><span class="kw">:</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">message</span><span class="kw">:</span><span class="at"> </span><span class="st">"Starting your dashboard..."</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">style</span><span class="kw">:</span><span class="at"> </span><span class="st">"spinner"</span></span>

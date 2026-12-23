@@ -41,6 +41,17 @@
 
 ### Minor improvements and fixes
 
+- The splash and preloader now show while a shinylive app starts, in
+  place of shinylive’s own white loading page
+  ([\#77](https://github.com/coatless-rpkg/shinyelectron/issues/77)).
+
+- [`export()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/export.md)
+  and
+  [`app_check()`](https://r-pkg.thecoatlessprofessor.com/shinyelectron/reference/app_check.md)
+  now warn about `splash` and `preloader` settings in `_brand.yml`,
+  since they belong in `_shinyelectron.yml`
+  ([\#77](https://github.com/coatless-rpkg/shinyelectron/issues/77)).
+
 - `splash.background`, `splash.text_color` and `preloader.background`
   must now be CSS colours. Any other value is left out with a warning,
   since it could break the startup page

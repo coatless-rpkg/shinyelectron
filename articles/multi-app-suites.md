@@ -371,6 +371,12 @@ and the apps without one of their own use it too. See
 for the keys that are read, Bootswatch themes, and the settings that win
 over a brand.
 
+The [splash and
+preloader](https://r-pkg.thecoatlessprofessor.com/shinyelectron/articles/customizations.html#lifecycle-window)
+settings go in the suite’s `_shinyelectron.yml`, not in `_brand.yml`,
+and every app shares them. A suite opens straight on the launcher, so
+they show each time the user opens an app from it.
+
 ![A suite folder with a dark \_brand.yml at its root and three apps.
 Alpha has a navy \_brand.yml of its own; Beta and Gamma have none.
 Arrows show the root brand styling the launcher and the startup screens

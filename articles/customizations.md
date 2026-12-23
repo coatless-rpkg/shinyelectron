@@ -130,7 +130,10 @@ Once the runtime starts emitting status events (“Starting Shiny server”,
 “Downloading R 4.4.1”, and so on), the splash gives way to the
 preloader: a headline message, a phase detail line, and a progress bar.
 You set the headline and the visual style of the loading indicator; the
-phase detail and bar come from the runtime itself.
+phase detail and bar come from the runtime itself. A shinylive app has
+no such events, so its preloader follows the splash after
+`splash.duration` and shows the headline alone until R or Python is
+ready.
 
 ``` yaml
 preloader:

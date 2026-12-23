@@ -31,8 +31,8 @@ sitrep_electron_system()
 #> ✔ Architecture: x64
 #> ℹ Local Node.js (shinyelectron): Not installed
 #> ℹ   Install with: `shinyelectron::install_nodejs()`
-#> ✔ Active Node.js: v24.22.3 (system)
-#> ✔ npm: v11.19.1
+#> ✔ Active Node.js: v24.24.0 (system)
+#> ✔ npm: v11.21.3
 #> ✔ R: v4.6.2
 #> 
 #> ── Python ──

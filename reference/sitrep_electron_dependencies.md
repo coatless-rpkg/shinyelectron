@@ -36,7 +36,7 @@ sitrep_electron_dependencies()
 #> 
 #> ✔ cli: v3.6.6
 #> ✔ fs: v2.1.0
-#> ✔ jsonlite: v2.0.0
+#> ✔ jsonlite: v2.1.0
 #> ✔ pkgcache: v2.2.5
 #> ✔ rappdirs: v0.3.4
 #> ✔ rlang: v1.3.0
@@ -48,7 +48,7 @@ sitrep_electron_dependencies()
 #> 
 #> ── Optional Packages ──
 #> 
-#> ✔ shinylive: v0.5.0
+#> ✔ shinylive: v0.6.0
 #> ℹ DT: Not installed (optional)
 #> ℹ ggplot2: Not installed (optional)
 #> ✔ All required dependencies satisfied

@@ -136,7 +136,7 @@ app_check(example_app("r"))
 #> ℹ Platform(s): "linux"
 #> ℹ Architecture(s): "x64"
 #> ✔ App structure: app.R found
-#> ✔ Node.js: 24.22.3 + npm 11.19.1
+#> ✔ Node.js: 24.24.0 + npm 11.21.3
 #> ✔ shinylive R package: installed
 #> ✔ Dependencies: bslib, shiny
 #> ℹ Code signing: "disabled"
@@ -157,7 +157,7 @@ app_check(example_app("r"), app_type = "r-shiny", runtime_strategy = "system")
 #> ℹ Platform(s): "linux"
 #> ℹ Architecture(s): "x64"
 #> ✔ App structure: app.R found
-#> ✔ Node.js: 24.22.3 + npm 11.19.1
+#> ✔ Node.js: 24.24.0 + npm 11.21.3
 #> ✔ R: available at /usr/local/bin/Rscript
 #> ✔ Dependencies: bslib, shiny
 #> ℹ Code signing: "disabled"
