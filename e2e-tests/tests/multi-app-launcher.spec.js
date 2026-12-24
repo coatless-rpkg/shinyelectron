@@ -37,6 +37,29 @@ const SUITE_APPS = [
   },
 ];
 
+// The same apps under a dark brand for the whole suite and one of Alpha's own.
+// Beta has none, so it takes the suite's.
+const BRANDED_APPS = [
+  {
+    ...SUITE_APPS[0],
+    brand: 'color:\n  background: "#1a1a2e"\n  foreground: "#eeeeee"\n  primary: "#e94560"\n',
+  },
+  SUITE_APPS[1],
+];
+const ALPHA_COLOURS = { background: 'rgb(26, 26, 46)', text: 'rgb(238, 238, 238)' };
+const SUITE_COLOURS = { background: 'rgb(34, 34, 34)', text: 'rgb(255, 255, 255)' };
+
+// That suite's own files: its brand, and a splash and preloader. The splash
+// image is a 1x1 pink PNG.
+const BRANDED_SUITE = {
+  brand: 'color:\n  background: "#222222"\n  foreground: "#ffffff"\n  primary: "#375a7f"\n',
+  config: '\nsplash:\n  text: "Opening..."\n  image: "logo.png"\n  duration: 1000\n' +
+    '\npreloader:\n  message: "Starting the app"\n  background: "#101946"\n',
+  files: {
+    'logo.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+  },
+};
+
 const QUIT_QUESTION = 'Are you sure you want to quit?';
 
 // Replace the question the shell asks before it quits, in the main process.
@@ -107,6 +130,25 @@ async function backToLauncher(electronApp, window) {
   });
   await window.waitForURL(/launcher\.html$/, { timeout: 15000 });
   await window.waitForSelector('.app-card', { timeout: 10000 });
+}
+
+// The colours of a page, or of a page in a frame.
+const bodyColours = (page) => page.locator('body').evaluate((body) => {
+  const style = getComputedStyle(body);
+  return { background: style.backgroundColor, text: style.color };
+});
+
+// Watch an app of BRANDED_SUITE start: the splash in the app's own colours,
+// then the preloader. The page is the window, or the frame over a shinylive app.
+async function expectStartupScreens(page, splashColours) {
+  await expect(page.locator('.splash-image')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.splash-text')).toHaveText('Opening...');
+  expect(await bodyColours(page)).toEqual(splashColours);
+
+  await expect(page.locator('#progress-status')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#progress-status')).toHaveText('Starting the app');
+  // The background fades from the one to the other.
+  await expect.poll(async () => (await bodyColours(page)).background).toBe('rgb(16, 25, 70)');
 }
 
 /**
@@ -291,25 +333,16 @@ test.describe('Multi-App Launcher - brand', () => {
   const BRAND_PROJECT = path.join(BRAND_DIR, 'project');
   const BRAND_BUILD = path.join(BRAND_DIR, 'build');
 
-  // A dark brand for the whole suite, and one of Alpha's own. Beta has none,
-  // so it takes the suite's.
-  const SUITE_BRAND = 'color:\n  background: "#222222"\n  foreground: "#ffffff"\n  primary: "#375a7f"\n';
-  const ALPHA_BRAND = 'color:\n  background: "#1a1a2e"\n  foreground: "#eeeeee"\n  primary: "#e94560"\n';
-
   /** @type {import('@playwright/test').ElectronApplication | null} */
   let electronApp = null;
   let electronDir;
 
-  const bodyColors = (window) => window.evaluate(() => {
-    const style = getComputedStyle(document.body);
-    return { background: style.backgroundColor, text: style.color };
-  });
-
   test.beforeAll(async () => {
+    // The app replaces the startup screens once it is ready, so Alpha takes
+    // long enough to start for both of them to be seen.
+    const [alpha, beta] = BRANDED_APPS;
     createMultiAppProject(
-      BRAND_PROJECT,
-      [{ ...SUITE_APPS[0], brand: ALPHA_BRAND }, SUITE_APPS[1]],
-      { brand: SUITE_BRAND },
+      BRAND_PROJECT, [{ ...alpha, code: `Sys.sleep(5)\n${alpha.code}` }, beta], BRANDED_SUITE,
     );
     electronDir = buildApp({
       appdir: BRAND_PROJECT,
@@ -340,9 +373,7 @@ test.describe('Multi-App Launcher - brand', () => {
   test("the launcher uses the suite's brand", async () => {
     const window = await electronApp.firstWindow();
     await window.waitForSelector('.app-card', { timeout: 10000 });
-    expect(await bodyColors(window)).toEqual({
-      background: 'rgb(34, 34, 34)', text: 'rgb(255, 255, 255)',
-    });
+    expect(await bodyColours(window)).toEqual(SUITE_COLOURS);
   });
 
   test("each card uses its app's primary colour", async () => {
@@ -353,22 +384,16 @@ test.describe('Multi-App Launcher - brand', () => {
     expect(icons).toEqual(['rgb(233, 69, 96)', 'rgb(55, 90, 127)']);
   });
 
-  test("an app's startup screen uses its own brand", async () => {
+  test('an app starts under the splash and preloader, in its own colours', async () => {
     const window = await electronApp.firstWindow();
     await window.waitForSelector('.app-card', { timeout: 10000 });
     await window.locator('.app-card').nth(0).click();
-
-    // The startup screen stays up while the app's R process starts, which
-    // takes seconds, so its colours can be read before the app loads.
-    await window.waitForURL(/lifecycle\.html/, { timeout: 30000 });
-    expect(await bodyColors(window)).toEqual({
-      background: 'rgb(26, 26, 46)', text: 'rgb(238, 238, 238)',
-    });
+    await expectStartupScreens(window, ALPHA_COLOURS);
 
     await window.waitForURL(/^http:\/\/localhost:\d+/, { timeout: 120000 });
     await window.locator('#app-title').waitFor({ timeout: 120000 });
     await backToLauncher(electronApp, window);
-    expect((await bodyColors(window)).background).toBe('rgb(34, 34, 34)');
+    expect(await bodyColours(window)).toEqual(SUITE_COLOURS);
   });
 });
 
@@ -387,18 +412,7 @@ test.describe('Multi-App Launcher - r-shiny shinylive', () => {
   test.beforeAll(async () => {
     test.skip(!shinyliveAvailable(), 'The shinylive R package is not installed');
 
-    // A 1x1 pink PNG.
-    const splashImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-    createMultiAppProject(
-      PROJECT_DIR,
-      [{ ...SUITE_APPS[0], brand: 'color:\n  background: "#1a1a2e"\n  foreground: "#eeeeee"\n' }, SUITE_APPS[1]],
-      {
-        brand: 'color:\n  background: "#222222"\n  foreground: "#ffffff"\n',
-        config: '\nsplash:\n  text: "Opening..."\n  image: "logo.png"\n  duration: 1000\n' +
-          '\npreloader:\n  message: "Starting R in the window"\n  background: "#101946"\n',
-        files: { 'logo.png': splashImage },
-      },
-    );
+    createMultiAppProject(PROJECT_DIR, BRANDED_APPS, BRANDED_SUITE);
 
     // The argument takes the place of the strategy in the project's file.
     electronDir = buildApp({
@@ -428,18 +442,11 @@ test.describe('Multi-App Launcher - r-shiny shinylive', () => {
 
   test('every app starts under the splash and preloader, in its own colours', async () => {
     const window = await electronApp.firstWindow();
-    const cover = window.frameLocator('#shinyelectron-startup');
-    const background = () => cover.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
     // The second app opens on a server that is already running.
-    for (const [card, colour] of [[0, 'rgb(26, 26, 46)'], [1, 'rgb(34, 34, 34)']]) {
+    for (const [card, colours] of [[0, ALPHA_COLOURS], [1, SUITE_COLOURS]]) {
       await window.waitForSelector('.app-card', { timeout: 10000 });
       await window.locator('.app-card').nth(card).click();
-      await expect(cover.locator('.splash-image')).toBeVisible({ timeout: 30000 });
-      await expect(cover.locator('.splash-text')).toHaveText('Opening...');
-      expect(await background()).toBe(colour);
-      await expect(cover.locator('#progress-status')).toBeVisible({ timeout: 30000 });
-      await expect(cover.locator('#progress-status')).toHaveText('Starting R in the window');
-      await expect.poll(background).toBe('rgb(16, 25, 70)');
+      await expectStartupScreens(window.frameLocator('#shinyelectron-startup'), colours);
 
       await window.frameLocator('#root iframe').locator('#app-title').waitFor({ timeout: 120000 });
       await expect(window.locator('#shinyelectron-startup')).toHaveCount(0);

@@ -40,7 +40,7 @@ It moves through several phases. You configure the first two; the rest are drive
 
 ### Splash
 
-The first thing the user sees. By default, the app's name above an animated pulse bar. The pieces you can change are the loading text, its colour, an optional logo image, and how long the splash lingers:
+The first thing the user sees. By default, the app's name above an animated pulse bar. The pieces you can change are the loading text, its colour, an optional logo image, and how long it shows before the preloader:
 
 <figure><img class="only-light" src="../man/figures/splash-anatomy.svg" alt="A sample splash window on the right with three traffic-light dots in the chrome, a yellow logo card containing the letter M centered in a circle, the app name My Dashboard, the loading text Loading dashboard, and a small pulse bar. Four annotations on the left, each connected to the relevant part by a thin dashed line: Logo image (splash.image, PNG up to 128 px square), App name (app.name in _shinyelectron.yml), Loading text and colour (splash.text and splash.text_color), Background colour (splash.background, or from _brand.yml, whichever is set)." style="width: 100%;" /><img class="only-dark" src="../man/figures/splash-anatomy-dark.svg" alt="A sample splash window on the right with three traffic-light dots in the chrome, a yellow logo card containing the letter M centered in a circle, the app name My Dashboard, the loading text Loading dashboard, and a small pulse bar. Four annotations on the left, each connected to the relevant part by a thin dashed line: Logo image (splash.image, PNG up to 128 px square), App name (app.name in _shinyelectron.yml), Loading text and colour (splash.text and splash.text_color), Background colour (splash.background, or from _brand.yml, whichever is set)." style="width: 100%;" /><figcaption>Anatomy of a splash screen with each part labelled. The sample window shows a yellow logo card with the letter M, the app name My Dashboard, the loading text Loading dashboard, and a pulse bar. Annotations identify each option in _shinyelectron.yml.</figcaption></figure>
 
@@ -56,7 +56,7 @@ splash:
 | Option | Description | Default |
 |--------|-------------|---------|
 | `enabled` | Show the splash state at all; if `false`, the lifecycle window opens directly to the preloader | `true` |
-| `duration` | Minimum display time in milliseconds before transitioning out of the splash | `1500` |
+| `duration` | How long the splash shows before the preloader, in milliseconds. An app that is ready sooner opens at once | `1500` |
 | `text` | Loading text shown under the logo | `"Loading..."` |
 | `text_color` | Colour of the loading text (hex or CSS colour) | `"#333333"` |
 | `image` | Path to a PNG logo, relative to the app directory; rendered at up to 128 px square. If the file is missing, the build warns and the splash shows the app's initial | none |
@@ -380,7 +380,7 @@ menu:
   help_url: "https://docs.example.com/my-dashboard"
 ```
 
-That gives you a dark branded splash that lingers for two seconds, a spinner during runtime startup, a tray icon that holds onto the app when the user closes the window, and a clean three-menu bar with a Help > Documentation entry pointing at your docs. Every other key uses its default.
+That gives you a dark branded splash that shows for up to two seconds, a spinner during runtime startup, a tray icon that holds onto the app when the user closes the window, and a clean three-menu bar with a Help > Documentation entry pointing at your docs. Every other key uses its default.
 
 ## Editing config from R
 
