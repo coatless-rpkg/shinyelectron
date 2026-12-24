@@ -243,7 +243,7 @@ The lifecycle window flows through three main phases in the same Electron window
 </table>
 <section class="level3"><h3 id="splash">Splash<a class="anchor" aria-label="anchor" href="#splash"></a>
 </h3>
-<p>The first thing the user sees. By default, the app’s name above an animated pulse bar. The pieces you can change are the loading text, its colour, an optional logo image, and how long the splash lingers:</p>
+<p>The first thing the user sees. By default, the app’s name above an animated pulse bar. The pieces you can change are the loading text, its colour, an optional logo image, and how long it shows before the preloader:</p>
 <figure><img class="only-light" src="../reference/figures/splash-anatomy.svg" alt="A sample splash window on the right with three traffic-light dots in the chrome, a yellow logo card containing the letter M centered in a circle, the app name My Dashboard, the loading text Loading dashboard, and a small pulse bar. Four annotations on the left, each connected to the relevant part by a thin dashed line: Logo image (splash.image, PNG up to 128 px square), App name (app.name in _shinyelectron.yml), Loading text and colour (splash.text and splash.text_color), Background colour (splash.background, or from _brand.yml, whichever is set)." style="width: 100%;"><img class="only-dark" src="../reference/figures/splash-anatomy-dark.svg" alt="A sample splash window on the right with three traffic-light dots in the chrome, a yellow logo card containing the letter M centered in a circle, the app name My Dashboard, the loading text Loading dashboard, and a small pulse bar. Four annotations on the left, each connected to the relevant part by a thin dashed line: Logo image (splash.image, PNG up to 128 px square), App name (app.name in _shinyelectron.yml), Loading text and colour (splash.text and splash.text_color), Background colour (splash.background, or from _brand.yml, whichever is set)." style="width: 100%;"><figcaption>
 Anatomy of a splash screen with each part labelled. The sample window shows a yellow logo card with the letter M, the app name My Dashboard, the loading text Loading dashboard, and a pulse bar. Annotations identify each option in _shinyelectron.yml.
 </figcaption></figure><div class="sourceCode" id="cb1"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">splash</span><span class="kw">:</span></span>
@@ -271,7 +271,7 @@ Anatomy of a splash screen with each part labelled. The sample window shows a ye
 </tr>
 <tr class="even">
 <td><code>duration</code></td>
-<td>Minimum display time in milliseconds before transitioning out of the splash</td>
+<td>How long the splash shows before the preloader, in milliseconds. An app that is ready sooner opens at once</td>
 <td><code>1500</code></td>
 </tr>
 <tr class="odd">
@@ -825,7 +825,7 @@ Side-by-side comparison of the default and minimal menu templates, with each top
 <span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a><span class="fu">menu</span><span class="kw">:</span></span>
 <span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">template</span><span class="kw">:</span><span class="at"> </span><span class="st">"minimal"</span></span>
 <span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">help_url</span><span class="kw">:</span><span class="at"> </span><span class="st">"https://docs.example.com/my-dashboard"</span></span></code></pre></div>
-<p>That gives you a dark branded splash that lingers for two seconds, a spinner during runtime startup, a tray icon that holds onto the app when the user closes the window, and a clean three-menu bar with a Help &gt; Documentation entry pointing at your docs. Every other key uses its default.</p>
+<p>That gives you a dark branded splash that shows for up to two seconds, a spinner during runtime startup, a tray icon that holds onto the app when the user closes the window, and a clean three-menu bar with a Help &gt; Documentation entry pointing at your docs. Every other key uses its default.</p>
 </section><section class="level2"><h2 id="editing-config-from-r">Editing config from R<a class="anchor" aria-label="anchor" href="#editing-config-from-r"></a>
 </h2>
 <p><code>_shinyelectron.yml</code> is just a YAML file. To edit it from R, read it with <code><a href="https://yaml.r-lib.org/reference/read_yaml.html" class="external-link">yaml::read_yaml()</a></code>, mutate the list, and write it back:</p>

@@ -65,7 +65,8 @@ runtime may insert.
 
 The first thing the user sees. By default, the app’s name above an
 animated pulse bar. The pieces you can change are the loading text, its
-colour, an optional logo image, and how long the splash lingers:
+colour, an optional logo image, and how long it shows before the
+preloader:
 
 ![A sample splash window on the right with three traffic-light dots in
 the chrome, a yellow logo card containing the letter M centered in a
@@ -103,7 +104,7 @@ splash:
 | Option | Description | Default |
 |----|----|----|
 | `enabled` | Show the splash state at all; if `false`, the lifecycle window opens directly to the preloader | `true` |
-| `duration` | Minimum display time in milliseconds before transitioning out of the splash | `1500` |
+| `duration` | How long the splash shows before the preloader, in milliseconds. An app that is ready sooner opens at once | `1500` |
 | `text` | Loading text shown under the logo | `"Loading..."` |
 | `text_color` | Colour of the loading text (hex or CSS colour) | `"#333333"` |
 | `image` | Path to a PNG logo, relative to the app directory; rendered at up to 128 px square. If the file is missing, the build warns and the splash shows the app’s initial | none |
@@ -652,7 +653,7 @@ menu:
   help_url: "https://docs.example.com/my-dashboard"
 ```
 
-That gives you a dark branded splash that lingers for two seconds, a
+That gives you a dark branded splash that shows for up to two seconds, a
 spinner during runtime startup, a tray icon that holds onto the app when
 the user closes the window, and a clean three-menu bar with a Help \>
 Documentation entry pointing at your docs. Every other key uses its

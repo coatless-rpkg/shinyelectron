@@ -1,4 +1,4 @@
-# shinyelectron [![A hexagonal logo for shinyelectron](reference/figures/logo-shinyelectron-dark-animated.svg)](https://r-pkg.thecoatlessprofessor.com/shinyelectron/)
+# shinyelectron [![The logo of shinyelectron: the words Shiny and electron in the window of an app, with an atom for the dot of the i and three orbits behind the window.](reference/figures/logo-shinyelectron-light-animated.svg)](https://r-pkg.thecoatlessprofessor.com/shinyelectron/)
 
 Turn any Shiny app (R or Python) into a standalone desktop application
 that runs on macOS, Windows, and Linux. No web server, no browser tab,
